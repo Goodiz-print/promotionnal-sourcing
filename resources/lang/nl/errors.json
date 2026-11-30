@@ -7,5 +7,8 @@
     "title": "Er is een fout opgetreden.",
     "description": "Ons team is op de hoogte gebracht. Probeer het over enkele ogenblikken opnieuw."
   },
-  "backHome": "Terug naar de startpagina"
+  "backHome": "Terug naar de startpagina",
+  "E_INVALID_CREDENTIALS": "Ongeldige inloggegevens. Controleer uw e-mailadres en wachtwoord.",
+  "E_AUTHORIZATION_FAILURE": "Toegang geweigerd: u hebt geen rechten voor deze pagina.",
+  "E_UNAUTHORIZED_ACCESS": "Log in om deze pagina te openen."
 }

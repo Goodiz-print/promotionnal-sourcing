@@ -20,8 +20,9 @@ const { t, locale } = useI18n()
 const unread = computed(() => props.notification.readAt === null)
 
 const text = computed(() => {
-  const data: TranslateData = {}
-  for (const [key, value] of Object.entries(props.notification.data)) data[key] = value ?? ''
+  const data: TranslateData = Object.fromEntries(
+    Object.entries(props.notification.data).map(([key, value]) => [key, value ?? ''])
+  )
   return t(notificationMessageKey(props.notification.type, props.notification.data), data)
 })
 
@@ -35,6 +36,7 @@ function open() {
 <template>
   <button
     type="button"
+    data-testid="notification-item"
     class="flex w-full cursor-pointer items-start gap-3 rounded-md px-3 py-2 text-left transition-colors hover:bg-sunken focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-indigo-500"
     @click="open"
   >

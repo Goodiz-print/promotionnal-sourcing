@@ -34,8 +34,11 @@ export default class PasskeySessionController {
     }
 
     // Refuser la connexion d'un compte suspendu (#160).
+    // `session.flash('error')` est lu par le middleware Inertia comme `flash.error`
+    // et affiché en toast — `flashErrors` stocke dans `errorsBag` que l'Inertia
+    // middleware ne lit pas via `getValidationErrors` (qui lit `inputErrorsBag`).
     if (user.suspendedAt) {
-      session.flashErrors({ credential: i18n.t('auth.suspended') })
+      session.flash('error', i18n.t('auth.suspended'))
       return response.redirect().back()
     }
 

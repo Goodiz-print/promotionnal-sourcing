@@ -7,5 +7,8 @@
     "title": "Ein Fehler ist aufgetreten.",
     "description": "Unser Team wurde benachrichtigt. Bitte versuchen Sie es in wenigen Augenblicken erneut."
   },
-  "backHome": "Zurück zur Startseite"
+  "backHome": "Zurück zur Startseite",
+  "E_INVALID_CREDENTIALS": "Ungültige Anmeldedaten. Bitte prüfen Sie E-Mail und Passwort.",
+  "E_AUTHORIZATION_FAILURE": "Zugriff verweigert: Sie haben keine Berechtigung für diese Seite.",
+  "E_UNAUTHORIZED_ACCESS": "Bitte melden Sie sich an, um diese Seite aufzurufen."
 }

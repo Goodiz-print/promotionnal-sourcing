@@ -7,5 +7,8 @@
     "title": "Si è verificato un errore.",
     "description": "I nostri team sono stati avvisati. Riprovi tra qualche istante."
   },
-  "backHome": "Torna alla home"
+  "backHome": "Torna alla home",
+  "E_INVALID_CREDENTIALS": "Credenziali non valide. Controlla email e password.",
+  "E_AUTHORIZATION_FAILURE": "Accesso negato: non hai i permessi per visualizzare questa pagina.",
+  "E_UNAUTHORIZED_ACCESS": "Accedi per visualizzare questa pagina."
 }

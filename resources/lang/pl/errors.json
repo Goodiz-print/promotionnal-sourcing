@@ -7,5 +7,8 @@
     "title": "Wystąpił błąd.",
     "description": "Nasz zespół został powiadomiony. Spróbuj ponownie za chwilę."
   },
-  "backHome": "Powrót na stronę główną"
+  "backHome": "Powrót na stronę główną",
+  "E_INVALID_CREDENTIALS": "Nieprawidłowe dane logowania. Sprawdź adres e-mail i hasło.",
+  "E_AUTHORIZATION_FAILURE": "Odmowa dostępu: nie masz uprawnień do tej strony.",
+  "E_UNAUTHORIZED_ACCESS": "Zaloguj się, aby uzyskać dostęp do tej strony."
 }

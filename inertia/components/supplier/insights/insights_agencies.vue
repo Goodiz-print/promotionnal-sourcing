@@ -22,6 +22,7 @@ const { t, locale } = useI18n()
 
 <template>
   <BaseSection
+    data-testid="insights-agencies-table"
     flush
     :title="t('supplier.insights.agencies.title')"
     :description="t('supplier.insights.agencies.hint')"

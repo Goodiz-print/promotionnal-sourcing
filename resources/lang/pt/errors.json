@@ -7,5 +7,8 @@
     "title": "Ocorreu um erro.",
     "description": "As nossas equipas foram avisadas. Tente novamente dentro de instantes."
   },
-  "backHome": "Voltar à página inicial"
+  "backHome": "Voltar à página inicial",
+  "E_INVALID_CREDENTIALS": "Credenciais inválidas. Verifique o seu e-mail e a sua palavra-passe.",
+  "E_AUTHORIZATION_FAILURE": "Acesso negado: não tem permissão para ver esta página.",
+  "E_UNAUTHORIZED_ACCESS": "Inicie sessão para aceder a esta página."
 }
