@@ -1,5 +1,14 @@
 {
   "nav": {
+    "groups": {
+      "overview": "Overzicht",
+      "accounts": "Accounts",
+      "catalogue": "Catalogus",
+      "moderation": "Moderatie en inhoud",
+      "trade": "Handel",
+      "ops": "Techniek",
+      "compliance": "Compliance"
+    },
     "dashboard": "Dashboard",
     "organizations": "Organisaties",
     "supplierLinks": "Leverancierskoppeling",

@@ -1,5 +1,14 @@
 {
   "nav": {
+    "groups": {
+      "overview": "Übersicht",
+      "accounts": "Konten",
+      "catalogue": "Katalog",
+      "moderation": "Moderation & Inhalte",
+      "trade": "Handel",
+      "ops": "Technik",
+      "compliance": "Compliance"
+    },
     "dashboard": "Dashboard",
     "organizations": "Organisationen",
     "supplierLinks": "Lieferantenzuordnung",

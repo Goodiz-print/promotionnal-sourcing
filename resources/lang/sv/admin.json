@@ -1,5 +1,14 @@
 {
   "nav": {
+    "groups": {
+      "overview": "Översikt",
+      "accounts": "Konton",
+      "catalogue": "Katalog",
+      "moderation": "Moderering och innehåll",
+      "trade": "Handel",
+      "ops": "Teknik",
+      "compliance": "Efterlevnad"
+    },
     "dashboard": "Översikt",
     "organizations": "Organisationer",
     "supplierLinks": "Leverantörskoppling",

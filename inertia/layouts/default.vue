@@ -7,6 +7,7 @@ import type { Data } from '@generated/data'
 import AppSidebar from '~/components/app/app_sidebar.vue'
 import AppTopbar from '~/components/app/app_topbar.vue'
 import ConfirmDialogHost from '~/components/app/confirm_dialog_host.vue'
+import AdminSectionTabs from '~/components/admin/admin_section_tabs.vue'
 import { useSidebarCollapsed } from '~/composables/use_sidebar_collapsed'
 import { useSidebarPeek } from '~/composables/use_sidebar_peek'
 
@@ -15,6 +16,7 @@ import { useSidebarPeek } from '~/composables/use_sidebar_peek'
  * contenu sur fond « sunken ». Les pages posent leurs cartes blanches dessus.
  * Le contenu occupe toute la largeur disponible. Dès md, la sidebar se réduit à un rail d'icônes (choix mémorisé).
  * Réduite, elle se déplie au survol par-dessus le contenu (la grille garde la largeur du rail).
+ * En back-office, les sous-onglets de la rubrique courante précèdent le contenu.
  */
 const page = usePage<Data.SharedProps>()
 
@@ -66,6 +68,7 @@ useFlashToasts()
     <div class="flex min-h-screen min-w-0 flex-col">
       <AppTopbar :menu-open="mobileMenuOpen" @toggle-menu="mobileMenuOpen = !mobileMenuOpen" />
       <main class="flex w-full flex-1 flex-col px-4 py-6 md:px-8 md:py-8">
+        <AdminSectionTabs />
         <slot />
       </main>
     </div>

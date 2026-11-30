@@ -1,5 +1,14 @@
 {
   "nav": {
+    "groups": {
+      "overview": "Pilotage",
+      "accounts": "Comptes",
+      "catalogue": "Catalogue",
+      "moderation": "Modération et contenu",
+      "trade": "Commerce",
+      "ops": "Technique",
+      "compliance": "Conformité"
+    },
     "dashboard": "Tableau de bord",
     "organizations": "Organisations",
     "supplierLinks": "Rattachement fournisseurs",

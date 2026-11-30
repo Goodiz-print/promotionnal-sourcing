@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import type { NavigationItemType } from '#shared/types/navigation'
 import { platformRoleHasPermission } from '#shared/helpers/platform_permissions'
+import type { PlatformRole } from '#shared/types/user'
 
 const translations: Record<string, string> = {
   'common.nav.main': 'Navigation principale',
@@ -20,6 +21,13 @@ const translations: Record<string, string> = {
   'admin.nav.quotes': 'Devis',
   'admin.nav.orders': 'Commandes',
   'admin.nav.audit': "Journal d'audit",
+  'admin.nav.groups.overview': 'Pilotage',
+  'admin.nav.groups.accounts': 'Comptes',
+  'admin.nav.groups.catalogue': 'Catalogue',
+  'admin.nav.groups.moderation': 'Modération et contenu',
+  'admin.nav.groups.trade': 'Commerce',
+  'admin.nav.groups.ops': 'Technique',
+  'admin.nav.groups.compliance': 'Conformité',
 }
 
 const pageState: {
@@ -61,6 +69,14 @@ vi.mock('@adonisjs/inertia/vue', () => ({
 const { default: AppNav } = await import('~/components/app_nav.vue')
 const { ADMIN_SECTIONS } = await import('~/composables/use_admin_tabs')
 
+function permittedGroups(role: PlatformRole): Set<string> {
+  return new Set(
+    ADMIN_SECTIONS.filter((section) => platformRoleHasPermission(role, section.permission)).map(
+      (section) => section.group
+    )
+  )
+}
+
 function item(key: string, route: NavigationItemType['route']): NavigationItemType {
   return { key, route, labelKey: `common.nav.${key}` }
 }
@@ -73,7 +89,7 @@ describe('AppNav', () => {
     pageState.navigation = []
   })
 
-  it("remplace le menu par les sections d'administration dans le back-office", () => {
+  it("remplace le menu par les rubriques d'administration dans le back-office", () => {
     pageState.component = 'admin/dashboard'
     pageState.navigation = [
       item('dashboard', 'dashboard.show'),
@@ -82,16 +98,24 @@ describe('AppNav', () => {
       item('admin', 'admin.dashboard'),
     ]
 
-    const links = mount(AppNav).findAll('a')
-    const adminSections = ADMIN_SECTIONS.filter((section) =>
-      platformRoleHasPermission('admin', section.permission)
-    )
+    const labels = mount(AppNav)
+      .findAll('a')
+      .map((link) => link.text())
 
-    expect(links).toHaveLength(adminSections.length)
-    expect(links.map((link) => link.text())).not.toContain('Mes demandes de devis')
+    expect(labels).toHaveLength(permittedGroups('admin').size)
+    expect(labels).toEqual([
+      'Pilotage',
+      'Comptes',
+      'Catalogue',
+      'Modération et contenu',
+      'Commerce',
+      'Technique',
+      'Conformité',
+    ])
+    expect(labels).not.toContain('Mes demandes de devis')
   })
 
-  it('ne montre que les sections permises par le rôle plateforme', () => {
+  it('ne montre que les rubriques permises par le rôle plateforme', () => {
     pageState.component = 'admin/dashboard'
     pageState.platformRole = 'support'
 
@@ -99,8 +123,20 @@ describe('AppNav', () => {
       .findAll('a')
       .map((link) => link.text())
 
-    expect(labels).not.toContain("Journal d'audit")
-    expect(labels).toContain('Utilisateurs')
+    expect(labels).toHaveLength(permittedGroups('support').size)
+    expect(labels).not.toContain('Conformité')
+    expect(labels).toContain('Comptes')
+  })
+
+  it('marque active la rubrique de la section courante et pointe vers sa première section', () => {
+    pageState.component = 'admin/categories/index'
+    pageState.url = '/fr/admin.categories'
+
+    const links = mount(AppNav).findAll('a')
+    const active = links.filter((link) => link.attributes('aria-current') === 'page')
+
+    expect(active.map((link) => link.text())).toEqual(['Catalogue'])
+    expect(active[0].attributes('href')).toBe('/fr/admin.products')
   })
 
   it('garde toutes les entrées hors du back-office', () => {

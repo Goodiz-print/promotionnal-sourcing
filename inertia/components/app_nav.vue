@@ -3,27 +3,23 @@ import { computed, type Component } from 'vue'
 import { usePage } from '@inertiajs/vue3'
 import { Link } from '@adonisjs/inertia/vue'
 import {
-  BadgeCheck,
   Boxes,
-  Brush,
   Building2,
   Eye,
   Factory,
   FileCheck,
   FileText,
-  FolderTree,
   Gavel,
   Inbox,
   LayoutDashboard,
   Megaphone,
   Package,
   ScrollText,
-  Search,
+  Server,
   Settings,
   ShieldCheck,
   ShoppingCart,
   Sparkles,
-  SlidersHorizontal,
   Store,
   Contact,
   Truck,
@@ -35,6 +31,7 @@ import { useI18n } from '~/i18n'
 import { useAdminTabs } from '~/composables/use_admin_tabs'
 import { isActivePath } from '#shared/helpers/navigation'
 import { ICON_SIZE } from '~/types/ui'
+import type { AdminSectionGroup } from '#shared/types/admin_navigation'
 
 /**
  * Menu applicatif (sidebar) alimenté par la prop partagée `navigation`, calculée
@@ -67,23 +64,15 @@ const NAV_META: Record<string, { icon: Component; group: NavGroup }> = {
   admin: { icon: ShieldCheck, group: 'admin' },
 }
 
-/** Icône de chaque section du back-office (clés de `useAdminTabs`). */
-const ADMIN_ICONS: Record<string, Component> = {
-  dashboard: LayoutDashboard,
-  organizations: Building2,
-  users: Users,
-  categories: FolderTree,
-  attributes: SlidersHorizontal,
-  certifications: BadgeCheck,
-  markingTechniques: Brush,
+/** Icône de chaque rubrique du back-office (groupes de `useAdminTabs`). */
+const ADMIN_GROUP_ICONS: Record<AdminSectionGroup, Component> = {
+  overview: LayoutDashboard,
+  accounts: Building2,
+  catalogue: Package,
   moderation: Gavel,
-  agencies: Store,
-  rfqs: FileText,
-  quotes: FileCheck,
-  orders: ShoppingCart,
-  demand: Search,
-  ads: Megaphone,
-  audit: ScrollText,
+  trade: ShoppingCart,
+  ops: Server,
+  compliance: ScrollText,
 }
 
 const props = withDefaults(defineProps<{ collapsed?: boolean }>(), { collapsed: false })
@@ -93,20 +82,20 @@ const { t, locale } = useI18n()
 
 /**
  * Le back-office sert à administrer la plateforme : le menu y est remplacé par ses
- * sections (celles que le rôle plateforme permet), à la place des entrées acheteur,
- * fournisseur et agence.
+ * rubriques (celles dont le rôle plateforme permet au moins une section), à la place
+ * des entrées acheteur, fournisseur et agence. Les sections d'une rubrique sont en
+ * sous-onglets dans la page (`AdminSectionTabs`).
  */
-const inBackOffice = computed(() => page.component.startsWith('admin/'))
-const { items: adminItems } = useAdminTabs()
+const { groups: adminGroups, inBackOffice } = useAdminTabs()
 
 const groups = computed(() => {
   if (inBackOffice.value) {
-    const items = adminItems.value.map((item) => ({
-      key: item.key,
-      href: item.href,
-      active: item.active,
-      label: item.label,
-      icon: ADMIN_ICONS[item.key] ?? ShieldCheck,
+    const items = adminGroups.value.map((group) => ({
+      key: group.key,
+      href: group.href,
+      active: group.active,
+      label: t(`admin.nav.groups.${group.key}`),
+      icon: ADMIN_GROUP_ICONS[group.key],
     }))
     return [{ key: 'admin' as NavGroup, label: t('common.nav.groups.admin'), items }]
   }
