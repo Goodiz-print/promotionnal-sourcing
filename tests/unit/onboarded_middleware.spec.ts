@@ -86,4 +86,22 @@ test.group('OnboardedMiddleware', () => {
       params: { locale: 'fr' },
     })
   })
+
+  test("sans organisation utilisable, renvoie l'équipe plateforme au back-office", async ({
+    assert,
+  }) => {
+    const context = new FakeOrganizationContext(false)
+    const request = fakeHttpContext({ id: 2, hasBackOffice: true } as User)
+    let nextCalled = false
+
+    await new OnboardedMiddleware(context).handle(request.ctx, async () => {
+      nextCalled = true
+    })
+
+    assert.isFalse(nextCalled)
+    assert.deepEqual(request.redirectedTo(), {
+      route: 'admin.dashboard',
+      params: { locale: 'fr' },
+    })
+  })
 })

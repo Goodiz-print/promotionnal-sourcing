@@ -44,4 +44,19 @@ test.group('Auth — inscription & connexion (useForm)', (group) => {
     response.assertStatus(302)
     response.assertHeader('location', '/fr/onboarding')
   })
+
+  test('un admin plateforme sans organisation est redirigé vers le back-office', async ({
+    client,
+  }) => {
+    await UserFactory.apply('platformAdmin').merge({ email: 'admin@example.com' }).create()
+
+    const response = await client
+      .post('/fr/login')
+      .redirects(0)
+      .withCsrfToken()
+      .json({ email: 'admin@example.com', password: 'password123' })
+
+    response.assertStatus(302)
+    response.assertHeader('location', '/fr/admin')
+  })
 })

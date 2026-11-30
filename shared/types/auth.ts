@@ -24,3 +24,14 @@ export interface LoginRedirectSource {
    */
   isNavigation: boolean
 }
+
+/** Ce qui décide de la page d'atterrissage d'un utilisateur connecté. */
+export interface LandingSubject {
+  /** L'utilisateur a une organisation courante. */
+  hasOrganization: boolean
+  /** L'utilisateur porte un rôle plateforme (accès au back-office). */
+  hasBackOffice: boolean
+}
+
+/** Routes nommées possibles comme page d'atterrissage après connexion. */
+export type LandingRoute = 'dashboard.show' | 'admin.dashboard' | 'onboarding.show'

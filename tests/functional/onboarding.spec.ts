@@ -83,6 +83,28 @@ test.group('Onboarding — création de la 1re organisation', (group) => {
     response.assertHeader('location', '/fr/dashboard')
   })
 
+  test("un membre de l'équipe plateforme sans organisation est renvoyé au back-office", async ({
+    client,
+  }) => {
+    const user = await UserFactory.apply('platformSupport').create()
+
+    const response = await client.get('/fr/onboarding').redirects(0).loginAs(user)
+
+    response.assertStatus(302)
+    response.assertHeader('location', '/fr/admin')
+  })
+
+  test('un admin plateforme sans organisation est renvoyé au back-office (middleware)', async ({
+    client,
+  }) => {
+    const user = await UserFactory.apply('platformAdmin').create()
+
+    const response = await client.get('/fr/dashboard').redirects(0).loginAs(user)
+
+    response.assertStatus(302)
+    response.assertHeader('location', '/fr/admin')
+  })
+
   test('un utilisateur sans organisation est bloqué sur les écrans org (middleware)', async ({
     client,
   }) => {

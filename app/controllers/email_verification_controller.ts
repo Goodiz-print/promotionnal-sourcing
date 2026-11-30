@@ -2,6 +2,7 @@ import { inject } from '@adonisjs/core'
 import type { HttpContext } from '@adonisjs/core/http'
 import EmailVerificationService from '#services/email_verification_service'
 import { EMAIL_VERIFICATION_SIGNATURE_PURPOSE } from '#shared/types/auth'
+import { landingRouteFor } from '#shared/helpers/landing'
 
 /**
  * Vérification de l'adresse email : écran bloquant, lien signé reçu par mail et
@@ -37,7 +38,8 @@ export default class EmailVerificationController {
 
     session.flash('success', i18n.t('auth.verify.done'))
     const isCurrentUser = auth.user?.id === user.id
-    const route = isCurrentUser && !user.currentOrganizationId ? 'onboarding.show' : 'home'
+    const landing = landingRouteFor({ hasOrganization: false, hasBackOffice: user.hasBackOffice })
+    const route = isCurrentUser && !user.currentOrganizationId ? landing : 'home'
     return response
       .redirect()
       .withQs(false)

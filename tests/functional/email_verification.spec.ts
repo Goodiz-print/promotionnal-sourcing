@@ -106,6 +106,19 @@ test.group('Vérification d’email', (group) => {
     onboarding.assertStatus(200)
   })
 
+  test('le lien signé renvoie un membre de l’équipe plateforme au back-office', async ({
+    client,
+  }) => {
+    await signUp(client)
+    const path = sentVerifyPath()
+    const user = await User.findByOrFail('email', 'nouveau@example.com')
+    await user.merge({ platformRole: 'admin' }).save()
+
+    const response = await client.get(path).loginAs(user).redirects(0)
+    response.assertStatus(302)
+    response.assertHeader('location', '/fr/admin')
+  })
+
   test('le lien fonctionne sans session (autre navigateur) et renvoie vers le login', async ({
     client,
     assert,
