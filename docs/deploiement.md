@@ -67,7 +67,7 @@ Un seul `Dockerfile` (racine) pour l'application web **et** le worker de queue :
 
 - Base `node:24.20.0-bookworm-slim` (Node 24 LTS, `engines.node >=24`), pnpm `12.15.0` via corepack (version du champ `packageManager`).
 - Étapes : `deps` (toutes les dépendances) → `build` (`node ace build` : TypeScript + bundle Vite/SSR) → `prod-deps` (`pnpm install --prod --frozen-lockfile`) → `runtime` (ni sources TS, ni devDependencies, ni tests, ni pnpm).
-- Runtime : Ghostscript (compression PDF), dictionnaires hunspell (voir ci-dessous), utilisateur non root `app` (uid 10001), `PORT=3333`, `HOST=0.0.0.0` (sur Clever Cloud : `PORT=8080`, le port attendu par la plateforme).
+- Runtime : Ghostscript (compression PDF), dictionnaires hunspell (voir ci-dessous), utilisateur non root `app` (uid 10001), propriétaire de `/app/tmp` (cache des flux fournisseurs ; le dossier `/app` lui-même appartient à root), `PORT=3333`, `HOST=0.0.0.0` (sur Clever Cloud : `PORT=8080`, le port attendu par la plateforme).
 - Aucun secret dans l'image : toutes les variables (voir `.env.example`) viennent de l'environnement d'exécution. L'application refuse de démarrer si une variable obligatoire manque.
 - Sondes : `GET /health` (web, 200 si la base répond, 503 sinon) `node ace queue:health` (worker, sortie 1 si des jobs sont en retard ou figés) et `GET /health` du worker lancé par `queue:serve` (sonde de vie, voir ci-dessous). Voir `docs/queue.md`. Rapport détaillé pour la supervision externe : `GET /health/details` avec `HEALTH_TOKEN` (`docs/changelog/2026-11-08-sante-plateforme-admin.md`).
 

@@ -74,6 +74,9 @@ ENV NODE_ENV=production \
 WORKDIR /app
 COPY --from=prod-deps --chown=app:app /app/node_modules ./node_modules
 COPY --from=build --chown=app:app /app/build ./
+# `/app` appartient à root (WORKDIR) : `tmp/`, où ace écrit son cache disque
+# (flux fournisseurs, config/supplier_feeds.ts), doit appartenir à `app`.
+RUN mkdir -p /app/tmp && chown app:app /app/tmp
 USER app
 EXPOSE 3333
 
