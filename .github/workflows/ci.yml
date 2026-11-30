@@ -102,6 +102,56 @@ jobs:
         if: ${{ !cancelled() }}
         run: node ace test functional
 
+  # Parcours e2e dans Chromium (suite `browser`, tests/browser/**) : le serveur
+  # tourne dans le process Japa, Vite en middleware rend les pages (pas de build).
+  # En échec, les traces Playwright sont publiées en artefact
+  # (`pnpm exec playwright show-trace <zip>`).
+  test-browser:
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: pgvector/pgvector:pg18
+        env:
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      - name: Version de Playwright
+        id: playwright
+        run: echo "version=$(pnpm exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+      - name: Cache des navigateurs Playwright
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+      - name: Installer Chromium
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Dépendances système de Chromium
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        run: pnpm exec playwright install-deps chromium
+      - name: Tests navigateur (e2e)
+        run: node ace test browser
+      - name: Traces Playwright
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-traces
+          path: tmp/browser/traces
+          retention-days: 7
+
   # Jeu de requêtes de référence contre un vrai Meilisearch (#112, ADR 0002) :
   # `pnpm test` l'ignore faute de MEILISEARCH_HOST, ce job le rejoue seul, deux fois :
   # sans embedder, puis avec (Meilisearch télécharge le modèle `huggingface`, ~1 Go,

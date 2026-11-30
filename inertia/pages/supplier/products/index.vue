@@ -64,7 +64,7 @@ async function destroy(product: ProductType) {
     <BasePageHeader :title="t('products.manage.index.title')">
       <!-- Une seule action primaire par écran : l'état vide porte la sienne. -->
       <template v-if="products.length > 0" #actions>
-        <BaseLinkButton :href="createUrl">
+        <BaseLinkButton :href="createUrl" data-testid="new-product-btn">
           <Plus :size="18" aria-hidden="true" />
           {{ t('products.manage.newProduct') }}
         </BaseLinkButton>
@@ -78,7 +78,7 @@ async function destroy(product: ProductType) {
       :icon="Package"
     >
       <template #actions>
-        <BaseLinkButton :href="createUrl">
+        <BaseLinkButton :href="createUrl" data-testid="new-product-btn">
           <Plus :size="18" aria-hidden="true" />
           {{ t('products.manage.newProduct') }}
         </BaseLinkButton>

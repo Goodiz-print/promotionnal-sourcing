@@ -7,5 +7,8 @@
     "title": "Se ha producido un error.",
     "description": "Nuestro equipo ha sido avisado. Vuelva a intentarlo en unos instantes."
   },
-  "backHome": "Volver al inicio"
+  "backHome": "Volver al inicio",
+  "E_INVALID_CREDENTIALS": "Credenciales no válidas. Compruebe su correo electrónico y su contraseña.",
+  "E_AUTHORIZATION_FAILURE": "Acceso denegado: no tiene permiso para ver esta página.",
+  "E_UNAUTHORIZED_ACCESS": "Inicie sesión para acceder a esta página."
 }

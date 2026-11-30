@@ -2,6 +2,7 @@
 import { ref, watch } from 'vue'
 import { usePage } from '@inertiajs/vue3'
 import { toast, Toaster } from 'vue-sonner'
+import { useFlashToasts } from '~/composables/use_flash_toasts'
 import type { Data } from '@generated/data'
 import AppSidebar from '~/components/app/app_sidebar.vue'
 import AppTopbar from '~/components/app/app_topbar.vue'
@@ -34,18 +35,7 @@ watch(
   }
 )
 
-watch(
-  () => page.props.flash,
-  (flashMessages) => {
-    if (flashMessages.error) {
-      toast.error(flashMessages.error)
-    }
-    if (flashMessages.success) {
-      toast.success(flashMessages.success)
-    }
-  },
-  { immediate: true }
-)
+useFlashToasts()
 </script>
 
 <template>

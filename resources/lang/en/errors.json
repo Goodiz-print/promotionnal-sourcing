@@ -7,5 +7,8 @@
     "title": "Something went wrong.",
     "description": "Our team has been notified. Please try again in a moment."
   },
-  "backHome": "Back to home"
+  "backHome": "Back to home",
+  "E_INVALID_CREDENTIALS": "Invalid credentials. Check your email and password.",
+  "E_AUTHORIZATION_FAILURE": "Access denied: you do not have permission to view this page.",
+  "E_UNAUTHORIZED_ACCESS": "Please log in to access this page."
 }

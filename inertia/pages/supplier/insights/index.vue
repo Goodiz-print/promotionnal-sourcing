@@ -76,7 +76,7 @@ function visit(period: SupplierInsightsPeriod, page = 1) {
     </div>
 
     <InsightsAgencies v-if="report.agencies" :agencies="report.agencies" />
-    <SubscriptionUpsell v-else-if="upsell" :upsell="upsell" />
+    <SubscriptionUpsell v-else-if="upsell" :upsell="upsell" data-testid="insights-upsell" />
 
     <InsightsProductsTable
       :products="report.products"

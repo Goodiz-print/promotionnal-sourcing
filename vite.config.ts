@@ -22,9 +22,11 @@ export default defineConfig({
     },
   },
 
-  server: {
-    watch: {
-      ignored: ['**/storage/**', '**/tmp/**'],
-    },
-  },
+  // En test (`node ace test`, Vite en middleware), ni HMR ni surveillance des
+  // fichiers : une modification de source pendant la suite navigateur
+  // rechargerait la page en plein parcours et rendrait les tests instables.
+  server:
+    process.env.NODE_ENV === 'test'
+      ? { hmr: false, watch: null }
+      : { watch: { ignored: ['**/storage/**', '**/tmp/**'] } },
 })

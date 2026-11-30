@@ -31,7 +31,7 @@ const createUrl = computed(() => urlFor('supplier.ads.create', { locale: locale.
   <div class="flex flex-col gap-8">
     <BasePageHeader :title="t('ads.index.title')" :description="t('ads.index.subtitle')">
       <template v-if="campaigns.length > 0" #actions>
-        <BaseLinkButton :href="createUrl">
+        <BaseLinkButton :href="createUrl" data-testid="new-campaign-btn">
           <Plus :size="18" aria-hidden="true" />
           {{ t('ads.index.newCampaign') }}
         </BaseLinkButton>
@@ -54,7 +54,7 @@ const createUrl = computed(() => urlFor('supplier.ads.create', { locale: locale.
       :icon="Megaphone"
     >
       <template #actions>
-        <BaseLinkButton :href="createUrl">
+        <BaseLinkButton :href="createUrl" data-testid="new-campaign-btn">
           <Plus :size="18" aria-hidden="true" />
           {{ t('ads.index.newCampaign') }}
         </BaseLinkButton>

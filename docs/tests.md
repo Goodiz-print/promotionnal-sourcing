@@ -18,6 +18,7 @@ pnpm test:db                         # démarre la base de test (une fois)
 pnpm test                            # toutes les suites
 node ace test --suites=unit          # tests unitaires uniquement
 node ace test --suites=functional    # tests fonctionnels uniquement
+pnpm test:browser                    # parcours e2e dans Chromium (voir plus bas)
 ```
 
 ### Suites
@@ -39,6 +40,9 @@ Plugins Japa enregistrés :
 - `inertiaApiClient(app)` — `.withInertia()`, `assertInertiaPropsContains(...)`, `response.inertiaProps`
 - `sessionApiClient(app)` — session/`loginAs` sur les requêtes
 - `shieldApiClient()` — `.withCsrfToken()`
+- `authApiClient(app)` — `.loginAs(user)` sur les requêtes
+- `browserClient(...)`, `sessionBrowserClient(app)`, `authBrowserClient(app)` — suite
+  `browser` uniquement : `visit()`, `browserContext.loginAs(user)` (voir « Tests navigateur »)
 
 ### Base de données en test
 
@@ -205,6 +209,123 @@ test.group('MyService', () => {
   })
 })
 ```
+
+---
+
+## Tests navigateur (e2e) — Japa browser-client
+
+Parcours complets dans un vrai Chromium (Playwright), suite `browser`
+(`tests/browser/**/*.spec.ts`). Le serveur HTTP de test est démarré **dans le
+process Japa** : la transaction globale par test, les factories, `container.swap`
+et `mail.fake()` s'appliquent donc aussi aux requêtes du navigateur. Pas de
+build : Vite sert les pages en middleware (SSR compris), HMR et watcher
+désactivés en test (`vite.config.ts`).
+
+### Commandes
+
+```bash
+pnpm test:db                                   # base de test (une fois)
+pnpm exec playwright install chromium          # navigateur (une fois)
+pnpm test:browser                              # toute la suite
+node ace test browser --files=tests/browser/auth/login_logout.spec.ts
+node ace test browser --headed --slow=250      # fenêtre visible, actions ralenties
+node ace test browser --devtools
+```
+
+`--files` filtre par **fichier** (plusieurs : séparés par des virgules) ; un
+glob `tests/browser/quotes/**` ne sélectionne rien.
+
+Chromium déjà installé ailleurs (version différente de Playwright) :
+`BROWSER_EXECUTABLE_PATH=/chemin/vers/chrome`.
+
+En échec, une **trace Playwright** est écrite dans `tmp/browser/traces`
+(`pnpm exec playwright show-trace <zip>` : DOM, réseau, captures à chaque
+action). La CI (job `test-browser`) la publie en artefact.
+
+### Organisation
+
+| Dossier                   | Contenu                                                                                                            |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `tests/browser/auth/`     | inscription, vérification d'e-mail, onboarding, agence, connexion, garde-fous, mot de passe, invitations, passkeys |
+| `tests/browser/quotes/`   | catalogue, panier de devis, RFQ, réponse fournisseur (PDF, devis structuré), commandes, messagerie, notifications  |
+| `tests/browser/supplier/` | profil et documents, produits, contacts, consultations, campagnes, abonnement, droits d'accès                      |
+| `tests/browser/utils/`    | socle commun (ci-dessous) et helpers de scénario par domaine (`auth.ts`, `quotes.ts`, `supplier.ts`)               |
+
+### Socle (`tests/browser/utils/`)
+
+- **`useBrowserApp(group, options)`** (`browser_setup.ts`) : `useDatabase` (mêmes
+  options : `seed`, `perTest`…) + stockage, Ghostscript et TVA factices +
+  `mail.fake()`. `{ adPayments: true }` / `{ billing: true }` installent les
+  passerelles Stripe factices. Renvoie `app.mails`, `app.storage`,
+  `app.adPayments`, `app.billing`.
+- **`lastMailLink(app, MailClass, '/email/verify/')`** (`mail_links.ts`) : lien
+  signé du dernier mail envoyé, prêt pour `visit()` (vérification, reset,
+  invitation, adresse de devis).
+- **`button(page, 'Libellé')`**, **`assertToast(page, texte)`**,
+  **`fillByLabel(page, { Libellé: valeur })`** (`pages.ts`).
+- **Hydratation** (`hydration.ts`) : `visit()` attend que Vue ait monté
+  l'application. Sans ça, un clic sur la page SSR pas encore hydratée soumet le
+  `<form>` nativement. Après un rechargement complet (`page.reload()`,
+  `page.goto`), appeler `waitForHydration(page)`.
+- **Fin de test** (`in_flight.ts`) : les pages sont fermées et les requêtes
+  serveur en cours terminées **avant** le rollback de la transaction (sinon :
+  « Transaction query already complete » dans le test suivant).
+
+```ts
+import { test } from '@japa/runner'
+import { useBrowserApp } from '#tests/browser/utils/browser_setup'
+import { button } from '#tests/browser/utils/pages'
+import { createOrganizationWithOwner } from '#tests/utils/organizations'
+import { TEST_PASSWORD } from '#database/factories/user_factory'
+
+test.group('Connexion', (group) => {
+  useBrowserApp(group)
+
+  test('connecte un utilisateur', async ({ visit }) => {
+    const { owner } = await createOrganizationWithOwner()
+    const page = await visit('/fr/login')
+    await page.getByLabel('E-mail').fill(owner.email)
+    await page.getByLabel('Mot de passe').fill(TEST_PASSWORD)
+    await button(page, 'Se connecter').click()
+    await page.assertPath('/fr/dashboard')
+  })
+
+  test('accès direct authentifié', async ({ visit, browserContext }) => {
+    const { owner } = await createOrganizationWithOwner()
+    await browserContext.loginAs(owner) // pas de passage par le formulaire
+    const page = await visit('/fr/dashboard')
+    await page.assertPath('/fr/dashboard')
+  })
+})
+```
+
+### Conventions
+
+- **Sélecteurs** : rôles et libellés accessibles d'abord (textes français, URL
+  `/fr/...`), `data-testid` (`domaine-element` : `quote-cart-add`,
+  `new-product-btn`…) seulement quand le texte est ambigu ou variable.
+- **Préparer l'état par les factories** : un test sur l'acceptation d'un devis
+  part d'une RFQ déjà envoyée, il ne rejoue pas le panier. Les parcours longs
+  ne se jouent en entier qu'une fois.
+- **Attendre un état, pas un délai** : jamais de `waitForTimeout`. `click()`
+  rend la main avant la réponse Inertia : avant de lire la base ou les mails,
+  attendre un effet visible (chemin, libellé qui change, toast).
+- **Changer de persona** dans un test : `browserContext.clearCookies()` puis
+  `loginAs(autre)`.
+- **Passkeys** : authentificateur virtuel Chromium via CDP
+  (`enableVirtualAuthenticator`, `tests/browser/utils/auth.ts`). L'origine
+  WebAuthn (`PASSKEY_ORIGIN`, par défaut celle d'`APP_URL`) doit être celle du
+  serveur de test.
+- Le moteur de recherche est inerte en test : une recherche texte passe par
+  `installFakeEngine()`.
+
+### Pièges connus
+
+- **Une seule connexion PostgreSQL** pour tout le test (transaction globale) :
+  les requêtes parallèles du navigateur sont sérialisées. Une requête SQL en
+  échec annule la transaction : les suivantes du même test échouent aussi.
+- Les routes Transmit (SSE) ne sont pas chargées en test : le flux temps réel
+  des notifications n'est pas couvert, la pastille se vérifie après visite.
 
 ---
 
