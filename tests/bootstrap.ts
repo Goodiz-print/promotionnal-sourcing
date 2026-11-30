@@ -10,6 +10,10 @@ import { authApiClient } from '@adonisjs/auth/plugins/api_client'
 import { shieldApiClient } from '@adonisjs/shield/plugins/api_client'
 import { sessionApiClient } from '@adonisjs/session/plugins/api_client'
 import { inertiaApiClient } from '@adonisjs/inertia/plugins/api_client'
+import { browserClient } from '@japa/browser-client'
+import { authBrowserClient } from '@adonisjs/auth/plugins/browser_client'
+import { sessionBrowserClient } from '@adonisjs/session/plugins/browser_client'
+import { browserPluginConfig } from '#tests/browser/utils/config'
 
 /**
  * This file is imported by the "bin/test.ts" entrypoint file
@@ -28,6 +32,11 @@ export const plugins: Config['plugins'] = [
   sessionApiClient(app),
   shieldApiClient(),
   authApiClient(app),
+  // Suite `browser` (e2e) : Chromium piloté par Playwright, contre le serveur
+  // HTTP démarré dans ce même process (cf. `configureSuite`). Voir docs/tests.md.
+  browserClient(browserPluginConfig()),
+  sessionBrowserClient(app),
+  authBrowserClient(app),
 ]
 
 /**
