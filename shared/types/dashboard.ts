@@ -38,3 +38,48 @@ export type DashboardType = {
   buyer?: BuyerDashboardType
   supplier?: SupplierDashboardType
 }
+
+/**
+ * Tableaux de bord personnalisables : celui de l'organisation (`dashboard.show`)
+ * et l'accueil du back-office (`admin.dashboard`).
+ */
+export const DASHBOARD_KINDS = ['admin', 'organization'] as const
+export type DashboardKind = (typeof DASHBOARD_KINDS)[number]
+
+export const ADMIN_DASHBOARD_WIDGETS = [
+  'counters',
+  'platformHealth',
+  'queueHealth',
+  'kpis',
+] as const
+export type AdminDashboardWidget = (typeof ADMIN_DASHBOARD_WIDGETS)[number]
+
+export const ORGANIZATION_DASHBOARD_WIDGETS = ['buyerSummary', 'supplierSummary'] as const
+export type OrganizationDashboardWidget = (typeof ORGANIZATION_DASHBOARD_WIDGETS)[number]
+
+export type DashboardWidgetKey = AdminDashboardWidget | OrganizationDashboardWidget
+
+/** Un widget dans la disposition d'un utilisateur : l'ordre du tableau est l'ordre d'affichage. */
+export type DashboardWidgetState<Key extends DashboardWidgetKey = DashboardWidgetKey> = {
+  key: Key
+  visible: boolean
+}
+
+/** Entrée de `resolveDashboardLayout`. */
+export interface ResolveDashboardLayoutInput {
+  kind: DashboardKind
+  /** Widgets auxquels l'utilisateur a droit (permission, type d'organisation). */
+  available: readonly DashboardWidgetKey[]
+  /** Disposition enregistrée, `null` si l'utilisateur n'a jamais personnalisé. */
+  saved: readonly DashboardWidgetState[] | null
+}
+
+/** Droits plateforme qui ouvrent les widgets du back-office (cf. `availableAdminWidgets`). */
+export interface AdminDashboardPermissions {
+  /** `ops.manage` : santé de la plateforme. */
+  ops: boolean
+  /** `queue.manage` : santé de la queue. */
+  queue: boolean
+  /** `monitoring.view` : indicateurs KPI. */
+  monitoring: boolean
+}

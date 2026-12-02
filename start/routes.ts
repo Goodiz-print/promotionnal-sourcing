@@ -202,6 +202,10 @@ router
               .group(() => {
                 // Tableau de bord de l'organisation courante (destination post-connexion).
                 router.get('dashboard', [controllers.Dashboard, 'show']).as('dashboard.show')
+                // Ordre et visibilité des widgets du tableau de bord (panneau « Personnaliser »).
+                router
+                  .put('dashboard/widgets', [controllers.DashboardWidgets, 'updateOrganization'])
+                  .as('dashboard.widgets.update')
 
                 // Paramètres généraux de l'organisation courante (nom, coordonnées, logo).
                 router
@@ -322,6 +326,9 @@ router
             router
               .group(() => {
                 router.get('admin', [controllers.admin.Dashboard, 'index']).as('admin.dashboard')
+                router
+                  .put('admin/widgets', [controllers.DashboardWidgets, 'updateAdmin'])
+                  .as('admin.dashboard.widgets.update')
 
                 // Supervision des produits sponsorisés — cf. `start/routes/ads.ts`.
                 registerAdminAdRoutes()

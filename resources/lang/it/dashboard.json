@@ -28,5 +28,26 @@
       "empty": "Nulla da fare per il momento.",
       "unread": "{count, plural, one {# richiesta ricevuta da aprire} other {# richieste ricevute da aprire}}"
     }
+  },
+  "widgets": {
+    "customize": "Personalizza",
+    "title": "Widget della dashboard",
+    "description": "Scegli quali widget mostrare e in quale ordine.",
+    "save": "Salva",
+    "cancel": "Annulla",
+    "moveUp": "Sposta su",
+    "moveDown": "Sposta giù",
+    "empty": {
+      "title": "Nessun widget visualizzato",
+      "description": "Usa «Personalizza» per mostrare di nuovo i widget."
+    },
+    "labels": {
+      "counters": "Contatori della piattaforma",
+      "platformHealth": "Stato della piattaforma",
+      "queueHealth": "Stato della coda",
+      "kpis": "Indicatori KPI",
+      "buyerSummary": "Le mie richieste di preventivo",
+      "supplierSummary": "Attività fornitore"
+    }
   }
 }

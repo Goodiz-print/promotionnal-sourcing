@@ -1,6 +1,7 @@
 import { test } from '@japa/runner'
 import { OrganizationFactory } from '#database/factories/organization_factory'
 import { RfqFactory } from '#database/factories/rfq_factory'
+import { UserDashboardPreferenceFactory } from '#database/factories/user_dashboard_preference_factory'
 import { RfqSupplierFactory } from '#database/factories/rfq_supplier_factory'
 import { TEST_PASSWORD, UserFactory } from '#database/factories/user_factory'
 import { createMember, seededDevUser } from '#tests/utils/organizations'
@@ -151,5 +152,53 @@ test.group('Tableau de bord — fournisseur', (group) => {
     assert.exists(dashboard.buyer)
     assert.exists(dashboard.supplier)
     assert.equal(dashboard.supplier.profileCompleteness, 0)
+    assert.deepEqual(response.inertiaProps.widgets, [
+      { key: 'buyerSummary', visible: true },
+      { key: 'supplierSummary', visible: true },
+    ])
+  })
+
+  test('suit la disposition enregistrée : un bloc masqué n’est pas calculé', async ({
+    client,
+    assert,
+  }) => {
+    const organization = await OrganizationFactory.apply('both').create()
+    const owner = await createMember(organization, 'owner')
+    await UserDashboardPreferenceFactory.merge({
+      userId: owner.id,
+      dashboard: 'organization',
+      widgets: [
+        { key: 'supplierSummary', visible: true },
+        { key: 'buyerSummary', visible: false },
+      ],
+    }).create()
+
+    const response = await client.get('/fr/dashboard').withInertia().loginAs(owner)
+
+    const { dashboard, widgets } = response.inertiaProps
+    assert.deepEqual(widgets, [
+      { key: 'supplierSummary', visible: true },
+      { key: 'buyerSummary', visible: false },
+    ])
+    assert.notExists(dashboard.buyer)
+    assert.exists(dashboard.supplier)
+  })
+
+  test('une organisation acheteuse ne propose pas le bloc fournisseur enregistré', async ({
+    client,
+    assert,
+  }) => {
+    const buyer = await OrganizationFactory.create()
+    const owner = await createMember(buyer, 'owner')
+    await UserDashboardPreferenceFactory.merge({
+      userId: owner.id,
+      dashboard: 'organization',
+      widgets: [{ key: 'supplierSummary', visible: true }],
+    }).create()
+
+    const response = await client.get('/fr/dashboard').withInertia().loginAs(owner)
+
+    assert.deepEqual(response.inertiaProps.widgets, [{ key: 'buyerSummary', visible: true }])
+    assert.notExists(response.inertiaProps.dashboard.supplier)
   })
 })
