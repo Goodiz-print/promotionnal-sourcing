@@ -44,3 +44,14 @@ export async function fillByLabel(page: Page, fields: Record<string, string>): P
     Promise.resolve()
   )
 }
+
+/**
+ * Bouton d'une boîte de confirmation (`BaseConfirmDialog`, `role="alertdialog"`).
+ * Cherché dans la boîte et pas dans toute la page : tant qu'elle n'est pas
+ * ouverte, `getByRole('button', …).last()` retombe sur le bouton de la ligne
+ * qui l'ouvre (même libellé), le clic ne confirme rien et le toast attendu
+ * n'arrive jamais.
+ */
+export function confirmButton(page: Page, name: string) {
+  return page.getByRole('alertdialog').getByRole('button', { name, exact: true })
+}

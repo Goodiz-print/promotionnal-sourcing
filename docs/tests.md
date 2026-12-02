@@ -244,12 +244,13 @@ action). La CI (job `test-browser`) la publie en artefact.
 
 ### Organisation
 
-| Dossier                   | Contenu                                                                                                            |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `tests/browser/auth/`     | inscription, vérification d'e-mail, onboarding, agence, connexion, garde-fous, mot de passe, invitations, passkeys |
-| `tests/browser/quotes/`   | catalogue, panier de devis, RFQ, réponse fournisseur (PDF, devis structuré), commandes, messagerie, notifications  |
-| `tests/browser/supplier/` | profil et documents, produits, contacts, consultations, campagnes, abonnement, droits d'accès                      |
-| `tests/browser/utils/`    | socle commun (ci-dessous) et helpers de scénario par domaine (`auth.ts`, `quotes.ts`, `supplier.ts`)               |
+| Dossier                    | Contenu                                                                                                            |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `tests/browser/dashboard/` | widgets personnalisables des tableaux de bord (back-office et organisation)                                        |
+| `tests/browser/auth/`      | inscription, vérification d'e-mail, onboarding, agence, connexion, garde-fous, mot de passe, invitations, passkeys |
+| `tests/browser/quotes/`    | catalogue, panier de devis, RFQ, réponse fournisseur (PDF, devis structuré), commandes, messagerie, notifications  |
+| `tests/browser/supplier/`  | profil et documents, produits, contacts, consultations, campagnes, abonnement, droits d'accès                      |
+| `tests/browser/utils/`     | socle commun (ci-dessous) et helpers de scénario par domaine (`auth.ts`, `quotes.ts`, `supplier.ts`)               |
 
 ### Socle (`tests/browser/utils/`)
 
@@ -263,6 +264,11 @@ action). La CI (job `test-browser`) la publie en artefact.
   invitation, adresse de devis).
 - **`button(page, 'Libellé')`**, **`assertToast(page, texte)`**,
   **`fillByLabel(page, { Libellé: valeur })`** (`pages.ts`).
+- **`confirmButton(page, 'Supprimer')`** (`pages.ts`) : bouton de la boîte de
+  confirmation (`role="alertdialog"`). Ne pas écrire
+  `getByRole('button', { name }).last()` : tant que la boîte n'est pas ouverte,
+  ce sélecteur retombe sur le bouton de la ligne qui l'ouvre, le clic ne
+  confirme rien et le toast attendu n'arrive jamais (échec aléatoire).
 - **Hydratation** (`hydration.ts`) : `visit()` attend que Vue ait monté
   l'application. Sans ça, un clic sur la page SSR pas encore hydratée soumet le
   `<form>` nativement. Après un rechargement complet (`page.reload()`,

@@ -63,3 +63,12 @@ affichée en tête quand elle s'applique.
   simultanés ne provoquent pas d'erreur.
 - Props Inertia : `widgets` est ajouté aux deux pages. Sur le back-office,
   `stats` devient nullable (`null` quand les compteurs sont masqués).
+
+**Tests**
+
+- Parcours navigateur `tests/browser/dashboard/widgets.spec.ts` : KPI masqués
+  par défaut, activation et remontée en tête, « Annuler » sans enregistrement,
+  réordonnancement et masquage sur le tableau de bord d'organisation, état vide,
+  disposition conservée après rechargement complet.
+- Règle ajoutée à `CLAUDE.md` : toute feature visible dans l'UI est couverte
+  par un test navigateur.
