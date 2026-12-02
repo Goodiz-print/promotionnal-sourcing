@@ -1,41 +1,39 @@
 import { test } from '@japa/runner'
 import {
-  availableAdminWidgets,
   isWidgetVisible,
   isWidgetVisibleByDefault,
+  mergeDashboardLayout,
   moveWidget,
   organizationDashboardWidgets,
+  platformRoleSeesAdminWidget,
   resolveDashboardLayout,
   visibleWidgetKeys,
 } from '#shared/helpers/dashboard_widgets'
 import { ADMIN_DASHBOARD_WIDGETS, type DashboardWidgetState } from '#shared/types/dashboard'
+import type { PlatformRole } from '#shared/types/user'
 
-const ALL_PERMISSIONS = { ops: true, queue: true, monitoring: true }
+const ALL_ADMIN_WIDGETS = [...ADMIN_DASHBOARD_WIDGETS]
 
-test.group('availableAdminWidgets', () => {
-  test('tous les droits ouvrent tous les widgets, dans l’ordre du catalogue', ({ assert }) => {
-    assert.deepEqual(availableAdminWidgets(ALL_PERMISSIONS), [...ADMIN_DASHBOARD_WIDGETS])
+/** Widgets du back-office qu'ouvre un rôle plateforme. */
+function widgetsFor(role: PlatformRole) {
+  return ADMIN_DASHBOARD_WIDGETS.filter((widget) => platformRoleSeesAdminWidget(role, widget))
+}
+
+test.group('platformRoleSeesAdminWidget', () => {
+  test('admin ouvre tous les widgets, dans l’ordre du catalogue', ({ assert }) => {
+    assert.deepEqual(widgetsFor('admin'), ALL_ADMIN_WIDGETS)
   })
 
-  test('sans droit, seuls les compteurs restent', ({ assert }) => {
-    assert.deepEqual(availableAdminWidgets({ ops: false, queue: false, monitoring: false }), [
-      'counters',
-    ])
+  test('chaque widget suit son droit, les compteurs sont pour tout rôle plateforme', ({
+    assert,
+  }) => {
+    assert.deepEqual(widgetsFor('analyst'), ['counters', 'kpis'])
+    assert.deepEqual(widgetsFor('moderator'), ['counters'])
+    assert.deepEqual(widgetsFor('support'), ['counters'])
   })
 
-  test('chaque droit ouvre son widget', ({ assert }) => {
-    assert.deepEqual(availableAdminWidgets({ ops: true, queue: false, monitoring: false }), [
-      'counters',
-      'platformHealth',
-    ])
-    assert.deepEqual(availableAdminWidgets({ ops: false, queue: true, monitoring: false }), [
-      'counters',
-      'queueHealth',
-    ])
-    assert.deepEqual(availableAdminWidgets({ ops: false, queue: false, monitoring: true }), [
-      'counters',
-      'kpis',
-    ])
+  test('sans rôle plateforme, aucun widget', ({ assert }) => {
+    assert.deepEqual(widgetsFor('none'), [])
   })
 })
 
@@ -62,7 +60,7 @@ test.group('isWidgetVisibleByDefault', () => {
 })
 
 test.group('resolveDashboardLayout', () => {
-  const available = availableAdminWidgets(ALL_PERMISSIONS)
+  const available = ALL_ADMIN_WIDGETS
 
   test('sans préférence : ordre du catalogue et visibilité par défaut', ({ assert }) => {
     assert.deepEqual(resolveDashboardLayout({ kind: 'admin', available, saved: null }), [
@@ -130,6 +128,51 @@ test.group('resolveDashboardLayout', () => {
     ] as unknown as DashboardWidgetState[]
     const [first] = resolveDashboardLayout({ kind: 'admin', available: ['counters'], saved })
     assert.deepEqual(first, { key: 'counters', visible: true })
+  })
+})
+
+test.group('mergeDashboardLayout', () => {
+  test('sans disposition enregistrée : celle envoyée', ({ assert }) => {
+    const submitted: DashboardWidgetState[] = [
+      { key: 'kpis', visible: true },
+      { key: 'counters', visible: false },
+    ]
+    assert.deepEqual(mergeDashboardLayout({ kind: 'admin', saved: null, submitted }), submitted)
+  })
+
+  test('garde, après la disposition envoyée, les widgets qu’elle ne montrait pas', ({ assert }) => {
+    const saved: DashboardWidgetState[] = [
+      { key: 'supplierSummary', visible: false },
+      { key: 'buyerSummary', visible: true },
+    ]
+    assert.deepEqual(
+      mergeDashboardLayout({
+        kind: 'organization',
+        saved,
+        submitted: [{ key: 'buyerSummary', visible: false }],
+      }),
+      [
+        { key: 'buyerSummary', visible: false },
+        { key: 'supplierSummary', visible: false },
+      ]
+    )
+  })
+
+  test('abandonne les clés hors catalogue, les doublons et les champs en trop', ({ assert }) => {
+    const saved = [
+      { key: 'legacy', visible: true },
+      { key: 'buyerSummary', visible: true },
+      { key: 'queueHealth', visible: false },
+      { key: 'queueHealth', visible: true },
+    ] as unknown as DashboardWidgetState[]
+    const submitted = [
+      { key: 'counters', visible: true, extra: 'x' },
+      { key: 'counters', visible: false },
+    ] as unknown as DashboardWidgetState[]
+    assert.deepEqual(mergeDashboardLayout({ kind: 'admin', saved, submitted }), [
+      { key: 'counters', visible: true },
+      { key: 'queueHealth', visible: false },
+    ])
   })
 })
 

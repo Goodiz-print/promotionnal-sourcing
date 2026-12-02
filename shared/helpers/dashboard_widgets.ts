@@ -1,15 +1,17 @@
 import {
   ADMIN_DASHBOARD_WIDGETS,
-  type AdminDashboardPermissions,
   type AdminDashboardWidget,
   ORGANIZATION_DASHBOARD_WIDGETS,
   type DashboardKind,
   type DashboardWidgetKey,
   type DashboardWidgetState,
+  type MergeDashboardLayoutInput,
   type OrganizationDashboardWidget,
   type ResolveDashboardLayoutInput,
 } from '#shared/types/dashboard'
+import { platformRoleHasPermission } from '#shared/helpers/platform_permissions'
 import type { OrganizationKind } from '#shared/types/organization'
+import type { PlatformPermission, PlatformRole } from '#shared/types/user'
 
 /** Widgets de chaque tableau de bord, dans leur ordre par défaut. */
 export const DASHBOARD_WIDGET_CATALOG: Record<DashboardKind, readonly DashboardWidgetKey[]> = {
@@ -40,24 +42,23 @@ export function organizationDashboardWidgets(
   return [...ORGANIZATION_WIDGETS_BY_KIND[kind]]
 }
 
-/** Droit qui ouvre chaque widget du back-office (`null` : tout membre de l'équipe). */
-const ADMIN_WIDGET_PERMISSION: Record<
-  AdminDashboardWidget,
-  keyof AdminDashboardPermissions | null
-> = {
-  counters: null,
-  platformHealth: 'ops',
-  queueHealth: 'queue',
-  kpis: 'monitoring',
+/** Droit qui ouvre chaque widget du back-office (compteurs : tout rôle du back-office). */
+const ADMIN_WIDGET_PERMISSION: Record<AdminDashboardWidget, PlatformPermission> = {
+  counters: 'backoffice.access',
+  platformHealth: 'ops.manage',
+  queueHealth: 'queue.manage',
+  kpis: 'monitoring.view',
 }
 
-export function availableAdminWidgets(
-  permissions: AdminDashboardPermissions
-): AdminDashboardWidget[] {
-  return ADMIN_DASHBOARD_WIDGETS.filter((key) => {
-    const permission = ADMIN_WIDGET_PERMISSION[key]
-    return permission === null || permissions[permission]
-  })
+/**
+ * Le rôle plateforme ouvre-t-il ce widget du back-office ? Règle de l'ability
+ * `canViewAdminDashboardWidget` : sans rôle plateforme, aucun widget.
+ */
+export function platformRoleSeesAdminWidget(
+  role: PlatformRole | null | undefined,
+  widget: AdminDashboardWidget
+): boolean {
+  return platformRoleHasPermission(role, ADMIN_WIDGET_PERMISSION[widget])
 }
 
 /**
@@ -76,6 +77,22 @@ export function resolveDashboardLayout(input: ResolveDashboardLayoutInput): Dash
     .filter((key) => !known.has(key))
     .map((key) => ({ key, visible: isWidgetVisibleByDefault(key) }))
   return [...kept.map(({ key, visible }) => ({ key, visible })), ...added]
+}
+
+/**
+ * Disposition à enregistrer : celle envoyée par le panneau (ordre et
+ * visibilité), suivie des réglages enregistrés des widgets qu'il ne montrait
+ * pas (droit retiré, autre type d'organisation), pour les retrouver le jour où
+ * ils redeviennent accessibles. Les clés hors catalogue sont abandonnées.
+ */
+export function mergeDashboardLayout(input: MergeDashboardLayoutInput): DashboardWidgetState[] {
+  const catalog = DASHBOARD_WIDGET_CATALOG[input.kind]
+  const submitted = uniqueByKey(input.submitted)
+  const sent = new Set(submitted.map((widget) => widget.key))
+  const kept = uniqueByKey(input.saved ?? []).filter(
+    (widget) => catalog.includes(widget.key) && !sent.has(widget.key)
+  )
+  return [...submitted, ...kept].map(({ key, visible }) => ({ key, visible }))
 }
 
 /** Première occurrence de chaque clé (une disposition enregistrée ne doit pas en répéter). */

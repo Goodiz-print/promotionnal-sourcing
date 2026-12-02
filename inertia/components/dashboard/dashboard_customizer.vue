@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { useForm } from '@inertiajs/vue3'
 import { ChevronDown, ChevronUp } from 'lucide-vue-next'
 import { useI18n } from '~/i18n'
@@ -8,6 +9,7 @@ import BaseCheckbox from '~/components/base/base_checkbox.vue'
 import BaseIconButton from '~/components/base/base_icon_button.vue'
 import BaseSection from '~/components/base/base_section.vue'
 import { moveWidget } from '#shared/helpers/dashboard_widgets'
+import { arrayFieldError } from '#shared/helpers/form_errors'
 import type { DashboardWidgetState } from '#shared/types/dashboard'
 import { ICON_SIZE } from '~/types/ui'
 
@@ -26,6 +28,9 @@ const emit = defineEmits<{ close: [] }>()
 
 const { t, locale } = useI18n()
 const form = useForm({ widgets: props.widgets.map((widget) => ({ ...widget })) })
+
+/** Erreur de la liste ou, à défaut, d'un de ses widgets (`widgets.0.key`…). */
+const error = computed(() => arrayFieldError(form.errors, 'widgets'))
 
 function move(index: number, delta: number) {
   form.widgets = moveWidget(form.widgets, index, delta)
@@ -77,7 +82,9 @@ function submit() {
           </div>
         </li>
       </ul>
-      <p v-if="form.errors.widgets" class="text-body-sm text-danger">{{ form.errors.widgets }}</p>
+      <p v-if="error" class="text-body-sm text-danger" data-testid="dashboard-customizer-error">
+        {{ error }}
+      </p>
       <div class="flex flex-wrap gap-3">
         <BaseButton type="submit" :loading="form.processing">
           {{ t('dashboard.widgets.save') }}

@@ -27,6 +27,8 @@ import { RFQ_MANAGER_ROLES, RFQ_RESPONDER_ROLES } from '#shared/types/rfq'
 import { SUPPLIER_INSIGHTS_ROLES } from '#shared/types/supplier_insights'
 import type { RoleSlug } from '#shared/types/role'
 import { platformRoleHasPermission } from '#shared/helpers/platform_permissions'
+import { platformRoleSeesAdminWidget } from '#shared/helpers/dashboard_widgets'
+import type { AdminDashboardWidget } from '#shared/types/dashboard'
 import type { PlatformPermission } from '#shared/types/user'
 
 /**
@@ -182,6 +184,17 @@ export const isPlatformAdmin = Bouncer.ability((user: User) => {
 export const hasPlatformPermission = Bouncer.ability(
   (user: User, permission: PlatformPermission) => {
     return platformRoleHasPermission(user.platformRole, permission)
+  }
+)
+
+/**
+ * Ability to check if the user's platform role opens a widget of the back-office
+ * dashboard (counters: any platform role; health, queue and KPIs: their own
+ * permission). Rule: `platformRoleSeesAdminWidget` in `shared/helpers/dashboard_widgets.ts`.
+ */
+export const canViewAdminDashboardWidget = Bouncer.ability(
+  (user: User, widget: AdminDashboardWidget) => {
+    return platformRoleSeesAdminWidget(user.platformRole, widget)
   }
 )
 

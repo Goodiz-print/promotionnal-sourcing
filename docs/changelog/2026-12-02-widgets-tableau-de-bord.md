@@ -10,7 +10,7 @@ connecté affiche, masque et réordonne : celui de l'organisation
 
 | Tableau de bord | Widget                                        | Par défaut | Proposé si                            |
 | --------------- | --------------------------------------------- | ---------- | ------------------------------------- |
-| Back-office     | `counters` (compteurs de la plateforme)       | visible    | toujours                              |
+| Back-office     | `counters` (compteurs de la plateforme)       | visible    | droit `backoffice.access`             |
 | Back-office     | `platformHealth` (santé de la plateforme)     | visible    | droit `ops.manage`                    |
 | Back-office     | `queueHealth` (santé de la queue)             | visible    | droit `queue.manage`                  |
 | Back-office     | `kpis` (indicateurs KPI et filtre de période) | **masqué** | droit `monitoring.view`               |
@@ -32,7 +32,14 @@ affichée en tête quand elle s'applique.
   devenus inaccessibles (droit retiré, autre type d'organisation) en sont
   retirés, et les widgets jamais réglés s'ajoutent à la fin avec leur
   visibilité par défaut.
+- À l'enregistrement, les réglages des widgets absents du panneau (droit
+  retiré, autre type d'organisation pour un membre de plusieurs organisations)
+  sont conservés à la suite : ils reviennent tels quels quand le widget
+  redevient accessible.
 - Quand tous les widgets sont masqués, un état vide invite à en réafficher.
+- Les widgets visibles du back-office sont calculés en parallèle.
+- Le droit d'accès à chaque widget du back-office est l'ability Bouncer
+  `canViewAdminDashboardWidget` (règle : `platformRoleSeesAdminWidget`).
 
 **Routes**
 
@@ -51,6 +58,8 @@ affichée en tête quand elle s'applique.
   `(user_id, dashboard)`.
 - Modèle `UserDashboardPreference`, factory associée.
 - Service `DashboardPreferenceService` (`layoutFor`, `save`) et helpers purs
-  dans `shared/helpers/dashboard_widgets.ts`.
+  dans `shared/helpers/dashboard_widgets.ts`. L'enregistrement est un
+  `INSERT … ON CONFLICT (user_id, dashboard) DO UPDATE` : deux envois
+  simultanés ne provoquent pas d'erreur.
 - Props Inertia : `widgets` est ajouté aux deux pages. Sur le back-office,
   `stats` devient nullable (`null` quand les compteurs sont masqués).

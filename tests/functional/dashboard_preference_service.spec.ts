@@ -108,11 +108,51 @@ test.group('DashboardPreferenceService — save', (group) => {
     const user = await UserFactory.create()
     const service = await app.container.make(DashboardPreferenceService)
 
-    const saved = await service.save(user, 'admin', [
+    await service.save(user, 'admin', [
       { key: 'kpis', visible: true, label: 'x' } as unknown as DashboardWidgetState,
     ])
 
-    await saved.refresh()
-    assert.deepEqual(saved.widgets, [{ key: 'kpis', visible: true }])
+    const row = await UserDashboardPreference.query()
+      .select('widgets')
+      .where('userId', user.id)
+      .firstOrFail()
+    assert.deepEqual(row.widgets, [{ key: 'kpis', visible: true }])
+  })
+
+  test('garde les réglages des widgets absents de l’envoi (devenus inaccessibles)', async ({
+    assert,
+  }) => {
+    const user = await UserFactory.create()
+    const service = await app.container.make(DashboardPreferenceService)
+    await service.save(user, 'organization', [
+      { key: 'supplierSummary', visible: false },
+      { key: 'buyerSummary', visible: true },
+    ])
+
+    const stored = await service.save(user, 'organization', [
+      { key: 'buyerSummary', visible: false },
+    ])
+
+    assert.deepEqual(stored, [
+      { key: 'buyerSummary', visible: false },
+      { key: 'supplierSummary', visible: false },
+    ])
+    assert.deepEqual(
+      await service.layoutFor(user, 'organization', ['buyerSummary', 'supplierSummary']),
+      stored
+    )
+  })
+
+  test('deux envois simultanés laissent une seule ligne', async ({ assert }) => {
+    const user = await UserFactory.create()
+    const service = await app.container.make(DashboardPreferenceService)
+
+    await Promise.all([
+      service.save(user, 'admin', [{ key: 'kpis', visible: true }]),
+      service.save(user, 'admin', [{ key: 'kpis', visible: false }]),
+    ])
+
+    const rows = await UserDashboardPreference.query().select('id').where('userId', user.id)
+    assert.lengthOf(rows, 1)
   })
 })

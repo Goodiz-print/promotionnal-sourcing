@@ -105,6 +105,17 @@ describe('DashboardCustomizer', () => {
     expect(widgets[0].visible).toBe(true)
   })
 
+  it('affiche l’erreur d’un widget renvoyée par le serveur', async () => {
+    put.mockImplementation(function (this: { errors: Record<string, string> }) {
+      this.errors = { 'widgets.0.key': 'Widget inconnu' }
+    })
+    const wrapper = mountCustomizer()
+
+    await wrapper.find('form').trigger('submit')
+
+    expect(wrapper.find('[data-testid="dashboard-customizer-error"]').text()).toBe('Widget inconnu')
+  })
+
   it('se ferme après l’enregistrement et sur « Annuler »', async () => {
     put.mockImplementation((_url: string, options: { onSuccess: () => void }) =>
       options.onSuccess()

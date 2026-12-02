@@ -8,8 +8,8 @@ import DashboardPreferenceService from '#services/dashboard_preference_service'
 import HealthMonitorService from '#services/health_monitor_service'
 import HealthService from '#services/health_service'
 import { adminPeriodValidator } from '#validators/admin_period'
-import { availableAdminWidgets, isWidgetVisible } from '#shared/helpers/dashboard_widgets'
-import type { AdminDashboardPermissions } from '#shared/types/dashboard'
+import { isWidgetVisible } from '#shared/helpers/dashboard_widgets'
+import { ADMIN_DASHBOARD_WIDGETS, type AdminDashboardWidget } from '#shared/types/dashboard'
 
 /**
  * Tableau de bord du back-office, en widgets que chaque membre de l'équipe
@@ -31,37 +31,42 @@ export default class DashboardController {
   ) {}
 
   async index({ auth, bouncer, inertia, request }: HttpContext) {
-    const permissions = await this.permissions(bouncer)
     const widgets = await this.preferences.layoutFor(
       auth.getUserOrFail(),
       'admin',
-      availableAdminWidgets(permissions)
+      await this.availableWidgets(bouncer)
     )
-    const kpis = isWidgetVisible(widgets, 'kpis')
-      ? await this.kpiReport(request)
-      : { kpis: null, filters: null }
+    const show = (key: AdminDashboardWidget) => isWidgetVisible(widgets, key)
+    // Blocs indépendants : calculés en parallèle, seulement s'ils sont affichés.
+    const [stats, queue, platform, kpis, searchDisabled] = await Promise.all([
+      show('counters') ? this.service.stats() : null,
+      // Santé de la queue (#175) et de la plateforme (#179, derniers états du job de surveillance, sans sonder).
+      show('queueHealth') ? this.health.queueReport() : null,
+      show('platformHealth') ? this.monitor.summary() : null,
+      show('kpis') ? this.kpiReport(request) : { kpis: null, filters: null },
+      // Recherche inerte (#176) : sans `MEILISEARCH_HOST`, rien n'est indexé et personne n'est prévenu.
+      !searchConfig.enabled && bouncer.allows('hasPlatformPermission', 'search.manage'),
+    ])
 
     return inertia.render('admin/dashboard', {
       widgets,
-      stats: isWidgetVisible(widgets, 'counters') ? await this.service.stats() : null,
-      // Santé de la queue (#175) et de la plateforme (#179, derniers états du job de surveillance, sans sonder).
-      queue: isWidgetVisible(widgets, 'queueHealth') ? await this.health.queueReport() : null,
-      platform: isWidgetVisible(widgets, 'platformHealth') ? await this.monitor.summary() : null,
-      // Recherche inerte (#176) : sans `MEILISEARCH_HOST`, rien n'est indexé et personne n'est prévenu.
-      searchDisabled:
-        !searchConfig.enabled && (await bouncer.allows('hasPlatformPermission', 'search.manage')),
+      stats,
+      queue,
+      platform,
+      searchDisabled,
       ...kpis,
     })
   }
 
-  /** Droits qui ouvrent les widgets : étape d'orchestration (appels Bouncer), pas un calcul. */
-  private async permissions(bouncer: HttpContext['bouncer']): Promise<AdminDashboardPermissions> {
-    const [ops, queue, monitoring] = await Promise.all([
-      bouncer.allows('hasPlatformPermission', 'ops.manage'),
-      bouncer.allows('hasPlatformPermission', 'queue.manage'),
-      bouncer.allows('hasPlatformPermission', 'monitoring.view'),
-    ])
-    return { ops, queue, monitoring }
+  /**
+   * Widgets que le rôle ouvre. La règle est l'ability `canViewAdminDashboardWidget` ;
+   * cette méthode ne fait que l'interroger pour chaque widget (étape à effets).
+   */
+  private async availableWidgets(bouncer: HttpContext['bouncer']) {
+    const allowed = await Promise.all(
+      ADMIN_DASHBOARD_WIDGETS.map((widget) => bouncer.allows('canViewAdminDashboardWidget', widget))
+    )
+    return ADMIN_DASHBOARD_WIDGETS.filter((_, index) => allowed[index])
   }
 
   /** Période validée depuis la query string, puis indicateurs : étape à effets (validation, requêtes). */

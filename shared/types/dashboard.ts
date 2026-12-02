@@ -74,12 +74,11 @@ export interface ResolveDashboardLayoutInput {
   saved: readonly DashboardWidgetState[] | null
 }
 
-/** Droits plateforme qui ouvrent les widgets du back-office (cf. `availableAdminWidgets`). */
-export interface AdminDashboardPermissions {
-  /** `ops.manage` : santé de la plateforme. */
-  ops: boolean
-  /** `queue.manage` : santé de la queue. */
-  queue: boolean
-  /** `monitoring.view` : indicateurs KPI. */
-  monitoring: boolean
+/** Entrée de `mergeDashboardLayout`. */
+export interface MergeDashboardLayoutInput {
+  kind: DashboardKind
+  /** Disposition déjà enregistrée, `null` s'il n'y en a pas. */
+  saved: readonly DashboardWidgetState[] | null
+  /** Disposition envoyée par le panneau « Personnaliser ». */
+  submitted: readonly DashboardWidgetState[]
 }
