@@ -28,5 +28,26 @@
       "empty": "Na razie nie ma nic do zrobienia.",
       "unread": "{count, plural, one {# otrzymane zapytanie do otwarcia} few {# otrzymane zapytania do otwarcia} many {# otrzymanych zapytań do otwarcia} other {# otrzymanego zapytania do otwarcia}}"
     }
+  },
+  "widgets": {
+    "customize": "Dostosuj",
+    "title": "Widżety pulpitu",
+    "description": "Wybierz, które widżety wyświetlać i w jakiej kolejności.",
+    "save": "Zapisz",
+    "cancel": "Anuluj",
+    "moveUp": "Przesuń w górę",
+    "moveDown": "Przesuń w dół",
+    "empty": {
+      "title": "Brak wyświetlanych widżetów",
+      "description": "Użyj „Dostosuj”, aby ponownie wyświetlić widżety."
+    },
+    "labels": {
+      "counters": "Liczniki platformy",
+      "platformHealth": "Stan platformy",
+      "queueHealth": "Stan kolejki",
+      "kpis": "Wskaźniki KPI",
+      "buyerSummary": "Moje zapytania ofertowe",
+      "supplierSummary": "Aktywność dostawcy"
+    }
   }
 }

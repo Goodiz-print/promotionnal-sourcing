@@ -2983,6 +2983,23 @@ export class SupplierSchema extends BaseModel {
   declare website: string | null
 }
 
+export class UserDashboardPreferenceSchema extends BaseModel {
+  static $columns = ['createdAt', 'dashboard', 'id', 'updatedAt', 'userId', 'widgets'] as const
+  $columns = UserDashboardPreferenceSchema.$columns
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column()
+  declare dashboard: string
+  @column({ isPrimary: true })
+  declare id: number
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime
+  @column()
+  declare userId: number
+  @column()
+  declare widgets: any
+}
+
 export class UserSchema extends BaseModel {
   static $columns = [
     'civility',

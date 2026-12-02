@@ -2,6 +2,7 @@ import { test } from '@japa/runner'
 import { DateTime } from 'luxon'
 import db from '@adonisjs/lucid/services/db'
 import { UserFactory } from '#database/factories/user_factory'
+import { UserDashboardPreferenceFactory } from '#database/factories/user_dashboard_preference_factory'
 import { OrganizationFactory } from '#database/factories/organization_factory'
 import { QuoteFactory } from '#database/factories/quote_factory'
 import { RfqFactory } from '#database/factories/rfq_factory'
@@ -11,6 +12,7 @@ import Organization from '#models/organization'
 import Product from '#models/product'
 import Rfq from '#models/rfq'
 import User from '#models/user'
+import { withAdminKpis } from '#tests/utils/dashboard'
 import { createOrganizationWithOwner } from '#tests/utils/organizations'
 import { useDatabase } from '#tests/utils/setup'
 
@@ -43,6 +45,70 @@ test.group('Back-office — tableau de bord', (group) => {
     assert.isAbove(stats.products, 0)
     assert.isAtLeast(stats.pendingModeration, stats.products)
     assert.isAtLeast(stats.rfqs, 1)
+  })
+
+  test('par défaut, les KPI sont masqués et ne sont pas calculés', async ({ client, assert }) => {
+    const admin = await UserFactory.apply('platformAdmin').create()
+
+    const response = await client.get('/fr/admin').withInertia().loginAs(admin)
+
+    response.assertStatus(200)
+    assert.deepEqual(response.inertiaProps.widgets, [
+      { key: 'counters', visible: true },
+      { key: 'platformHealth', visible: true },
+      { key: 'queueHealth', visible: true },
+      { key: 'kpis', visible: false },
+    ])
+    assert.isNull(response.inertiaProps.kpis)
+    assert.isNull(response.inertiaProps.filters)
+    assert.isNotNull(response.inertiaProps.stats)
+  })
+
+  test('KPI masqués : une période invalide est ignorée', async ({ client }) => {
+    const admin = await UserFactory.apply('platformAdmin').create()
+
+    const response = await client.get('/fr/admin?from=nope').withInertia().loginAs(admin)
+
+    response.assertStatus(200)
+  })
+
+  test('suit la disposition enregistrée : ordre, widgets masqués non calculés', async ({
+    client,
+    assert,
+  }) => {
+    const admin = await UserFactory.apply('platformAdmin').create()
+    await UserDashboardPreferenceFactory.merge({
+      userId: admin.id,
+      widgets: [
+        { key: 'kpis', visible: true },
+        { key: 'queueHealth', visible: false },
+        { key: 'counters', visible: false },
+      ],
+    }).create()
+
+    const response = await client.get('/fr/admin').withInertia().loginAs(admin)
+
+    const props = response.inertiaProps
+    assert.deepEqual(props.widgets, [
+      { key: 'kpis', visible: true },
+      { key: 'queueHealth', visible: false },
+      { key: 'counters', visible: false },
+      { key: 'platformHealth', visible: true },
+    ])
+    assert.isNotNull(props.kpis)
+    assert.isNull(props.stats)
+    assert.isNull(props.queue)
+    assert.isNotNull(props.platform)
+  })
+
+  test('ne propose que les widgets ouverts par les droits du rôle', async ({ client, assert }) => {
+    const support = await UserFactory.apply('platformSupport').create()
+
+    const response = await client.get('/fr/admin').withInertia().loginAs(support)
+
+    const keys = response.inertiaProps.widgets.map((widget: { key: string }) => widget.key)
+    assert.notInclude(keys, 'kpis')
+    assert.include(keys, 'counters')
   })
 })
 
@@ -163,7 +229,7 @@ test.group('Back-office — indicateurs KPI', (group) => {
   }
 
   test('calcule les indicateurs de la période et de la précédente', async ({ client, assert }) => {
-    const admin = await UserFactory.apply('platformAdmin').create()
+    const admin = await withAdminKpis(await UserFactory.apply('platformAdmin').create())
     await scenario()
 
     const response = await client.get(`/fr/admin?${query}`).withInertia().loginAs(admin)
@@ -211,7 +277,7 @@ test.group('Back-office — indicateurs KPI', (group) => {
     client,
     assert,
   }) => {
-    const admin = await UserFactory.apply('platformAdmin').create()
+    const admin = await withAdminKpis(await UserFactory.apply('platformAdmin').create())
     const empty = DateTime.now().minus({ years: 3 })
     const response = await client
       .get(`/fr/admin?from=${empty.minus({ days: 4 }).toISODate()}&to=${empty.toISODate()}`)
@@ -228,7 +294,7 @@ test.group('Back-office — indicateurs KPI', (group) => {
   })
 
   test('décrit le catalogue : statuts et couverture de traduction', async ({ client, assert }) => {
-    const admin = await UserFactory.apply('platformAdmin').create()
+    const admin = await withAdminKpis(await UserFactory.apply('platformAdmin').create())
     const response = await client.get('/fr/admin').withInertia().loginAs(admin)
 
     const { catalogue } = response.inertiaProps.kpis
@@ -246,7 +312,7 @@ test.group('Back-office — indicateurs KPI', (group) => {
   })
 
   test('la période par défaut couvre les 30 derniers jours', async ({ client, assert }) => {
-    const admin = await UserFactory.apply('platformAdmin').create()
+    const admin = await withAdminKpis(await UserFactory.apply('platformAdmin').create())
     const response = await client.get('/fr/admin').withInertia().loginAs(admin)
 
     const { filters, kpis } = response.inertiaProps
@@ -259,7 +325,7 @@ test.group('Back-office — indicateurs KPI', (group) => {
     client,
     assert,
   }) => {
-    const admin = await UserFactory.apply('platformAdmin').create()
+    const admin = await withAdminKpis(await UserFactory.apply('platformAdmin').create())
     const response = await client
       .get(`/fr/admin?from=2001-01-01&to=${end.toISODate()}`)
       .withInertia()
@@ -272,7 +338,7 @@ test.group('Back-office — indicateurs KPI', (group) => {
   })
 
   test('refuse une date invalide et une fin avant le début', async ({ client, assert }) => {
-    const admin = await UserFactory.apply('platformAdmin').create()
+    const admin = await withAdminKpis(await UserFactory.apply('platformAdmin').create())
     for (const qs of ['from=2026-13-45', 'from=2026-10-10&to=2026-10-01']) {
       const response = await client.get(`/fr/admin?${qs}`).withInertia().redirects(0).loginAs(admin)
       assert.equal(response.status(), 302, qs)
@@ -280,8 +346,8 @@ test.group('Back-office — indicateurs KPI', (group) => {
   })
 
   test('le support et le modérateur ne voient que les compteurs', async ({ client, assert }) => {
-    const support = await UserFactory.apply('platformSupport').create()
-    const moderator = await UserFactory.apply('platformModerator').create()
+    const support = await withAdminKpis(await UserFactory.apply('platformSupport').create())
+    const moderator = await withAdminKpis(await UserFactory.apply('platformModerator').create())
 
     for (const user of [support, moderator]) {
       const response = await client.get('/fr/admin').withInertia().loginAs(user)
@@ -293,7 +359,7 @@ test.group('Back-office — indicateurs KPI', (group) => {
   })
 
   test('un analyste voit les indicateurs', async ({ client, assert }) => {
-    const analyst = await UserFactory.apply('platformAnalyst').create()
+    const analyst = await withAdminKpis(await UserFactory.apply('platformAnalyst').create())
     const response = await client.get('/fr/admin').withInertia().loginAs(analyst)
 
     response.assertStatus(200)

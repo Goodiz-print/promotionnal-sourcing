@@ -194,6 +194,9 @@ export interface ApiDefinition {
   }
   dashboard: {
     show: typeof routes['dashboard.show']
+    widgets: {
+      update: typeof routes['dashboard.widgets.update']
+    }
   }
   rfqs: {
     index: typeof routes['rfqs.index']
@@ -252,7 +255,11 @@ export interface ApiDefinition {
     report: typeof routes['messages.report']
   }
   admin: {
-    dashboard: typeof routes['admin.dashboard']
+    dashboard: typeof routes['admin.dashboard'] & {
+      widgets: {
+        update: typeof routes['admin.dashboard.widgets.update']
+      }
+    }
     ads: {
       index: typeof routes['admin.ads.index']
       wallets: {

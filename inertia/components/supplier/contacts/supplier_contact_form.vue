@@ -7,6 +7,7 @@ import BaseButton from '~/components/base/base_button.vue'
 import BaseInput from '~/components/base/base_input.vue'
 import BaseSelect from '~/components/base/base_select.vue'
 import BaseTagPicker from '~/components/base/base_tag_picker.vue'
+import { arrayFieldError } from '#shared/helpers/form_errors'
 import type { CountryCode } from '#shared/types/country'
 import type { Locale } from '#shared/types/i18n'
 import type { SupplierContactType, SupplierTeamMemberOptionType } from '#shared/types/supplier'
@@ -44,10 +45,7 @@ const form = useForm({
  * ou `countries.0` (un élément) ; on affiche la première trouvée.
  */
 function arrayError(field: 'countries' | 'languages'): string | undefined {
-  const errors = form.errors as Record<string, string | undefined>
-  if (errors[field]) return errors[field]
-  const key = Object.keys(errors).find((name) => name.startsWith(`${field}.`))
-  return key ? errors[key] : undefined
+  return arrayFieldError(form.errors, field)
 }
 
 function submit() {

@@ -28,5 +28,26 @@
       "empty": "Rien à faire pour le moment.",
       "unread": "{count, plural, one {# demande reçue à ouvrir} other {# demandes reçues à ouvrir}}"
     }
+  },
+  "widgets": {
+    "customize": "Personnaliser",
+    "title": "Widgets du tableau de bord",
+    "description": "Choisissez les widgets à afficher et leur ordre.",
+    "save": "Enregistrer",
+    "cancel": "Annuler",
+    "moveUp": "Monter",
+    "moveDown": "Descendre",
+    "empty": {
+      "title": "Aucun widget affiché",
+      "description": "Utilisez « Personnaliser » pour réafficher des widgets."
+    },
+    "labels": {
+      "counters": "Compteurs de la plateforme",
+      "platformHealth": "Santé de la plateforme",
+      "queueHealth": "Santé de la file d’attente",
+      "kpis": "Indicateurs KPI",
+      "buyerSummary": "Mes demandes de devis",
+      "supplierSummary": "Activité fournisseur"
+    }
   }
 }

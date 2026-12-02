@@ -14,7 +14,17 @@ import type { BrowserContext } from 'playwright'
 let inFlight = 0
 let tracking = false
 
-function track(_request: IncomingMessage, response: ServerResponse): void {
+/**
+ * Flux SSE des notifications (Transmit, ouvert par le layout sur chaque page
+ * connectée) : il reste ouvert tant que la page vit et ne touche pas à la base.
+ * Le compter faisait attendre `waitForIdleServer` jusqu'à son plafond (10 s)
+ * à chaque test, et la suite dépassait le délai du job CI.
+ */
+const LONG_LIVED_STREAMS = ['/__transmit/events']
+
+function track(request: IncomingMessage, response: ServerResponse): void {
+  const isStream = LONG_LIVED_STREAMS.some((path) => request.url?.startsWith(path))
+  if (isStream) return
   inFlight += 1
   response.once('close', () => {
     inFlight -= 1

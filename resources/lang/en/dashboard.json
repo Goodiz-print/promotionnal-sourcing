@@ -28,5 +28,26 @@
       "empty": "Nothing to do for now.",
       "unread": "{count, plural, one {# received request to open} other {# received requests to open}}"
     }
+  },
+  "widgets": {
+    "customize": "Customize",
+    "title": "Dashboard widgets",
+    "description": "Choose which widgets to show and in what order.",
+    "save": "Save",
+    "cancel": "Cancel",
+    "moveUp": "Move up",
+    "moveDown": "Move down",
+    "empty": {
+      "title": "No widgets shown",
+      "description": "Use “Customize” to show widgets again."
+    },
+    "labels": {
+      "counters": "Platform counters",
+      "platformHealth": "Platform health",
+      "queueHealth": "Queue health",
+      "kpis": "KPIs",
+      "buyerSummary": "My quote requests",
+      "supplierSummary": "Supplier activity"
+    }
   }
 }
