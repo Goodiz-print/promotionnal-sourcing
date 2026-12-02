@@ -29,7 +29,8 @@ export async function assertToast(page: Page, text: string | RegExp, elapsed = 0
   if (matchesToast(toasts, text)) return
   if (elapsed >= TOAST_TIMEOUT_MS) {
     const seen = toasts.join(' | ') || 'aucun'
-    throw new Error(`Toast « ${text} » jamais affiché (toasts vus : ${seen})`)
+    // URL courante : distingue un envoi jamais parti d'une redirection inattendue.
+    throw new Error(`Toast « ${text} » jamais affiché (toasts vus : ${seen}, page : ${page.url()})`)
   }
   await new Promise((resolve) => setTimeout(resolve, TOAST_POLL_MS))
   return assertToast(page, text, elapsed + TOAST_POLL_MS)
