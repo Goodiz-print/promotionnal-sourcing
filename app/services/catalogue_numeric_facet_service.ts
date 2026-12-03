@@ -116,9 +116,10 @@ export default class CatalogueNumericFacetService {
 
   /**
    * Cadrage de la distribution d'un champ : tous les autres critères de navigation
-   * (catégorie, terme, provenance, stock, certifications, nouveautés, éco, tranches
-   * EAV) **plus** les tranches de l'autre champ numérique, **sans** les tranches du
-   * champ compté — même raisonnement que la barre certifications.
+   * (catégorie, terme, provenance, stock, certifications, techniques de marquage,
+   * nouveautés, éco, tranches EAV) **plus** les tranches de l'autre champ numérique,
+   * **sans** les tranches du champ compté — même raisonnement que la barre
+   * certifications.
    */
   private scopingFilter(
     filters: ProductDirectoryFilters,
@@ -130,6 +131,7 @@ export default class CatalogueNumericFacetService {
       madeInEurope: filters.madeInEurope,
       attributeValueIds: filters.attributeValueIds,
       certificationIds: filters.certificationIds,
+      markingTechniqueIds: filters.markingTechniqueIds,
       originZones: filters.originZones,
       stockStatuses: filters.stockStatuses,
       releasedAfter: threshold ? Math.trunc(threshold.toSeconds()) : null,

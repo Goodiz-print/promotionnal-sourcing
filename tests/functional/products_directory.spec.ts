@@ -75,6 +75,25 @@ test.group('Catalogue public produits', (group) => {
     assert.isFalse(response.inertiaProps.facetBar.hasCounts)
   })
 
+  test('le catalogue expose la barre des techniques de marquage', async ({ client, assert }) => {
+    const response = await client.get('/fr/products').withInertia()
+
+    response.assertStatus(200)
+    // Barre transverse aux categories : disponible meme sans categorie.
+    assert.property(response.inertiaProps, 'markingFacet')
+    assert.isArray(response.inertiaProps.markingFacet.techniques)
+    assert.isAbove(response.inertiaProps.markingFacet.techniques.length, 0)
+    // Moteur de recherche inerte en test : pas de compteurs.
+    assert.isFalse(response.inertiaProps.markingFacet.hasCounts)
+    // Chaque technique a les champs requis.
+    const technique = response.inertiaProps.markingFacet.techniques[0]
+    assert.property(technique, 'id')
+    assert.property(technique, 'slug')
+    assert.property(technique, 'name')
+    assert.property(technique, 'family')
+    assert.property(technique, 'count')
+  })
+
   test('la fiche produit expose fournisseur, catégorie et facettes', async ({ client, assert }) => {
     const response = await client.get('/fr/products/crayon-aquarelle-bleu').withInertia()
 

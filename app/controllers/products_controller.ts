@@ -5,6 +5,7 @@ import ProductCatalogueService from '#services/product_catalogue_service'
 import ProductSearchService from '#services/product_search_service'
 import CatalogueFacetBarService from '#services/catalogue_facet_bar_service'
 import CatalogueCertificationFacetService from '#services/catalogue_certification_facet_service'
+import CatalogueMarkingFacetService from '#services/catalogue_marking_facet_service'
 import CatalogueEnumFacetService from '#services/catalogue_enum_facet_service'
 import CatalogueNumericFacetService from '#services/catalogue_numeric_facet_service'
 import DocumentService from '#services/document_service'
@@ -38,6 +39,7 @@ export default class ProductsController {
     private productSearch: ProductSearchService,
     private facetBar: CatalogueFacetBarService,
     private certificationFacets: CatalogueCertificationFacetService,
+    private markingFacets: CatalogueMarkingFacetService,
     private numericFacets: CatalogueNumericFacetService,
     private enumFacets: CatalogueEnumFacetService,
     private documents: DocumentService,
@@ -91,30 +93,40 @@ export default class ProductsController {
     })
 
     // Lectures indépendantes, exécutées en parallèle (un round-trip Meilisearch
-    // chacune pour les deux barres) :
+    // chacune pour les barres de facettes) :
     // - `categories` : catégories disponibles ;
     // - `facetBar` : barre pilotée par la catégorie sélectionnée — attributs
     //   filtrables résolus (propres + hérités) + compteurs (distributions de
     //   facettes). Sans catégorie, pas de filtres d'attributs (bar vide) ;
     // - `certificationFacet` : barre certifications, transverse aux catégories
     //   (écart 4, ÉTAPE 6), donc globale — disponible même sans catégorie.
+    // - `markingFacet` : barre techniques de marquage, transverse aux catégories,
+    //   donc globale — disponible même sans catégorie.
     // - `numericFacets` : facettes transverses prix / MOQ à buckets (plan L125),
     //   globales (comme certifications), avec compteurs par tranche.
     // - `enumFacets` : compteurs provenance / stock, pour masquer les options vides.
     // - `sponsored` : produits sponsorisés en tête de liste (cf. `docs/ads.md`),
     //   uniquement ceux qui respectent le terme cherché et tous les filtres.
-    const [categories, facetBar, certificationFacet, numericFacets, enumFacets, sponsored] =
-      await Promise.all([
-        this.service.availableCategories(),
-        this.facetBar.forCategory(filters.categoryId, locale, {
-          search: filters.search,
-          madeInEurope: filters.madeInEurope,
-        }),
-        this.certificationFacets.forCatalogue(filters, locale),
-        this.numericFacets.forCatalogue(filters),
-        this.enumFacets.forCatalogue(filters),
-        searchUnavailable ? [] : this.sponsoredProducts.forCatalogue(filters, page),
-      ])
+    const [
+      categories,
+      facetBar,
+      certificationFacet,
+      markingFacet,
+      numericFacets,
+      enumFacets,
+      sponsored,
+    ] = await Promise.all([
+      this.service.availableCategories(),
+      this.facetBar.forCategory(filters.categoryId, locale, {
+        search: filters.search,
+        madeInEurope: filters.madeInEurope,
+      }),
+      this.certificationFacets.forCatalogue(filters, locale),
+      this.markingFacets.forCatalogue(filters, locale),
+      this.numericFacets.forCatalogue(filters),
+      this.enumFacets.forCatalogue(filters),
+      searchUnavailable ? [] : this.sponsoredProducts.forCatalogue(filters, page),
+    ])
 
     return inertia.render('products/index', {
       products: {
@@ -143,6 +155,7 @@ export default class ProductsController {
       ),
       facetBar,
       certificationFacet,
+      markingFacet,
       numericFacets,
       enumFacets,
     })

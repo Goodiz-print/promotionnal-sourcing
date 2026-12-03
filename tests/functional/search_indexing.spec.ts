@@ -130,8 +130,8 @@ test.group('Recherche — documents d’index', (group) => {
       .from('product_translations')
       .where({ product_id: product.id, locale: 'fr' })
       .update({
-        keywords: JSON.stringify(['écriture', 'bois']),
-        marketing_points: JSON.stringify(['Mine incassable']),
+        keywords: ['écriture', 'bois'],
+        marketing_points: ['Mine incassable'],
       })
     await db.from('product_variants').where('product_id', product.id).delete()
     await ProductVariantFactory.merge({

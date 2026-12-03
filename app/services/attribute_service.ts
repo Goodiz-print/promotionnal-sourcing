@@ -7,6 +7,7 @@ import AttributeValue from '#models/attribute_value'
 import AttributeValueTranslation from '#models/attribute_value_translation'
 import AdminAuditService from '#services/admin_audit_service'
 import TranslationQueueService from '#services/translation_queue_service'
+import SearchSyncService from '#services/search_sync_service'
 import {
   AttributeInUseException,
   AttributeValueInUseException,
@@ -36,7 +37,8 @@ import type {
 export default class AttributeService {
   constructor(
     private translationQueue: TranslationQueueService,
-    private audit: AdminAuditService
+    private audit: AdminAuditService,
+    private searchSync: SearchSyncService
   ) {}
 
   /**
@@ -244,6 +246,8 @@ export default class AttributeService {
       return created
     })
     await this.translationQueue.queue('attribute_value', value.id, data.sourceLocale)
+    // Les noms et synonymes de valeur d'attribut alimentent la map de synonymes de l'index.
+    await this.searchSync.queueSettings()
     return value
   }
 
@@ -280,6 +284,8 @@ export default class AttributeService {
       )
     })
     await this.translationQueue.queue('attribute_value', value.id, sourceLocale)
+    // Les noms et synonymes de valeur d'attribut alimentent la map de synonymes de l'index.
+    await this.searchSync.queueSettings()
     return value
   }
 

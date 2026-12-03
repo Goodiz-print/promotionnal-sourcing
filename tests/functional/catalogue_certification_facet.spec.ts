@@ -89,6 +89,17 @@ test.group('Barre de filtres certifications', (group) => {
     assert.isUndefined(request.filter.certificationIds)
   })
 
+  test('la distribution inclut les techniques de marquage cochees dans son filtre de cadrage', async ({
+    assert,
+  }) => {
+    const svc = await service()
+    await svc.forCatalogue({ ...NO_FILTERS, markingTechniqueIds: [42] })
+
+    const [request] = handle.engine.facetRequests
+    // La barre des certifications est cadree par les techniques de marquage selectionnees.
+    assert.deepEqual(request.filter.markingTechniqueIds, [42])
+  })
+
   test('moteur inerte : labels renvoyés sans compteur (count null)', async ({ assert }) => {
     handle.restore()
     handle = installFakeEngine(false)

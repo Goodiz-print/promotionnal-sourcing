@@ -104,7 +104,7 @@ test.group('Barre de facettes numériques (prix/MOQ)', (group) => {
     assert.lengthOf(handle.engine.facetRequests, 0)
   })
 
-  test('moteur injoignable : repli sans compteur, pas d’échec', async ({ assert }) => {
+  test("moteur injoignable : repli sans compteur, pas d'echec", async ({ assert }) => {
     handle.engine.distribution = new Error('meili down')
 
     const svc = await service()
@@ -112,5 +112,17 @@ test.group('Barre de facettes numériques (prix/MOQ)', (group) => {
 
     assert.isFalse(bar.price.hasCounts)
     assert.isFalse(bar.moq.hasCounts)
+  })
+
+  test('la distribution inclut les techniques de marquage cochees dans son filtre de cadrage', async ({
+    assert,
+  }) => {
+    const svc = await service()
+    await svc.forCatalogue({ ...NO_FILTERS, markingTechniqueIds: [42] })
+
+    // Sans tranche cochée : un seul appel.
+    const [request] = handle.engine.facetRequests
+    // La barre des prix/MOQ est cadree par les techniques de marquage selectionnees.
+    assert.deepEqual(request.filter.markingTechniqueIds, [42])
   })
 })

@@ -9,6 +9,7 @@ import MarkingTechnique from '#models/marking_technique'
 import MarkingTechniqueTranslation from '#models/marking_technique_translation'
 import AdminAuditLog from '#models/admin_audit_log'
 import TranslationQueueService from '#services/translation_queue_service'
+import SearchSyncService from '#services/search_sync_service'
 import { createMember } from '#tests/utils/organizations'
 import { useDatabase } from '#tests/utils/setup'
 import type { RoleSlug } from '#shared/types/role'
@@ -214,6 +215,29 @@ function createTranslationQueueSpy() {
   return { spy, queueCalls }
 }
 
+/**
+ * Cree un espion pour SearchSyncService qui enregistre les appels.
+ */
+function createSearchSyncSpy() {
+  const calls = {
+    queueProduct: [] as number[],
+    queueOrganization: [] as number[],
+    queueSettings: 0,
+  }
+  const spy = {
+    queueProduct: async (productId: number) => {
+      calls.queueProduct.push(productId)
+    },
+    queueOrganization: async (organizationId: number) => {
+      calls.queueOrganization.push(organizationId)
+    },
+    queueSettings: async () => {
+      calls.queueSettings++
+    },
+  } as unknown as SearchSyncService
+  return { spy, calls }
+}
+
 test.group('Administration des techniques de marquage - no-op', (group) => {
   useDatabase(group)
 
@@ -272,6 +296,104 @@ test.group('Administration des techniques de marquage - no-op', (group) => {
       assert.lengthOf(queueCalls, 0, 'La file de traduction ne doit pas etre appelee pour un no-op')
     } finally {
       app.container.restore(TranslationQueueService)
+    }
+  })
+})
+
+// ─────────────────────────────────────────────────────────────────────────────
+// queueSettings : rafraichissement des synonymes de l'index
+// ─────────────────────────────────────────────────────────────────────────────
+
+test.group('Administration des techniques de marquage - queueSettings', (group) => {
+  useDatabase(group)
+
+  test("creation d'une technique declenche queueSettings", async ({ client, assert }) => {
+    const admin = await platformAdmin()
+    const { spy, calls } = createSearchSyncSpy()
+    app.container.swap(SearchSyncService, () => spy)
+
+    try {
+      const response = await client
+        .post('/fr/admin/marking-techniques')
+        .withInertia()
+        .withCsrfToken()
+        .loginAs(admin)
+        .json({
+          slug: 'queuetest-create',
+          family: 'print',
+          sourceLocale: 'fr',
+          translations: { fr: { name: 'Test Create' } },
+        })
+
+      response.assertStatus(200)
+      assert.equal(calls.queueSettings, 1, 'queueSettings doit etre appele a la creation')
+    } finally {
+      app.container.restore(SearchSyncService)
+    }
+  })
+
+  test("mise a jour d'une technique declenche queueSettings", async ({ client, assert }) => {
+    const admin = await platformAdmin()
+    const technique = await MarkingTechniqueFactory.merge({ family: 'print' }).create()
+    await MarkingTechniqueTranslationFactory.merge({
+      markingTechniqueId: technique.id,
+      locale: 'fr',
+      name: 'Original',
+    }).create()
+
+    const { spy, calls } = createSearchSyncSpy()
+    app.container.swap(SearchSyncService, () => spy)
+
+    try {
+      const response = await client
+        .patch(`/fr/admin/marking-techniques/${technique.id}`)
+        .withInertia()
+        .withCsrfToken()
+        .loginAs(admin)
+        .json({
+          family: 'engraving',
+          translations: { fr: { name: 'Modifie' } },
+        })
+
+      response.assertStatus(200)
+      assert.equal(calls.queueSettings, 1, 'queueSettings doit etre appele a la mise a jour')
+    } finally {
+      app.container.restore(SearchSyncService)
+    }
+  })
+
+  test('mise a jour no-op ne declenche pas queueSettings', async ({ client, assert }) => {
+    const admin = await platformAdmin()
+    const technique = await MarkingTechniqueFactory.merge({
+      family: 'print',
+      sourceLocale: 'fr',
+    }).create()
+    await MarkingTechniqueTranslationFactory.merge({
+      markingTechniqueId: technique.id,
+      locale: 'fr',
+      name: 'Inchange',
+    }).create()
+
+    const { spy, calls } = createSearchSyncSpy()
+    app.container.swap(SearchSyncService, () => spy)
+
+    try {
+      // Reenvoyer les memes valeurs
+      const response = await client
+        .patch(`/fr/admin/marking-techniques/${technique.id}`)
+        .withInertia()
+        .withCsrfToken()
+        .loginAs(admin)
+        .json({
+          family: 'print',
+          sourceLocale: 'fr',
+          translations: { fr: { name: 'Inchange' } },
+        })
+
+      response.assertStatus(200)
+      assert.equal(calls.queueSettings, 0, 'queueSettings ne doit pas etre appele pour un no-op')
+    } finally {
+      app.container.restore(SearchSyncService)
     }
   })
 })
