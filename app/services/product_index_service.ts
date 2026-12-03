@@ -421,11 +421,14 @@ export default class ProductIndexService {
    * 1. le nom dans la **langue source** de la fiche seule (le modèle est
    *    multilingue ; concaténer les traductions allonge le texte et le fait
    *    changer à chaque traduction automatique, donc ré-embedder) ;
-   * 2. la marque ;
-   * 3. la catégorie, dans la même langue ;
-   * 4. les facettes « attribut : valeur » (« couleur : noir ») ;
-   * 5. les mots-clés de la fiche, dans la langue source ;
-   * 6. le début de la description, tronqué à `DESCRIPTION_LENGTH` caractères.
+   * 2. la catégorie, dans la même langue ;
+   * 3. les facettes « attribut : valeur » (« couleur : noir ») ;
+   * 4. le début de la description, tronqué à `DESCRIPTION_LENGTH` caractères.
+   *
+   * La marque et les mots-clés n'y entrent **pas** : ils sont cherchables par
+   * mots-clés, mais dans le vecteur ils rapprochent des fiches sans rapport
+   * (« baseball » tirait la casquette entre les deux stylos pour « ballpoit pen »,
+   * jeu de référence `typo-ballpoint`).
    *
    * Suppose `translations`, `category` et `productAttributes` (avec leurs
    * traductions) préchargés. Les libellés absents dans la langue source
@@ -455,7 +458,7 @@ export default class ProductIndexService {
         })?.name
       : null
 
-    return [name?.name, product.brand, category, ...facets, ...(name?.keywords ?? []), description]
+    return [name?.name, category, ...facets, description]
       .filter((part): part is string => Boolean(part))
       .join('\n')
   }

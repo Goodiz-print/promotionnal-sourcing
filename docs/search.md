@@ -376,7 +376,7 @@ La recherche de produits se fait depuis **une seule barre**, présente dans la b
 
 ### Champs cherchables, tri et seuil de pertinence
 
-- **Champs cherchables**, par ordre de poids : noms, référence, SKU et GTIN des variantes, marque, mots-clés, techniques de marquage, arguments marketing, descriptions. Le nom du fournisseur n'en fait pas partie. Marque et mots-clés entrent aussi dans le texte vectorisé.
+- **Champs cherchables**, par ordre de poids : noms, référence, SKU et GTIN des variantes, marque, mots-clés, techniques de marquage, arguments marketing, descriptions. Le nom du fournisseur n'en fait pas partie. Marque et mots-clés restent hors du texte vectorisé : dans le vecteur, ils rapprochaient des fiches sans rapport (requête de référence `typo-ballpoint`).
 - **Tri** (`sort` dans l'URL, `PRODUCT_SEARCH_SORTS`) : `relevance` (défaut), `price_asc`, `newest`, `moq_asc`. Avec un terme, le tri est fait par le moteur (`sortableAttributes` : `priceMin`, `releasedAt`, `moq`) ; sans terme, par PostgreSQL (`ProductCatalogueService`).
 - **Seuil de pertinence** : en tri par pertinence, les résultats dont le score est sous `SEARCH_RANKING_SCORE_THRESHOLD` (0,3 par défaut ; 0 le désactive) sont écartés — la recherche hybride ne complète plus la liste avec des voisins sémantiques lointains. Un tri explicite n'applique pas le seuil. À calibrer avec `search:evaluate` sur des données réelles.
 - **Synonymes métier** : les colonnes `synonyms` des catégories, valeurs d'attribut, certifications et techniques de marquage alimentent les synonymes de l'index (`SearchSynonymService` + `buildSynonymMap`). Les réglages sont rafraîchis (`SearchSyncService.queueSettings`) quand un de ces référentiels est créé ou modifié.

@@ -156,9 +156,9 @@ test.group('Recherche — documents d’index', (group) => {
     // Seules les variantes actives sont cherchables.
     assert.deepEqual(document.skus, ['CRAY-01'])
     assert.deepEqual(document.gtins, ['3760001'])
-    // La marque et les mots-clés enrichissent aussi le texte vectorisé.
-    assert.include(document.embeddingText, 'Faber')
-    assert.include(document.embeddingText, 'écriture')
+    // Marque et mots-clés restent hors du texte vectorisé (bruit sémantique).
+    assert.notInclude(document.embeddingText, 'Faber')
+    assert.notInclude(document.embeddingText, 'écriture')
   })
 
   test('le document porte les techniques de marquage, dédoublonnées entre positions', async ({
