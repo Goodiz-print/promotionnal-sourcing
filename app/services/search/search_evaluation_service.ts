@@ -94,6 +94,7 @@ export default class SearchEvaluationService {
       madeInEurope: query.madeInEurope ?? false,
       attributeValueIds: await this.attributeValueIds(query.attributes ?? []),
       certificationIds: [],
+      markingTechniqueIds: [],
       originZones: [],
       stockStatuses: [],
       priceBuckets: [],

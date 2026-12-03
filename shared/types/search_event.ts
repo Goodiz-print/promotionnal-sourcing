@@ -41,6 +41,11 @@ export interface SearchEventPayload {
   userId: number | null
   organizationId: number | null
   locale: string
+  /**
+   * Empreinte de la session du visiteur (`searchSessionKey`), pour reconnaître
+   * ses recherches successives même anonyme. Absente : pas de session.
+   */
+  sessionKey?: string | null
 }
 
 /**
@@ -54,7 +59,10 @@ export interface SearchTrace {
 /** Longueur maximale d'un terme enregistré (au-delà : tronqué). */
 export const SEARCH_EVENT_QUERY_MAX_LENGTH = 200
 
-/** Deux recherches identiques d'un même utilisateur dans cette fenêtre n'en font qu'une. */
+/**
+ * Deux recherches identiques d'un même visiteur dans cette fenêtre n'en font
+ * qu'une ; un terme qui prolonge le précédent (frappe en cours) le remplace.
+ */
 export const SEARCH_EVENT_DEDUPE_SECONDS = 30
 
 /** RGPD : au-delà, l'événement n'est plus rattaché à un utilisateur. */

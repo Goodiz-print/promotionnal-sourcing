@@ -5,17 +5,26 @@ import Attribute from '#models/attribute'
 import type { ModelPaginatorContract } from '@adonisjs/lucid/types/model'
 import { applyProductRangeFilters } from '#services/product_range_filters'
 import { orderCategoriesAsTree } from '#shared/helpers/category_tree'
-import {
-  NEW_PRODUCT_WINDOW_DAYS,
-  type ProductDirectoryFilters,
-  type ProductSort,
-} from '#shared/types/product'
+import { NEW_PRODUCT_WINDOW_DAYS, type ProductDirectoryFilters } from '#shared/types/product'
+import type { ProductSearchSort } from '#shared/types/search'
 
 interface ListOptions extends ProductDirectoryFilters {
   page: number
   perPage: number
-  // `price_asc` : tri par prix unitaire du premier palier.
-  sort?: ProductSort | null
+  /** Tri de la navigation ; absent ou `relevance` : ordre stable par slug. */
+  sort?: ProductSearchSort | null
+}
+
+/**
+ * Ordre SQL de chaque tri de la navigation sans terme (les valeurs absentes en
+ * fin de liste). `relevance` n'a pas de sens sans terme : ordre par slug seul.
+ * `price_asc` : prix unitaire du premier palier (plus petite quantité).
+ */
+const BROWSE_ORDER: Record<ProductSearchSort, string | null> = {
+  relevance: null,
+  price_asc: `(SELECT unit_price FROM product_price_tiers t WHERE t.product_id = products.id ORDER BY t.min_quantity, t.unit_price LIMIT 1) ASC NULLS LAST`,
+  newest: 'products.released_at DESC NULLS LAST',
+  moq_asc: 'products.min_quantity ASC NULLS LAST',
 }
 
 /**
@@ -36,18 +45,10 @@ export default class ProductCatalogueService {
     const { page, perPage } = options
     const query = this.filtered(options).preload('translations')
 
-    if (options.sort === 'price_asc') {
-      // Premier palier = plus petite quantité ; produits sans palier en fin de liste.
-      query
-        .orderByRaw(
-          `(SELECT unit_price FROM product_price_tiers t WHERE t.product_id = products.id ORDER BY t.min_quantity, t.unit_price LIMIT 1) ASC NULLS LAST`
-        )
-        .orderBy('slug')
-    } else {
-      query.orderBy('slug')
-    }
+    const order = BROWSE_ORDER[options.sort ?? 'relevance']
+    if (order) query.orderByRaw(order)
 
-    return query.paginate(page, perPage)
+    return query.orderBy('slug').paginate(page, perPage)
   }
 
   /**
@@ -76,6 +77,7 @@ export default class ProductCatalogueService {
       madeInEurope,
       attributeValueIds,
       certificationIds,
+      markingTechniqueIds,
       originZones,
       stockStatuses,
       priceBuckets,
@@ -112,6 +114,16 @@ export default class ProductCatalogueService {
             q.whereHas('certifications', (c) => c.where('certifications.id', certificationId))
           }
         })
+        // Techniques de marquage : ET fiable, un `whereHas` par technique cochée.
+        .if(markingTechniqueIds.length > 0, (q) =>
+          markingTechniqueIds.forEach((techniqueId) =>
+            q.whereHas('markingPositions', (positions) =>
+              positions.whereHas('techniques', (rows) =>
+                rows.where('marking_technique_id', techniqueId)
+              )
+            )
+          )
+        )
         // Provenance à 3 états (écart 9) : OU entre les zones cochées.
         .if(originZones.length > 0, (q) => q.whereIn('originZone', originZones))
         // Statut de stock (plan L98) : OU entre les statuts cochés ; colonne dérivée

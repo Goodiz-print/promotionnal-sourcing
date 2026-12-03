@@ -3,6 +3,7 @@ import searchConfig from '#config/search'
 import MeilisearchEngine, {
   buildEmbedders,
   buildProductFilter,
+  buildProductSort,
   productIndexSettings,
 } from '#services/search/meilisearch_engine'
 import { SearchTaskFailedException } from '#exceptions/search_errors'
@@ -165,6 +166,14 @@ function document(id: number): ProductSearchDocument {
     attributes: { color: [3] },
     names: { fr: 'Stylo' },
     descriptions: {},
+    brand: null,
+    keywords: {},
+    marketingPoints: {},
+    skus: [],
+    gtins: [],
+    markingTechniques: {},
+    markingTechniqueIds: [],
+    leadTimeDays: null,
     embeddingText: 'Stylo\nStylo\ncouleur : noir',
   }
 }
@@ -512,6 +521,83 @@ test.group('Meilisearch — recherche', (group) => {
     assert.isUndefined(buildProductFilter({ attributeRanges: [] }))
   })
 
+  test('techniques de marquage : ET exact, une clause par technique', ({ assert }) => {
+    assert.equal(
+      buildProductFilter({ markingTechniqueIds: [4, 9] }),
+      'markingTechniqueIds = 4 AND markingTechniqueIds = 9'
+    )
+    assert.isUndefined(buildProductFilter({ markingTechniqueIds: [] }))
+  })
+
+  test('tri : une règle par tri proposé, aucune pour la pertinence', ({ assert }) => {
+    assert.isUndefined(buildProductSort(undefined))
+    assert.isUndefined(buildProductSort('relevance'))
+    assert.deepEqual(buildProductSort('price_asc'), ['priceMin:asc'])
+    assert.deepEqual(buildProductSort('newest'), ['releasedAt:desc'])
+    assert.deepEqual(buildProductSort('moq_asc'), ['moq:asc'])
+  })
+
+  test('seuil de pertinence transmis au moteur, pas de tri', async ({ assert }) => {
+    const stub = stubMeilisearch()
+    try {
+      await new MeilisearchEngine().search({
+        query: 'gourde',
+        semanticRatio: 0,
+        filter: {},
+        page: 1,
+        perPage: 12,
+        rankingScoreThreshold: 0.3,
+      })
+
+      const body = stub.calls.find((entry) => entry.path.endsWith('/search'))!.body as object
+      assert.propertyVal(body, 'rankingScoreThreshold', 0.3)
+      assert.notProperty(body, 'sort')
+    } finally {
+      stub.restore()
+    }
+  })
+
+  test('seuil nul ou absent : rien n’est envoyé', async ({ assert }) => {
+    const stub = stubMeilisearch()
+    try {
+      const engine = new MeilisearchEngine()
+      const request = { query: 'gourde', semanticRatio: 0, filter: {}, page: 1, perPage: 12 }
+      await engine.search(request)
+      await engine.search({ ...request, rankingScoreThreshold: 0 })
+
+      const bodies = stub.calls
+        .filter((entry) => entry.path.endsWith('/search'))
+        .map((entry) => entry.body as object)
+      assert.lengthOf(bodies, 2)
+      bodies.forEach((body) => assert.notProperty(body, 'rankingScoreThreshold'))
+    } finally {
+      stub.restore()
+    }
+  })
+
+  test('tri explicite : la règle est envoyée et le seuil de pertinence est levé', async ({
+    assert,
+  }) => {
+    const stub = stubMeilisearch()
+    try {
+      await new MeilisearchEngine().search({
+        query: 'gourde',
+        semanticRatio: 0,
+        filter: {},
+        page: 1,
+        perPage: 12,
+        sort: 'price_asc',
+        rankingScoreThreshold: 0.3,
+      })
+
+      const body = stub.calls.find((entry) => entry.path.endsWith('/search'))!.body as object
+      assert.deepPropertyVal(body, 'sort', ['priceMin:asc'])
+      assert.notProperty(body, 'rankingScoreThreshold')
+    } finally {
+      stub.restore()
+    }
+  })
+
   test('requête hybride : Meilisearch vectorise la requête, aucun vecteur n’est envoyé', async ({
     assert,
   }) => {
@@ -693,6 +779,37 @@ test.group('Meilisearch — embedder', (group) => {
       model: 'bge-m3',
       input: ['{{text}}', '{{..}}'],
       dimensions: 1024,
+    })
+  })
+
+  test('réglages : champs cherchables du plus au moins déterminant, tris, facettes', ({
+    assert,
+  }) => {
+    const settings = productIndexSettings({ facetSlugs: ['color'] })
+
+    assert.deepEqual(settings.searchableAttributes, [
+      'names',
+      'reference',
+      'skus',
+      'gtins',
+      'brand',
+      'keywords',
+      'markingTechniques',
+      'marketingPoints',
+      'descriptions',
+    ])
+    assert.sameMembers(settings.sortableAttributes as string[], ['priceMin', 'moq', 'releasedAt'])
+    assert.includeMembers(settings.filterableAttributes as string[], [
+      'markingTechniqueIds',
+      'leadTimeDays',
+      'attributes.color',
+    ])
+  })
+
+  test('réglages : les synonymes du référentiel sont appliqués, vides par défaut', ({ assert }) => {
+    assert.deepEqual(productIndexSettings().synonyms, {})
+    assert.deepEqual(productIndexSettings({ synonyms: { gourde: ['bouteille'] } }).synonyms, {
+      gourde: ['bouteille'],
     })
   })
 

@@ -100,6 +100,8 @@ export default await Env.create(new URL('../', import.meta.url), {
   MEILISEARCH_API_KEY: Env.schema.string.optional(),
   // Poids du sémantique dans la recherche hybride, de 0 à 1 (défaut 0,5).
   SEARCH_SEMANTIC_RATIO: Env.schema.number.optional(),
+  // Score de pertinence minimal d'un résultat (0 à 1 ; 0 = pas de seuil).
+  SEARCH_RANKING_SCORE_THRESHOLD: Env.schema.number.optional(),
 
   /*
   |----------------------------------------------------------

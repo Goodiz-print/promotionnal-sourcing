@@ -19,6 +19,7 @@ const NO_FILTERS: ProductDirectoryFilters = {
   madeInEurope: false,
   attributeValueIds: [],
   certificationIds: [],
+  markingTechniqueIds: [],
   originZones: [],
   stockStatuses: [],
   priceBuckets: [],

@@ -4,6 +4,8 @@ import { inject } from '@adonisjs/core'
 import searchConfig from '#config/search'
 import SearchEngine from '#services/search/search_engine'
 import FilterableFacetsService from '#services/filterable_facets_service'
+import SearchSynonymService from '#services/search/search_synonym_service'
+import { buildSynonymMap } from '#shared/helpers/search_synonyms'
 import { SearchTaskFailedException } from '#exceptions/search_errors'
 import { ORIGIN_ZONES, PRODUCT_STOCK_STATUSES } from '#shared/types/product'
 import {
@@ -17,8 +19,12 @@ import {
   STOCK_FACET_FIELD,
   PRICE_FACET_FIELD,
   MOQ_FACET_FIELD,
+  MARKING_TECHNIQUE_FACET_FIELD,
+  RELEASED_AT_FIELD,
   facetField,
   SEARCH_EMBEDDER,
+  type ProductSearchSort,
+  type SynonymMap,
   type FacetDistribution,
   type FacetDistributionRequest,
   type NumericRangeFilter,
@@ -76,11 +82,53 @@ export function buildEmbedders(embedder: typeof searchConfig.embedder): Embedder
   }
 }
 
+/** Réglages de l'index qui dépendent de la base (référentiel du catalogue). */
+export interface ProductIndexSettingsInput {
+  /** Slugs des attributs filtrables (`category_attributes.is_filter`). */
+  facetSlugs?: readonly string[]
+  /** Synonymes métier dérivés du référentiel (`SearchSynonymService`). */
+  synonyms?: SynonymMap
+}
+
+/**
+ * Attributs cherchables, du plus au moins déterminant : Meilisearch classe un
+ * terme trouvé dans le nom ou une référence avant le même terme trouvé dans la
+ * description (règle de classement `attribute`).
+ */
+const SEARCHABLE_ATTRIBUTES = [
+  'names',
+  'reference',
+  'skus',
+  'gtins',
+  'brand',
+  'keywords',
+  'markingTechniques',
+  'marketingPoints',
+  'descriptions',
+]
+
+/** Règle de tri Meilisearch de chaque tri proposé ; `relevance` n'en a pas. */
+const SORT_RULES: Record<ProductSearchSort, string[] | undefined> = {
+  relevance: undefined,
+  price_asc: [`${PRICE_FACET_FIELD}:asc`],
+  newest: [`${RELEASED_AT_FIELD}:desc`],
+  moq_asc: [`${MOQ_FACET_FIELD}:asc`],
+}
+
+/** Règle de tri du moteur pour ce tri ; `undefined` = classement par pertinence. */
+export function buildProductSort(sort: ProductSearchSort | undefined): string[] | undefined {
+  return sort ? SORT_RULES[sort] : undefined
+}
+
 /**
  * Réglages de l'index produits.
  *
- * - `names` / `descriptions` sont des objets par langue : un seul attribut
- *   cherchable couvre toutes les langues, ajouter une langue ne change rien ici ;
+ * - `names` / `descriptions` / `keywords`… sont des objets par langue : un seul
+ *   attribut cherchable couvre toutes les langues, ajouter une langue ne change
+ *   rien ici ;
+ * - les attributs triables servent les tris proposés (`buildProductSort`) ;
+ * - les synonymes viennent du référentiel (noms et `synonyms` des catégories,
+ *   valeurs d'attribut, certifications, techniques de marquage) ;
  * - les attributs filtrables servent au ET exact côté moteur (facettes, pays,
  *   catégorie) ;
  * - les facettes **aplaties par slug** (`attributes.<slug>`, `facetSlugs` dérivés
@@ -88,9 +136,12 @@ export function buildEmbedders(embedder: typeof searchConfig.embedder): Embedder
  *   donnent les distributions par attribut (compteurs par valeur) ;
  * - l'embedder vectorise `embeddingText`, jamais les autres champs.
  */
-export function productIndexSettings(facetSlugs: readonly string[] = []): Settings {
+export function productIndexSettings(input: ProductIndexSettingsInput = {}): Settings {
+  const { facetSlugs = [], synonyms = {} } = input
   return {
-    searchableAttributes: ['names', 'descriptions', 'reference'],
+    searchableAttributes: SEARCHABLE_ATTRIBUTES,
+    sortableAttributes: [PRICE_FACET_FIELD, MOQ_FACET_FIELD, RELEASED_AT_FIELD],
+    synonyms,
     filterableAttributes: [
       // Restriction à une liste de produits (produits sponsorisés, `docs/ads.md`).
       'id',
@@ -100,7 +151,7 @@ export function productIndexSettings(facetSlugs: readonly string[] = []): Settin
       'originCountry',
       // Provenance à 3 états (écart 9) et filtre « Nouveautés » (écart 5).
       'originZone',
-      'releasedAt',
+      RELEASED_AT_FIELD,
       // Filtre dérivé « Éco-responsable » (écart 4).
       'isEco',
       'attributeValueIds',
@@ -113,6 +164,10 @@ export function productIndexSettings(facetSlugs: readonly string[] = []): Settin
       // buckets — filtre d'intervalle + distribution par valeur agrégée en tranches.
       PRICE_FACET_FIELD,
       MOQ_FACET_FIELD,
+      // Techniques de marquage : facette transverse, ET exact comme les labels.
+      MARKING_TECHNIQUE_FACET_FIELD,
+      // Délai de production (jours) : filtre « livré en moins de N jours ».
+      'leadTimeDays',
       ...facetSlugs.map(facetField),
     ],
     // Les facettes prix/MOQ sont transverses (tout le catalogue) : la distribution
@@ -187,6 +242,12 @@ export function buildProductFilter(filter: ProductSearchFilter): string | undefi
   for (const certificationId of filter.certificationIds ?? []) {
     clauses.push(`${CERTIFICATION_FACET_FIELD} = ${Number(certificationId)}`)
   }
+  // Techniques de marquage : ET exact, une clause par technique cochée.
+  clauses.push(
+    ...(filter.markingTechniqueIds ?? []).map(
+      (techniqueId) => `${MARKING_TECHNIQUE_FACET_FIELD} = ${Number(techniqueId)}`
+    )
+  )
   // Provenance (écart 9) : les zones cochées se combinent en OU (France OU
   // Europe), groupées pour rester en ET avec les autres critères. Les valeurs
   // sont des littéraux de l'enum construits ici, jamais du texte utilisateur.
@@ -242,11 +303,14 @@ export default class MeilisearchEngine extends SearchEngine {
   #ready?: Promise<void>
 
   /**
-   * `facets` est injecté en production (conteneur IoC) ; optionnel pour pouvoir
-   * piloter le moteur sans base dans les tests unitaires — la liste des slugs
-   * filtrables est alors vide (réglages statiques seuls).
+   * `facets` et `synonyms` sont injectés en production (conteneur IoC) ;
+   * optionnels pour pouvoir piloter le moteur sans base dans les tests unitaires
+   * — slugs filtrables et synonymes sont alors vides (réglages statiques seuls).
    */
-  constructor(private facets?: FilterableFacetsService) {
+  constructor(
+    private facets?: FilterableFacetsService,
+    private synonyms?: SearchSynonymService
+  ) {
     super()
   }
 
@@ -277,6 +341,7 @@ export default class MeilisearchEngine extends SearchEngine {
       hitsPerPage: request.perPage,
       attributesToRetrieve: ['id'],
       ...(hybrid ? { hybrid } : {}),
+      ...this.rankingOptions(request),
     })
 
     return {
@@ -374,6 +439,18 @@ export default class MeilisearchEngine extends SearchEngine {
     }
   }
 
+  /**
+   * Tri et seuil de pertinence d'une recherche. Le seuil ne s'applique qu'au
+   * classement par pertinence : sous un tri explicite (prix, nouveautés),
+   * l'utilisateur demande toute la liste dans cet ordre.
+   */
+  private rankingOptions(request: ProductSearchRequest) {
+    const sort = buildProductSort(request.sort)
+    if (sort) return { sort }
+    const threshold = request.rankingScoreThreshold ?? 0
+    return threshold > 0 ? { rankingScoreThreshold: threshold } : {}
+  }
+
   /** Dernières tâches de l'index (plus récentes d'abord) : écritures, réglages, échecs. */
   private async recentTasks(): Promise<SearchTaskSummary[]> {
     const tasks = await this.client.tasks.getTasks({
@@ -434,8 +511,13 @@ export default class MeilisearchEngine extends SearchEngine {
    * (`attributes.<slug>`) sont dérivés de `category_attributes.is_filter`.
    */
   private async applySettings(uid: string): Promise<void> {
-    const facetSlugs = this.facets ? await this.facets.filterableSlugs() : []
-    const settings = await this.client.index(uid).updateSettings(productIndexSettings(facetSlugs))
+    const [facetSlugs, groups] = await Promise.all([
+      this.facets?.filterableSlugs() ?? [],
+      this.synonyms?.groups() ?? [],
+    ])
+    const settings = await this.client
+      .index(uid)
+      .updateSettings(productIndexSettings({ facetSlugs, synonyms: buildSynonymMap(groups) }))
     this.assertSucceeded(await this.client.tasks.waitForTask(settings.taskUid, this.waitOptions))
   }
 

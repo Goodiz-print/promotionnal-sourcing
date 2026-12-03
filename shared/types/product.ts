@@ -242,11 +242,6 @@ export interface ProductAttributeValueType {
 }
 
 /**
- * Tri du catalogue : défaut par slug ; `price_asc` par prix du premier palier.
- */
-export type ProductSort = 'price_asc'
-
-/**
  * Filtres du catalogue public. `attributeValueIds` combine les facettes en
  * ET fiable (un produit doit porter *toutes* les valeurs sélectionnées).
  */
@@ -259,6 +254,9 @@ export type ProductDirectoryFilters = {
   // combinée en ET fiable (le produit doit porter *tous* les labels cochés).
   // Vide = pas de filtre certifications.
   certificationIds: number[]
+  // Techniques de marquage : facette transverse, combinée en ET fiable (le
+  // produit doit proposer *toutes* les techniques cochées). Vide = pas de filtre.
+  markingTechniqueIds: number[]
   // Provenance à 3 états (écart 9) : les zones cochées se combinent en OU
   // (France OU Europe). Vide = pas de filtre de provenance.
   originZones: OriginZone[]
