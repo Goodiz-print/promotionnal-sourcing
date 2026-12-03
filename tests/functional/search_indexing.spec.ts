@@ -156,8 +156,8 @@ test.group('Recherche — documents d’index', (group) => {
     // Seules les variantes actives sont cherchables.
     assert.deepEqual(document.skus, ['CRAY-01'])
     assert.deepEqual(document.gtins, ['3760001'])
-    // Marque et mots-clés restent hors du texte vectorisé (bruit sémantique).
-    assert.notInclude(document.embeddingText, 'Faber')
+    // La marque entre dans le texte vectorisé, pas les mots-clés (bruit sémantique).
+    assert.include(document.embeddingText, 'Faber')
     assert.notInclude(document.embeddingText, 'écriture')
   })
 
