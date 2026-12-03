@@ -140,9 +140,7 @@ test.group('Barre de recherche globale', (group) => {
     await page.getByTestId('catalogue-open-filters').click()
     await page.getByRole('dialog', { name: 'Filtres' }).waitFor({ state: 'visible' })
     // Le focus entre dans le tiroir : le clavier n'atteint plus la page derrière.
-    await page.waitForFunction(() =>
-      document.querySelector('[role="dialog"]')?.contains(document.activeElement)
-    )
+    await page.locator('[role="dialog"] :focus').waitFor({ state: 'attached' })
     await madeInEurope.check()
     await page.waitForURL((url) => url.searchParams.get('madeInEurope') === 'true')
     // Le terme cherché n'est pas perdu en posant un filtre.
@@ -150,9 +148,7 @@ test.group('Barre de recherche globale', (group) => {
 
     await page.getByRole('button', { name: 'Fermer les filtres' }).click()
     // Fermé, le tiroir rend le focus au bouton qui l'a ouvert.
-    await page.waitForFunction(
-      () => document.activeElement?.getAttribute('data-testid') === 'catalogue-open-filters'
-    )
+    await page.locator('[data-testid="catalogue-open-filters"]:focus').waitFor()
     await page.getByTestId('catalogue-open-filters').getByText('Filtres (1)').waitFor()
 
     // Persistance : le filtre posé depuis le tiroir survit au rechargement.

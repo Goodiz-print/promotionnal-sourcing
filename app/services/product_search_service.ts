@@ -239,7 +239,7 @@ export default class ProductSearchService {
       query.whereHas('certifications', (c) => c.where('certifications.id', certificationId))
     }
     // Techniques de marquage : ET fiable, revérifié sur la base.
-    filters?.markingTechniqueIds.forEach((techniqueId) =>
+    ;(filters?.markingTechniqueIds ?? []).forEach((techniqueId) =>
       query.whereHas('markingPositions', (positions) =>
         positions.whereHas('techniques', (rows) => rows.where('marking_technique_id', techniqueId))
       )

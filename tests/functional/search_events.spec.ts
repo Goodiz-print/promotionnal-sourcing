@@ -309,6 +309,20 @@ test.group('Journal des recherches — déduplication et RGPD', (group) => {
     assert.lengthOf(await SearchEvent.all(), 2)
   })
 
+  test('deux écritures simultanées du même visiteur ne font pas de doublon', async ({ assert }) => {
+    const user = await UserFactory.create()
+    const events = await service()
+
+    // Deux workers traitent la même recherche en même temps : sans verrou, chacun
+    // lirait « aucune recherche précédente » et écrirait sa ligne.
+    const written = await Promise.all(
+      [1, 2, 3, 4].map(() => events.persist(payload({ userId: user.id, query: 'crayon' })))
+    )
+
+    assert.lengthOf(written.filter(Boolean), 1)
+    assert.lengthOf(await SearchEvent.all(), 1)
+  })
+
   test('une frappe en cours remplace le terme partiel au lieu d’ajouter une ligne', async ({
     assert,
   }) => {
