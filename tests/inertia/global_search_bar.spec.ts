@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
-import { reactive } from 'vue'
+import { createSSRApp, reactive } from 'vue'
+import { renderToString } from 'vue/server-renderer'
 
 const translations: Record<string, string> = {
   'common.search.label': 'Rechercher un produit',
@@ -42,6 +43,13 @@ describe('GlobalSearchBar', () => {
     expect(wrapper.find('[data-testid="global-search"] input').exists()).toBe(true)
     expect(overlay()).toBeNull()
     wrapper.unmount()
+  })
+
+  it('ne rend aucun `<Teleport>` côté serveur (il casserait l’hydratation)', async () => {
+    const html = await renderToString(createSSRApp(GlobalSearchBar))
+
+    expect(html).toContain('data-testid="global-search"')
+    expect(html).not.toContain('teleport')
   })
 
   it('la loupe ouvre la recherche plein écran, le bouton retour la referme', async () => {

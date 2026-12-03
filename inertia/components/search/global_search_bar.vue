@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { usePage } from '@inertiajs/vue3'
 import { ArrowLeft, Search } from 'lucide-vue-next'
 import { useI18n } from '~/i18n'
@@ -10,12 +10,15 @@ import SearchBox from '~/components/search/search_box.vue'
  * Recherche de produits de la barre du haut. Dès `md`, le champ est en place ;
  * sur mobile, une loupe ouvre la recherche en plein écran. Le plein écran est
  * téléporté dans `<body>` : la barre du haut (`backdrop-blur`) emprisonnerait
- * un élément `fixed`.
+ * un élément `fixed`. Le `<Teleport>` n'existe qu'une fois le composant monté :
+ * rendu côté serveur, il fait échouer l'hydratation de toute la page.
  */
 const page = usePage()
 const { t } = useI18n()
 
 const overlayOpen = ref(false)
+const mounted = ref(false)
+onMounted(() => (mounted.value = true))
 const path = computed(() => (page.url ?? '').split('?')[0])
 
 // Changement de page (produit choisi dans l'aperçu, lien) : le plein écran se
@@ -39,7 +42,7 @@ watch(path, () => (overlayOpen.value = false))
     </BaseIconButton>
   </div>
 
-  <Teleport to="body">
+  <Teleport v-if="mounted" to="body">
     <div
       v-if="overlayOpen"
       role="dialog"
