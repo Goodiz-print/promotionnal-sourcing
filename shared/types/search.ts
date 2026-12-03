@@ -312,6 +312,26 @@ export const DEFAULT_PRODUCT_SEARCH_SORT: ProductSearchSort = 'relevance'
  */
 export const DEFAULT_RANKING_SCORE_THRESHOLD = 0.3
 
+/**
+ * Distribution des scores sémantiques bruts d'un modèle d'embeddings : Meilisearch
+ * s'en sert pour les ramener autour de 0,5 (réglage `distribution` de l'embedder),
+ * faute de quoi ils ne sont pas comparables aux scores par mots-clés.
+ */
+export interface ScoreDistribution {
+  mean: number
+  sigma: number
+}
+
+/**
+ * Distribution mesurée pour le modèle `huggingface` par défaut
+ * (`multilingual-e5-base`) sur le jeu de référence : tous les scores bruts tombent
+ * entre 0,85 et 0,91, fiche pertinente ou non. Sans recalage, n'importe quel voisin
+ * sémantique passe devant une correspondance exacte par mots-clés sur un champ
+ * secondaire (marque, SKU) ou avec une faute de frappe (≈ 0,7 à 0,85), et le seuil
+ * de pertinence n'écarte rien. Recalés, ils s'étalent d'environ 0,3 à 0,7.
+ */
+export const HUGGINGFACE_SCORE_DISTRIBUTION: ScoreDistribution = { mean: 0.88, sigma: 0.06 }
+
 /** Nombre de produits montrés par l'aperçu sous la barre de recherche. */
 export const SEARCH_PREVIEW_LIMIT = 6
 

@@ -1,3 +1,5 @@
+import { HUGGINGFACE_SCORE_DISTRIBUTION, type ScoreDistribution } from '#shared/types/search'
+
 /** Entrées de la décision d'activer ou non la vectorisation. */
 export interface EmbeddingsActivationInput {
   /** `AI_PROVIDER` (`mistral`, `openai-compatible`). */
@@ -30,4 +32,27 @@ export function resolveEmbeddingsEnabled(input: EmbeddingsActivationInput): bool
   }
   if (requested !== undefined) return requested
   return nodeEnv !== 'test' && configured
+}
+
+/** Entrées du choix de la distribution des scores sémantiques. */
+export interface ScoreDistributionInput {
+  provider: string
+  /** `SEARCH_EMBEDDER_SCORE_MEAN` / `SEARCH_EMBEDDER_SCORE_SIGMA`, si définies. */
+  mean: number | undefined
+  sigma: number | undefined
+}
+
+/**
+ * Distribution des scores sémantiques à déclarer à Meilisearch :
+ *
+ * - les deux variables définies (sigma strictement positif) : la mesure de
+ *   l'exploitant, quel que soit le modèle ;
+ * - sinon, celle mesurée pour le modèle `huggingface` par défaut ;
+ * - sinon `null` : un autre modèle a une autre distribution, à mesurer par
+ *   `node ace search:evaluate` avant de la déclarer.
+ */
+export function resolveScoreDistribution(input: ScoreDistributionInput): ScoreDistribution | null {
+  const { provider, mean, sigma } = input
+  if (mean !== undefined && sigma !== undefined && sigma > 0) return { mean, sigma }
+  return provider === 'huggingface' ? HUGGINGFACE_SCORE_DISTRIBUTION : null
 }

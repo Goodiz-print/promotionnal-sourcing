@@ -1,5 +1,8 @@
 import env from '#start/env'
-import { resolveEmbeddingsEnabled } from '#shared/helpers/embeddings_activation'
+import {
+  resolveEmbeddingsEnabled,
+  resolveScoreDistribution,
+} from '#shared/helpers/embeddings_activation'
 import {
   DEFAULT_EMBEDDER_PROVIDER,
   DEFAULT_HUGGINGFACE_MODEL,
@@ -106,6 +109,16 @@ const searchConfig = {
     model: embedderModel(),
     /** Dimension demandée aux API ; le modèle `huggingface` impose la sienne. */
     dimensions: SEARCH_EMBEDDING_DIMENSIONS,
+    /**
+     * Distribution des scores sémantiques bruts du modèle : Meilisearch les
+     * recale pour qu'ils se comparent aux scores par mots-clés. `null` : pas de
+     * recalage (modèle non mesuré).
+     */
+    distribution: resolveScoreDistribution({
+      provider,
+      mean: env.get('SEARCH_EMBEDDER_SCORE_MEAN'),
+      sigma: env.get('SEARCH_EMBEDDER_SCORE_SIGMA'),
+    }),
   },
 }
 

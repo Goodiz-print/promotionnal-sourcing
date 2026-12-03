@@ -1,6 +1,7 @@
 import { test } from '@japa/runner'
 import searchConfig from '#config/search'
 import {
+  resolveScoreDistribution,
   resolveEmbeddingsEnabled,
   type EmbeddingsActivationInput,
 } from '#shared/helpers/embeddings_activation'
@@ -58,5 +59,36 @@ test.group('Vectorisation — activation', () => {
 
   test('la suite de tests tourne avec la vectorisation coupée', ({ assert }) => {
     assert.isFalse(searchConfig.embedder.enabled)
+  })
+})
+
+test.group('Recherche — distribution des scores sémantiques', () => {
+  test('le modèle huggingface par défaut a sa distribution mesurée', ({ assert }) => {
+    assert.deepEqual(
+      resolveScoreDistribution({ provider: 'huggingface', mean: undefined, sigma: undefined }),
+      { mean: 0.88, sigma: 0.06 }
+    )
+  })
+
+  test('un autre provider n’est pas recalé tant qu’il n’est pas mesuré', ({ assert }) => {
+    assert.isNull(
+      resolveScoreDistribution({ provider: 'mistral', mean: undefined, sigma: undefined })
+    )
+  })
+
+  test('les deux variables définies l’emportent, quel que soit le provider', ({ assert }) => {
+    assert.deepEqual(resolveScoreDistribution({ provider: 'mistral', mean: 0.75, sigma: 0.1 }), {
+      mean: 0.75,
+      sigma: 0.1,
+    })
+    assert.deepEqual(
+      resolveScoreDistribution({ provider: 'huggingface', mean: 0.8, sigma: 0.05 }),
+      { mean: 0.8, sigma: 0.05 }
+    )
+  })
+
+  test('une mesure incomplète ou un sigma nul sont ignorés', ({ assert }) => {
+    assert.isNull(resolveScoreDistribution({ provider: 'mistral', mean: 0.75, sigma: undefined }))
+    assert.isNull(resolveScoreDistribution({ provider: 'mistral', mean: 0.75, sigma: 0 }))
   })
 })

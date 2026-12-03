@@ -723,6 +723,7 @@ test.group('Meilisearch — embedder', (group) => {
     apiKey: undefined,
     model: 'intfloat/multilingual-e5-base',
     dimensions: 1024,
+    distribution: { mean: 0.88, sigma: 0.06 },
   }
 
   const MISTRAL: Embedder = {
@@ -732,6 +733,7 @@ test.group('Meilisearch — embedder', (group) => {
     apiKey: 'secret',
     model: 'mistral-embed',
     dimensions: 1024,
+    distribution: null,
   }
 
   test('coupé, aucun embedder : le réglage est retiré', ({ assert }) => {
@@ -749,6 +751,8 @@ test.group('Meilisearch — embedder', (group) => {
       model: 'intfloat/multilingual-e5-base',
       documentTemplate: '{{ doc.embeddingText }}',
       documentTemplateMaxBytes: 2000,
+      // Scores sémantiques recalés pour se comparer aux scores par mots-clés.
+      distribution: { mean: 0.88, sigma: 0.06 },
     })
   })
 

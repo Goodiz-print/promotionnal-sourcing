@@ -55,7 +55,13 @@ export function buildEmbedders(embedder: typeof searchConfig.embedder): Embedder
 
   // Le défaut (400 octets) tronquerait le texte : ~1 500 caractères suffisent
   // pour nom, catégorie, facettes et début de description.
-  const documentTemplate = { documentTemplate: DOCUMENT_TEMPLATE, documentTemplateMaxBytes: 2000 }
+  // `distribution` recale les scores sémantiques bruts, sinon tous voisins de 0,9
+  // et placés devant les correspondances par mots-clés.
+  const documentTemplate = {
+    documentTemplate: DOCUMENT_TEMPLATE,
+    documentTemplateMaxBytes: 2000,
+    ...(embedder.distribution ? { distribution: embedder.distribution } : {}),
+  }
 
   if (embedder.provider === 'huggingface') {
     return {

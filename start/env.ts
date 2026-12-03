@@ -102,6 +102,9 @@ export default await Env.create(new URL('../', import.meta.url), {
   SEARCH_SEMANTIC_RATIO: Env.schema.number.optional(),
   // Score de pertinence minimal d'un résultat (0 à 1 ; 0 = pas de seuil).
   SEARCH_RANKING_SCORE_THRESHOLD: Env.schema.number.optional(),
+  // Moyenne et écart-type des scores sémantiques bruts du modèle d'embeddings.
+  SEARCH_EMBEDDER_SCORE_MEAN: Env.schema.number.optional(),
+  SEARCH_EMBEDDER_SCORE_SIGMA: Env.schema.number.optional(),
 
   /*
   |----------------------------------------------------------

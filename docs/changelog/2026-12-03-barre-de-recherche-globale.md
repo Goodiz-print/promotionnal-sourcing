@@ -19,6 +19,7 @@ La recherche de produits quitte la colonne de filtres du catalogue : elle se fai
 - **Catalogue** (`GET /:locale/products`) : nouveaux paramètres `sort` (`relevance` | `price_asc` | `newest` | `moq_asc`) et `markingTechniqueIds[]` ; nouvelles props Inertia `sort` et `markingFacet`. La query string est lue de façon tolérante (`shared/helpers/product_search_params.ts`).
 - **Index Meilisearch** : champs `brand`, `keywords`, `marketingPoints`, `skus`, `gtins`, `markingTechniques`, `markingTechniqueIds`, `leadTimeDays` ; `sortableAttributes` (`priceMin`, `releasedAt`, `moq`) ; synonymes ; seuil `rankingScoreThreshold`.
 - **Configuration** : `SEARCH_RANKING_SCORE_THRESHOLD` (0,3 par défaut, 0 pour désactiver).
+- **Scores sémantiques recalés** : réglage `distribution` de l'embedder (déjà réglé pour le modèle par défaut ; `SEARCH_EMBEDDER_SCORE_MEAN` / `SEARCH_EMBEDDER_SCORE_SIGMA` pour un autre modèle). Une correspondance exacte par mots-clés (marque, SKU) ne passe plus derrière des voisins sémantiques. `search:evaluate` affiche le score de chaque fiche.
 - **Journal des recherches** : colonne `search_events.session_key` (empreinte de session) ; les frappes successives d'une même recherche sont fusionnées en une seule ligne ; l'aperçu n'est pas journalisé.
 - **Interface** : `inertia/components/search/` (`global_search_bar`, `search_box`, `search_preview_panel`), `base_drawer`, `catalogue/catalogue_toolbar`, `catalogue/marking_facet` ; composables `use_global_search`, `use_search_preview`, `use_catalogue_visit`.
 
