@@ -1,3 +1,4 @@
+import { isSearchInterpretationAvailable } from '#services/search/query_interpreter/search_interpretation_availability'
 import { inject } from '@adonisjs/core'
 import type { HttpContext } from '@adonisjs/core/http'
 import type { NextFn } from '@adonisjs/core/types/http'
@@ -118,6 +119,9 @@ export default class InertiaMiddleware extends BaseInertiaMiddleware {
         auth?.user ? await this.notifications.unreadCount(auth.user) : undefined
       ),
       quoteCartCount: ctx.inertia.always(quoteCartCount),
+      // La barre de recherche ne demande l'interprétation d'une phrase (`interpret=1`)
+      // que si la fonction est active : pas de redirection inutile sinon.
+      searchInterpretation: ctx.inertia.always(isSearchInterpretationAvailable()),
       recentNotifications: ctx.inertia.optional(async () => {
         if (!auth?.user) return []
         const recent = await this.notifications.listFor(auth.user, {

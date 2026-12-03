@@ -1661,6 +1661,21 @@ export class PermissionSchema extends BaseModel {
   declare updatedAt: DateTime | null
 }
 
+export class PopularSearchSchema extends BaseModel {
+  static $columns = ['computedAt', 'id', 'locale', 'query', 'sessionsCount'] as const
+  $columns = PopularSearchSchema.$columns
+  @column.dateTime()
+  declare computedAt: DateTime
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare locale: string
+  @column()
+  declare query: string
+  @column()
+  declare sessionsCount: number
+}
+
 export class ProductAttributeSchema extends BaseModel {
   static $columns = [
     'attributeId',

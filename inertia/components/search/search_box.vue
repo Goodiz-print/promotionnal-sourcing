@@ -5,6 +5,7 @@ import { Search, X } from 'lucide-vue-next'
 import { useI18n } from '~/i18n'
 import { urlFor } from '~/client'
 import SearchPreviewPanel from '~/components/search/search_preview_panel.vue'
+import SearchSuggestionsPanel from '~/components/search/search_suggestions_panel.vue'
 import { useGlobalSearch } from '~/composables/use_global_search'
 import { nextActiveIndex } from '#shared/helpers/search_bar'
 
@@ -28,7 +29,7 @@ const props = withDefaults(
 const emit = defineEmits<{ submitted: []; dismiss: [] }>()
 
 const { t, locale } = useI18n()
-const { term, liveGrid, preview, onInput, submit, catalogueUrl } = useGlobalSearch(
+const { term, liveGrid, preview, suggestions, onInput, submit, catalogueUrl } = useGlobalSearch(
   props.variant === 'overlay'
 )
 
@@ -43,12 +44,29 @@ const activeIndex = ref(-1)
 const panelOpen = computed(
   () => focused.value && !dismissed.value && !liveGrid.value && preview.status.value !== 'idle'
 )
+// Barre vide : recherches récentes et populaires, à la place de l'aperçu.
+const suggestionsOpen = computed(
+  () => focused.value && !dismissed.value && !term.value && suggestions.terms.value.length > 0
+)
+const listOpen = computed(() => panelOpen.value || suggestionsOpen.value)
+const optionCount = computed(() =>
+  suggestionsOpen.value ? suggestions.terms.value.length : preview.products.value.length
+)
 const activeProduct = computed(() =>
   panelOpen.value ? preview.products.value[activeIndex.value] : undefined
 )
+const activeSuggestion = computed(() =>
+  suggestionsOpen.value ? suggestions.terms.value[activeIndex.value] : undefined
+)
 
-watch(preview.products, () => (activeIndex.value = -1))
+watch([preview.products, suggestionsOpen], () => (activeIndex.value = -1))
 onMounted(() => props.autofocus && input.value?.focus())
+
+/** Le champ prend le focus : les suggestions sont chargées (une seule fois). */
+function onFocusIn() {
+  focused.value = true
+  suggestions.load()
+}
 
 function onType(event: Event) {
   dismissed.value = false
@@ -56,22 +74,30 @@ function onType(event: Event) {
 }
 
 function move(delta: 1 | -1) {
-  if (!panelOpen.value) return
-  activeIndex.value = nextActiveIndex(activeIndex.value, delta, preview.products.value.length)
+  if (!listOpen.value) return
+  activeIndex.value = nextActiveIndex(activeIndex.value, delta, optionCount.value)
 }
 
-/** Entrée : ouvre le produit surligné, sinon lance la recherche dans le catalogue. */
-function onSubmit() {
-  const product = activeProduct.value
+/** Recherche lancée dans le catalogue, depuis le champ ou une suggestion. */
+function search(suggestion?: string) {
+  if (suggestion !== undefined) onInput(suggestion)
   dismissed.value = true
-  if (product) router.get(urlFor('products.show', { locale: locale.value, slug: product.slug }))
-  else submit()
+  submit()
   emit('submitted')
 }
 
-/** Échap : referme d'abord l'aperçu ; déjà fermé, prévient le parent (plein écran). */
+/** Entrée : ouvre le produit surligné, sinon cherche la suggestion surlignée ou le terme saisi. */
+function onSubmit() {
+  const product = activeProduct.value
+  if (!product) return search(activeSuggestion.value)
+  dismissed.value = true
+  router.get(urlFor('products.show', { locale: locale.value, slug: product.slug }))
+  emit('submitted')
+}
+
+/** Échap : referme d'abord la liste ouverte ; déjà fermée, prévient le parent (plein écran). */
 function onEscape() {
-  if (!panelOpen.value) return emit('dismiss')
+  if (!listOpen.value) return emit('dismiss')
   dismissed.value = true
 }
 
@@ -80,6 +106,7 @@ function onFocusOut(event: FocusEvent) {
 }
 
 function onClear() {
+  dismissed.value = false
   onInput('')
   preview.clear()
   input.value?.focus()
@@ -93,7 +120,7 @@ function onClear() {
     class="relative w-full"
     :class="variant === 'hero' ? 'flex flex-col gap-3 sm:flex-row' : ''"
     @submit.prevent="onSubmit"
-    @focusin="focused = true"
+    @focusin="onFocusIn"
     @focusout="onFocusOut"
   >
     <label class="sr-only" :for="inputId">{{ label || t('common.search.label') }}</label>
@@ -113,9 +140,11 @@ function onClear() {
         enterkeyhint="search"
         autocomplete="off"
         aria-autocomplete="list"
-        :aria-expanded="panelOpen"
-        :aria-controls="panelOpen ? listId : undefined"
-        :aria-activedescendant="activeProduct ? `${listId}-option-${activeIndex}` : undefined"
+        :aria-expanded="listOpen"
+        :aria-controls="listOpen ? listId : undefined"
+        :aria-activedescendant="
+          listOpen && activeIndex >= 0 ? `${listId}-option-${activeIndex}` : undefined
+        "
         :placeholder="placeholder || t('common.search.placeholder')"
         class="field-control rounded-pill px-10"
         :class="variant === 'hero' ? 'h-13' : 'h-10'"
@@ -156,6 +185,18 @@ function onClear() {
       :inline="variant === 'overlay'"
       class="text-left"
       @activate="activeIndex = $event"
+    />
+    <SearchSuggestionsPanel
+      v-else-if="suggestionsOpen"
+      :list-id="listId"
+      :recent="suggestions.recent.value"
+      :popular="suggestions.popular.value"
+      :active-index="activeIndex"
+      :clearable="!suggestions.authenticated.value"
+      :inline="variant === 'overlay'"
+      @activate="activeIndex = $event"
+      @pick="search"
+      @clear="suggestions.clearRecent"
     />
   </form>
 </template>

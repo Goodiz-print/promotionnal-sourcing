@@ -71,6 +71,39 @@
     "empty": "Ningún producto para «{term}».",
     "count": "{count, plural, =0 {Ningún producto} one {# producto} other {# productos}}",
     "suggestions": "Productos sugeridos",
-    "seeAll": "Ver todos los resultados ({count})"
+    "seeAll": "Ver todos los resultados ({count})",
+    "chips": {
+      "label": "Filtros de la búsqueda",
+      "remove": "Quitar el filtro «{label}»",
+      "priceMax": "Precio máx. {amount} €",
+      "moqMax": "Pedido mínimo ≤ {amount}",
+      "leadTimeMax": "Plazo ≤ {amount} días",
+      "category": "Categoría",
+      "attributeValue": "Característica",
+      "certification": "Certificación",
+      "markingTechnique": "Marcaje",
+      "eco": "Ecorresponsable",
+      "origin": {
+        "france": "Fabricado en Francia",
+        "europe": "Fabricado en Europa",
+        "other": "Fabricado fuera de Europa"
+      }
+    },
+    "history": {
+      "label": "Sugerencias de búsqueda",
+      "recent": "Búsquedas recientes",
+      "popular": "Búsquedas populares",
+      "clearRecent": "Borrar"
+    },
+    "fallback": {
+      "title": "Ningún producto para «{term}»",
+      "hint": "Amplíe su búsqueda o explore las sugerencias siguientes.",
+      "relaxTitle": "Ampliar la búsqueda",
+      "relax": "Sin «{label}» · {count, plural, one {# producto} other {# productos}}",
+      "relaxAll": "Sin ningún filtro · {count, plural, one {# producto} other {# productos}}",
+      "categoriesTitle": "Categorías para explorar",
+      "nearbyTitle": "Productos similares",
+      "nearbyHint": "No coinciden exactamente con su búsqueda, pero se acercan."
+    }
   }
 }

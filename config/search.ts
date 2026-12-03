@@ -84,6 +84,15 @@ const searchConfig = {
    */
   rankingScoreThreshold: env.get('SEARCH_RANKING_SCORE_THRESHOLD', DEFAULT_RANKING_SCORE_THRESHOLD),
   /**
+   * Plancher de pertinence de la section « Produits proches » (zéro ou peu de
+   * résultats) : la même requête, sans le seuil ci-dessus. À 0, les plus proches
+   * sont montrés quels que soient leurs scores — acceptable parce que la section
+   * est bornée à quelques produits et annoncée comme approximative. Les scores
+   * sémantiques étant recalés autour de 0,5 (`distribution` de l'embedder), un
+   * plancher se choisit avec `node ace search:evaluate`.
+   */
+  nearbyScoreThreshold: env.get('SEARCH_NEARBY_SCORE_THRESHOLD', 0),
+  /**
    * Embedder de Meilisearch (ADR 0002, décision 3) : c'est **Meilisearch** qui
    * calcule les vecteurs, pour les fiches à l'indexation et pour les requêtes à
    * la recherche. Par défaut (`huggingface`), il fait tourner un modèle

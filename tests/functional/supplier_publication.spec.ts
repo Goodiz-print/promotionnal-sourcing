@@ -58,6 +58,9 @@ const SEARCH: CatalogueSearchOptions = {
   attributeRanges: [],
   newOnly: false,
   ecoOnly: false,
+  priceMax: null,
+  moqMax: null,
+  leadTimeMax: null,
   page: 1,
   perPage: 12,
 }

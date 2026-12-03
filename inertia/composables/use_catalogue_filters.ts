@@ -2,28 +2,12 @@ import { computed, reactive, watch } from 'vue'
 import type { OriginZone, ProductDirectoryFilters, ProductStockStatus } from '#shared/types/product'
 import {
   CATALOGUE_FLAGS,
+  EMPTY_CATALOGUE_FILTERS,
   countActiveFilters,
   type CatalogueFlag,
 } from '#shared/helpers/catalogue_filters'
 
-export { CATALOGUE_FLAGS, type CatalogueFlag }
-
-/** Catalogue sans aucun filtre : cible du bouton « Réinitialiser ». */
-export const EMPTY_CATALOGUE_FILTERS: ProductDirectoryFilters = {
-  search: null,
-  categoryId: null,
-  madeInEurope: false,
-  attributeValueIds: [],
-  certificationIds: [],
-  markingTechniqueIds: [],
-  originZones: [],
-  stockStatuses: [],
-  priceBuckets: [],
-  moqBuckets: [],
-  attributeRanges: [],
-  newOnly: false,
-  ecoOnly: false,
-}
+export { CATALOGUE_FLAGS, EMPTY_CATALOGUE_FILTERS, type CatalogueFlag }
 
 /** Copie profonde (tableaux et tranches) : l'état local ne partage rien avec les props. */
 export function cloneCatalogueFilters(filters: ProductDirectoryFilters): ProductDirectoryFilters {

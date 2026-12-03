@@ -3,8 +3,9 @@ import Product from '#models/product'
 import Category from '#models/category'
 import Attribute from '#models/attribute'
 import type { ModelPaginatorContract } from '@adonisjs/lucid/types/model'
-import { applyProductRangeFilters } from '#services/product_range_filters'
+import { applyProductCeilings, applyProductRangeFilters } from '#services/product_range_filters'
 import { orderCategoriesAsTree } from '#shared/helpers/category_tree'
+import { pickCeilings } from '#shared/helpers/catalogue_filters'
 import { NEW_PRODUCT_WINDOW_DAYS, type ProductDirectoryFilters } from '#shared/types/product'
 import type { ProductSearchSort } from '#shared/types/search'
 
@@ -138,6 +139,8 @@ export default class ProductCatalogueService {
         .if(newThreshold, (q) => q.where('releasedAt', '>=', newThreshold!.toSQLDate()!))
         // Éco-responsable (écart 4) : filtre dérivé booléen.
         .if(ecoOnly, (q) => q.where('isEco', true))
+        // Plafonds libres (prix, MOQ, délai), bornes incluses.
+        .if(true, (q) => applyProductCeilings(q, pickCeilings(filters)))
     )
   }
 

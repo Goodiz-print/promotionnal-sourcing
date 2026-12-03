@@ -16,6 +16,8 @@ import QuoteCartAddButton from '~/components/quote_cart/quote_cart_add_button.vu
 import { useVisitLoading } from '~/composables/use_visit_loading'
 import { visitCatalogue } from '~/composables/use_catalogue_visit'
 import CatalogueToolbar from '~/components/catalogue/catalogue_toolbar.vue'
+import SearchEmptyState from '~/components/catalogue/search_empty_state.vue'
+import NearbyProducts from '~/components/catalogue/nearby_products.vue'
 import CatalogueFilters from '~/components/catalogue_filters.vue'
 import SponsoredProducts from '~/components/ads/sponsored_products.vue'
 import type { SponsoredProductType } from '#shared/types/ads'
@@ -24,6 +26,8 @@ import type { CategoryType, CategoryFacetBarType } from '#shared/types/category'
 import type { CertificationFacetBarType } from '#shared/types/certification'
 import type { MarkingFacetBarType } from '#shared/types/marking'
 import type { ProductSearchSort } from '#shared/types/search'
+import type { SearchFallbackType } from '#shared/types/search_fallback'
+import type { SearchFilterChipType } from '#shared/types/search_interpretation'
 import { countActiveFilters } from '#shared/helpers/catalogue_filters'
 import type {
   ProductType,
@@ -48,6 +52,10 @@ defineProps<{
   markingFacet?: MarkingFacetBarType
   numericFacets: CatalogueNumericFacetsType
   enumFacets?: CatalogueEnumFacetsType
+  // Pastilles des filtres actifs : rendues par le layout, sous la barre de recherche.
+  searchChips?: SearchFilterChipType[]
+  // Zéro ou peu de résultats : filtres à relâcher, produits proches, catégories.
+  searchFallback?: SearchFallbackType
 }>()
 
 const { t, locale } = useI18n()
@@ -71,7 +79,7 @@ function visit(filters: ProductDirectoryFilters, sort: ProductSearchSort, page =
 
     <div class="grid gap-6 lg:grid-cols-[280px_minmax(0,1fr)]">
       <aside
-        class="self-start max-lg:contents lg:sticky lg:top-24 lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto"
+        class="self-start max-lg:contents lg:sticky lg:top-28 lg:max-h-[calc(100vh-8rem)] lg:overflow-y-auto"
       >
         <BaseDrawer
           :open="filtersOpen"
@@ -136,6 +144,12 @@ function visit(filters: ProductDirectoryFilters, sort: ProductSearchSort, page =
           <ProductCardSkeleton v-for="n in 6" :key="n" />
         </div>
 
+        <SearchEmptyState
+          v-else-if="!searchUnavailable && products.data.length === 0 && filters.search"
+          :term="filters.search"
+          :fallback="searchFallback"
+        />
+
         <BaseEmptyState
           v-else-if="!searchUnavailable && products.data.length === 0"
           :title="t('products.index.empty')"
@@ -159,6 +173,12 @@ function visit(filters: ProductDirectoryFilters, sort: ProductSearchSort, page =
             />
           </div>
         </div>
+
+        <!-- Peu de résultats : ce que la même recherche trouve sans le seuil de pertinence. -->
+        <NearbyProducts
+          v-if="!loading && products.data.length > 0 && searchFallback?.nearby.length"
+          :products="searchFallback.nearby"
+        />
 
         <BasePagination
           :meta="products.meta"

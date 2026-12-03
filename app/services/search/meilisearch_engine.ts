@@ -7,7 +7,12 @@ import FilterableFacetsService from '#services/filterable_facets_service'
 import SearchSynonymService from '#services/search/search_synonym_service'
 import { buildSynonymMap } from '#shared/helpers/search_synonyms'
 import { SearchTaskFailedException } from '#exceptions/search_errors'
-import { ORIGIN_ZONES, PRODUCT_STOCK_STATUSES } from '#shared/types/product'
+import {
+  CATALOGUE_CEILING_FILTERS,
+  ORIGIN_ZONES,
+  PRODUCT_STOCK_STATUSES,
+  type CatalogueCeilingFilter,
+} from '#shared/types/product'
 import {
   SEARCH_ID_PAGE_SIZE,
   SEARCH_TASKS_SHOWN,
@@ -20,6 +25,7 @@ import {
   PRICE_FACET_FIELD,
   MOQ_FACET_FIELD,
   MARKING_TECHNIQUE_FACET_FIELD,
+  LEAD_TIME_FIELD,
   RELEASED_AT_FIELD,
   facetField,
   SEARCH_EMBEDDER,
@@ -220,6 +226,25 @@ function rangeFieldClause(
   return parts.length > 1 ? `(${parts.join(' OR ')})` : parts[0]
 }
 
+/** Champ d'index de chaque plafond libre. */
+const CEILING_FIELDS: Record<CatalogueCeilingFilter, string> = {
+  priceMax: PRICE_FACET_FIELD,
+  moqMax: MOQ_FACET_FIELD,
+  leadTimeMax: LEAD_TIME_FIELD,
+}
+
+/**
+ * Clauses des plafonds libres, bornes incluses (`priceMin <= 2`). Un document
+ * sans la donnée (champ `null`) ne satisfait pas la comparaison : il est écarté.
+ */
+export function ceilingClauses(filter: ProductSearchFilter): string[] {
+  return CATALOGUE_CEILING_FILTERS.flatMap((key) => {
+    const value = filter[key]
+    const valid = typeof value === 'number' && Number.isFinite(value)
+    return valid ? [`${CEILING_FIELDS[key]} <= ${value}`] : []
+  })
+}
+
 /**
  * Filtre Meilisearch d'une recherche : une clause par critère, jointes par `AND`.
  * Les valeurs sont des entiers et des booléens construits ici — jamais du texte
@@ -276,6 +301,8 @@ export function buildProductFilter(filter: ProductSearchFilter): string | undefi
   if (priceClause) clauses.push(priceClause)
   const moqClause = rangeFieldClause(MOQ_FACET_FIELD, filter.moqRanges ?? [])
   if (moqClause) clauses.push(moqClause)
+  // Plafonds libres (prix, MOQ, délai) : ET avec les tranches.
+  clauses.push(...ceilingClauses(filter))
   // Tranches d'attributs EAV (plan L125) : regroupées par slug (OU interne entre
   // tranches d'un même attribut, ET entre attributs). Champ tableau
   // `attributes.<slug>` — cf. `rangeFieldClause`.

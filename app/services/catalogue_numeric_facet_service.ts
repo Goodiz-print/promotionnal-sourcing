@@ -1,3 +1,4 @@
+import { pickCeilings } from '#shared/helpers/catalogue_filters'
 import { inject } from '@adonisjs/core'
 import logger from '@adonisjs/core/services/logger'
 import SearchEngine from '#services/search/search_engine'
@@ -136,6 +137,7 @@ export default class CatalogueNumericFacetService {
       stockStatuses: filters.stockStatuses,
       releasedAfter: threshold ? Math.trunc(threshold.toSeconds()) : null,
       isEco: filters.ecoOnly,
+      ...pickCeilings(filters),
       attributeRanges: attributeSelectionsToFilters(filters.attributeRanges),
       priceRanges: counting === 'price' ? [] : bucketsToRanges(filters.priceBuckets, PRICE_BUCKETS),
       moqRanges: counting === 'moq' ? [] : bucketsToRanges(filters.moqBuckets, MOQ_BUCKETS),

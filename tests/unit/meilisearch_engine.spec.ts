@@ -3,6 +3,7 @@ import searchConfig from '#config/search'
 import MeilisearchEngine, {
   buildEmbedders,
   buildProductFilter,
+  ceilingClauses,
   buildProductSort,
   productIndexSettings,
 } from '#services/search/meilisearch_engine'
@@ -420,6 +421,23 @@ test.group('Meilisearch — recherche', (group) => {
     assert.equal(
       buildProductFilter({ categoryId: 4, madeInEurope: true, attributeValueIds: [3, 7] }),
       'categoryId = 4 AND madeInEurope = true AND attributeValueIds = 3 AND attributeValueIds = 7'
+    )
+  })
+
+  test('plafonds libres : bornes incluses, en ET avec le reste', ({ assert }) => {
+    assert.deepEqual(ceilingClauses({}), [])
+    assert.deepEqual(ceilingClauses({ priceMax: null, moqMax: undefined }), [])
+    assert.deepEqual(ceilingClauses({ priceMax: 2, moqMax: 50, leadTimeMax: 14 }), [
+      'priceMin <= 2',
+      'moq <= 50',
+      'leadTimeDays <= 14',
+    ])
+    assert.deepEqual(ceilingClauses({ priceMax: Number.NaN, leadTimeMax: 10 }), [
+      'leadTimeDays <= 10',
+    ])
+    assert.equal(
+      buildProductFilter({ categoryId: 4, priceMax: 2.5, priceRanges: [{ min: 1, max: 5 }] }),
+      'categoryId = 4 AND (priceMin >= 1 AND priceMin < 5) AND priceMin <= 2.5'
     )
   })
 

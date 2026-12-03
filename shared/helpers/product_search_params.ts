@@ -89,6 +89,17 @@ export function parseAttributeRanges(raw: unknown): AttributeRangeSelectionType[
   })
 }
 
+/**
+ * Plafond libre (`priceMax`, `moqMax`, `leadTimeMax`) : nombre fini strictement
+ * positif, sinon `null`. `integer` : arrondi à l'entier inférieur (quantités, jours).
+ */
+export function parseCeiling(raw: unknown, integer = false): number | null {
+  if (typeof raw !== 'string' && typeof raw !== 'number') return null
+  if (typeof raw === 'string' && raw.trim() === '') return null
+  const value = integer ? Math.floor(Number(raw)) : Number(raw)
+  return Number.isFinite(value) && value > 0 ? value : null
+}
+
 /** Tri demandé ; valeur absente ou inconnue → tri par défaut (pertinence). */
 export function parseProductSearchSort(raw: unknown): ProductSearchSort {
   const sort = PRODUCT_SEARCH_SORTS.find((candidate) => candidate === raw)
@@ -117,5 +128,8 @@ export function parseProductDirectoryFilters(qs: QueryString): ProductDirectoryF
     attributeRanges: parseAttributeRanges(qs.attributeRanges),
     newOnly: qs.newOnly === 'true',
     ecoOnly: qs.ecoOnly === 'true',
+    priceMax: parseCeiling(qs.priceMax),
+    moqMax: parseCeiling(qs.moqMax, true),
+    leadTimeMax: parseCeiling(qs.leadTimeMax, true),
   }
 }

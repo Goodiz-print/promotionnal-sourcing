@@ -5,11 +5,17 @@ import type { ModelPaginatorContract } from '@adonisjs/lucid/types/model'
 import searchConfig from '#config/search'
 import Product from '#models/product'
 import SearchEngine from '#services/search/search_engine'
-import { applyProductRangeFilters } from '#services/product_range_filters'
+import { applyProductCeilings, applyProductRangeFilters } from '#services/product_range_filters'
 import { newProductThreshold } from '#services/new_product_window'
 import { MOQ_BUCKETS, PRICE_BUCKETS, type ProductDirectoryFilters } from '#shared/types/product'
 import { attributeSelectionsToFilters, bucketsToRanges } from '#shared/helpers/numeric_ranges'
+import { countActiveFilters, pickCeilings } from '#shared/helpers/catalogue_filters'
+import { relaxationVariants } from '#shared/helpers/search_chips'
+import { topCategories } from '#shared/helpers/search_fallback'
+import type { CategoryCount, SearchRelaxationType } from '#shared/types/search_fallback'
+import type { SearchFilterChipType } from '#shared/types/search_interpretation'
 import {
+  CATEGORY_FACET_FIELD,
   DEFAULT_PRODUCT_SEARCH_SORT,
   type ProductSearchFilter,
   type ProductSearchHits,
@@ -107,6 +113,88 @@ export default class ProductSearchService {
     return { products: await this.reload(hits.ids, null), total: hits.total }
   }
 
+  /**
+   * Filtres qu'on peut relâcher quand la recherche ne trouve rien : pour chaque
+   * variante (un filtre retiré — `relaxationVariants`), le nombre de résultats
+   * qu'elle donnerait, par un comptage du moteur. Seules les variantes qui
+   * trouvent quelque chose sont rendues, la plus fournie d'abord. Moteur
+   * indisponible : liste vide.
+   */
+  async relaxations(
+    filters: ProductDirectoryFilters,
+    chips: SearchFilterChipType[]
+  ): Promise<SearchRelaxationType[]> {
+    const query = filters.search?.trim()
+    if (!this.enabled || !query) return []
+
+    const variants = relaxationVariants(filters, chips, countActiveFilters(filters))
+    const counted = await Promise.all(
+      variants.map(async (variant) => ({
+        chip: variant.chip,
+        count: await this.count(query, variant.filters),
+      }))
+    )
+    return counted.filter((variant) => variant.count > 0).sort((a, b) => b.count - a.count)
+  }
+
+  /**
+   * « Produits proches » : la même requête et les mêmes filtres, **sans le seuil
+   * de pertinence** du catalogue (remplacé par `nearbyScoreThreshold`, nul par
+   * défaut) — ce que le seuil a écarté, borné à `limit` produits. `excludeIds` :
+   * produits déjà affichés. Moteur indisponible : liste vide.
+   */
+  async nearby(
+    filters: ProductDirectoryFilters,
+    limit: number,
+    excludeIds: number[] = []
+  ): Promise<Product[]> {
+    const query = filters.search?.trim()
+    if (!this.enabled || !query) return []
+
+    const hits = await this.query({
+      ...this.rankedRequest(query),
+      rankingScoreThreshold: searchConfig.nearbyScoreThreshold,
+      filter: this.engineFilter(filters),
+      page: 1,
+      perPage: limit + excludeIds.length,
+    })
+    const ids = (hits?.ids ?? []).filter((id) => !excludeIds.includes(id)).slice(0, limit)
+    return this.reload(ids, filters)
+  }
+
+  /**
+   * Catégories où la requête trouve des produits **sans aucun filtre** : la
+   * distribution `categoryId` du moteur, les plus fournies d'abord. Moteur
+   * indisponible : liste vide.
+   */
+  async categoryDistribution(search: string, limit: number): Promise<CategoryCount[]> {
+    const query = search.trim()
+    if (!this.enabled || !query) return []
+
+    try {
+      const distribution = await this.engine.facetDistribution({
+        query,
+        filter: {},
+        facets: [CATEGORY_FACET_FIELD],
+      })
+      return topCategories(distribution[CATEGORY_FACET_FIELD] ?? {}, limit)
+    } catch (error) {
+      logger.warn({ err: error }, 'category distribution unavailable')
+      return []
+    }
+  }
+
+  /** Nombre de résultats de `query` avec ces filtres (0 si le moteur ne répond pas). */
+  private async count(query: string, filters: ProductDirectoryFilters): Promise<number> {
+    const hits = await this.query({
+      ...this.rankedRequest(query),
+      filter: this.engineFilter(filters),
+      page: 1,
+      perPage: 1,
+    })
+    return hits?.total ?? 0
+  }
+
   /** Classement du catalogue : hybride si l'embedder est actif, seuil de pertinence. */
   private rankedRequest(
     query: string
@@ -167,6 +255,8 @@ export default class ProductSearchService {
       releasedAfter: threshold ? Math.trunc(threshold.toSeconds()) : null,
       // Éco-responsable (écart 4).
       isEco: options.ecoOnly,
+      // Plafonds libres (prix, MOQ, délai), bornes incluses.
+      ...pickCeilings(options),
     }
   }
 
@@ -262,6 +352,8 @@ export default class ProductSearchService {
         moqBuckets: filters.moqBuckets,
         attributeRanges: filters.attributeRanges,
       })
+      // Plafonds libres (prix, MOQ, délai) : revérifiés sur la base.
+      applyProductCeilings(query, pickCeilings(filters))
     }
     // Nouveautés (écart 5) : sorti depuis le seuil.
     const threshold = newProductThreshold(filters?.newOnly ?? false)

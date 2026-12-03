@@ -13,6 +13,9 @@ import OrganizationContextService from '#services/organization_context_service'
 import { isImageSearchAvailable } from '#services/vision/image_search_availability'
 import QuoteCartService from '#services/quote_cart_service'
 import SearchEventService from '#services/search_event_service'
+import SearchFallbackService from '#services/search/search_fallback_service'
+import SearchInterpretationService from '#services/search/search_interpretation_service'
+import SearchReferenceService from '#services/search/search_reference_service'
 import SponsoredProductService from '#services/sponsored_product_service'
 import ProductTransformer from '#transformers/product_transformer'
 import SponsoredProductTransformer from '#transformers/sponsored_product_transformer'
@@ -29,6 +32,8 @@ import {
   parseProductSearchSort,
 } from '#shared/helpers/product_search_params'
 import type { ProductRfqContextType } from '#shared/types/rfq'
+import { catalogueQuery } from '#shared/helpers/catalogue_filters'
+import { SEARCH_INTERPRET_PARAM } from '#shared/types/search_interpretation'
 
 const PER_PAGE = 12
 
@@ -47,14 +52,17 @@ export default class ProductsController {
     private quoteCart: QuoteCartService,
     private searchEvents: SearchEventService,
     private activityEvents: ActivityEventService,
-    private sponsoredProducts: SponsoredProductService
+    private sponsoredProducts: SponsoredProductService,
+    private interpretation: SearchInterpretationService,
+    private reference: SearchReferenceService,
+    private fallback: SearchFallbackService
   ) {}
 
   /**
    * Catalogue public paginé + filtrable : recherche par terme (Meilisearch),
    * filtre catégorie / made-in-Europe, facettes attributs en ET fiable.
    */
-  async index({ inertia, request, session, i18n, auth }: HttpContext) {
+  async index({ inertia, request, response, session, i18n, auth }: HttpContext) {
     const locale = i18n.locale as Locale
     const qs = request.qs()
 
@@ -63,6 +71,19 @@ export default class ProductsController {
     const filters = parseProductDirectoryFilters(qs)
     const page = parsePage(qs.page)
     const sort = parseProductSearchSort(qs.sort)
+    // Validation de la barre (`interpret=1`, jamais pendant la frappe) : la phrase
+    // est interprétée, puis on redirige vers l'URL du catalogue qui porte le terme
+    // résiduel et les filtres extraits. L'URL reste la source de vérité : les
+    // pastilles en découlent et survivent à un rechargement.
+    if (qs[SEARCH_INTERPRET_PARAM] === '1') {
+      const interpreted = await this.interpretation.apply(filters, locale)
+      // `withQs(false)` : la query string d'origine (dont `interpret`) n'est pas reportée.
+      return response
+        .redirect()
+        .withQs(false)
+        .withQs(catalogueQuery(interpreted, sort))
+        .toRoute('products.index', { locale })
+    }
     // Terme issu d'une photo (recherche par image) : le contrôleur d'envoi le pose en
     // flash le temps de la redirection. Ce n'est pas un paramètre d'URL, donc non falsifiable.
     const imageSearch =
@@ -107,6 +128,8 @@ export default class ProductsController {
     // - `enumFacets` : compteurs provenance / stock, pour masquer les options vides.
     // - `sponsored` : produits sponsorisés en tête de liste (cf. `docs/ads.md`),
     //   uniquement ceux qui respectent le terme cherché et tous les filtres.
+    const shown = paginator?.all() ?? []
+    const searchChips = await this.reference.chips(filters, locale)
     const [
       categories,
       facetBar,
@@ -115,6 +138,7 @@ export default class ProductsController {
       numericFacets,
       enumFacets,
       sponsored,
+      searchFallback,
     ] = await Promise.all([
       this.service.availableCategories(),
       this.facetBar.forCategory(filters.categoryId, locale, {
@@ -126,13 +150,20 @@ export default class ProductsController {
       this.numericFacets.forCatalogue(filters),
       this.enumFacets.forCatalogue(filters),
       searchUnavailable ? [] : this.sponsoredProducts.forCatalogue(filters, page),
+      // Zéro ou peu de résultats : filtres à relâcher, produits proches, catégories.
+      this.fallback.forCatalogue({
+        filters,
+        chips: searchChips,
+        page,
+        total: paginator?.total ?? 0,
+        shownIds: shown.map((product) => product.id),
+        locale,
+      }),
     ])
 
     return inertia.render('products/index', {
       products: {
-        data: (paginator?.all() ?? []).map((product) =>
-          new ProductTransformer(product, locale).toObject()
-        ),
+        data: shown.map((product) => new ProductTransformer(product, locale).toObject()),
         meta: {
           total: paginator?.total ?? 0,
           perPage: paginator?.perPage ?? PER_PAGE,
@@ -158,6 +189,9 @@ export default class ProductsController {
       markingFacet,
       numericFacets,
       enumFacets,
+      // Pastilles des filtres actifs, dans la barre de recherche.
+      searchChips,
+      searchFallback,
     })
   }
 

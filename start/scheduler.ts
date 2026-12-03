@@ -28,6 +28,7 @@ import CheckPlatformHealthJob from '#jobs/check_platform_health_job'
 import RecoverInboundMailsJob from '#jobs/recover_inbound_mails_job'
 import PurgeStripeWebhookEventsJob from '#jobs/purge_stripe_webhook_events_job'
 import SyncSubscriptionsJob from '#jobs/sync_subscriptions_job'
+import RefreshPopularSearchesJob from '#jobs/refresh_popular_searches_job'
 
 /**
  * Purge quotidienne des invitations d'organisation (bascule `pending` échues en
@@ -147,3 +148,14 @@ await SendNotificationRemindersJob.schedule({})
  * abonnement échu, le passage horaire aligne statut et formule courante.
  */
 await SyncSubscriptionsJob.schedule({}).id('sync-subscriptions').cron('5 * * * *').run()
+
+/**
+ * Recalcul quotidien des recherches populaires (barre de recherche vide) à partir
+ * du journal des recherches. De nuit, après la purge du journal : cf.
+ * `SearchSuggestionService#refreshPopular`.
+ */
+await RefreshPopularSearchesJob.schedule({})
+  .id('refresh-popular-searches')
+  .cron('20 4 * * *')
+  .timezone('Europe/Paris')
+  .run()

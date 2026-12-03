@@ -1,3 +1,4 @@
+import { pickCeilings } from '#shared/helpers/catalogue_filters'
 import { inject } from '@adonisjs/core'
 import logger from '@adonisjs/core/services/logger'
 import MarkingTechnique from '#models/marking_technique'
@@ -103,6 +104,7 @@ export default class CatalogueMarkingFacetService {
       attributeRanges: attributeSelectionsToFilters(filters.attributeRanges),
       releasedAfter: threshold ? Math.trunc(threshold.toSeconds()) : null,
       isEco: filters.ecoOnly,
+      ...pickCeilings(filters),
     }
   }
 }

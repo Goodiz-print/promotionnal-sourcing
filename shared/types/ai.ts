@@ -39,6 +39,9 @@ export interface LlmModels {
   translation: string
   vision: string
   visionMaxTokens: number
+  /** Interprétation des requêtes de recherche : modèle rapide (délai de 3 s). */
+  search: string
+  searchMaxTokens: number
 }
 
 /** Formats d'image acceptés par l'API Claude. */
@@ -118,7 +121,7 @@ export interface TranslationUsage {
 export const AI_CALL_RETENTION_DAYS = 90
 
 /** Services IA journalisés dans `ai_calls`. */
-export const AI_SERVICES = ['translation'] as const
+export const AI_SERVICES = ['translation', 'search_interpretation'] as const
 export type AiService = (typeof AI_SERVICES)[number]
 
 /** `truncated` : réponse coupée par le plafond de sortie (le lot est alors scindé). */
@@ -205,16 +208,30 @@ export type TranslationOutcome = 'called' | 'skipped'
 export type MistralContentChunk =
   { type: 'text'; text: string } | { type: 'image_url'; imageUrl: string }
 
+/**
+ * Format de réponse Mistral : objet JSON libre, ou **sortie structurée** contrainte
+ * par un schéma JSON (`strict`).
+ */
+export type MistralResponseFormat =
+  | { type: 'json_object' }
+  | {
+      type: 'json_schema'
+      jsonSchema: { name: string; schemaDefinition: Record<string, unknown>; strict: boolean }
+    }
+
 /** Sous-ensemble du SDK Mistral dont dépendent le traducteur et la vision (injectable en test). */
 export interface MistralChatClientLike {
   chat: {
-    complete(request: {
-      model: string
-      messages: Array<{ role: 'system' | 'user'; content: string | MistralContentChunk[] }>
-      responseFormat: { type: 'json_object' }
-      temperature: number
-      maxTokens: number
-    }): Promise<{
+    complete(
+      request: {
+        model: string
+        messages: Array<{ role: 'system' | 'user'; content: string | MistralContentChunk[] }>
+        responseFormat: MistralResponseFormat
+        temperature: number
+        maxTokens: number
+      },
+      options?: { timeoutMs?: number; signal?: AbortSignal }
+    ): Promise<{
       choices: Array<{ message: { content?: unknown }; finishReason?: unknown }>
       usage?: { promptTokens?: number; completionTokens?: number }
     }>

@@ -8,6 +8,7 @@ import {
   parseProductDirectoryFilters,
   parseProductSearchSort,
   parseSearchTerm,
+  parseCeiling,
 } from '#shared/helpers/product_search_params'
 import { PRICE_BUCKETS } from '#shared/types/product'
 import { SEARCH_MAX_QUERY_LENGTH } from '#shared/types/search'
@@ -83,6 +84,9 @@ test.group('Paramètres du catalogue — lecture tolérante', () => {
       attributeRanges: [],
       newOnly: false,
       ecoOnly: false,
+      priceMax: null,
+      moqMax: null,
+      leadTimeMax: null,
     })
   })
 
@@ -101,6 +105,9 @@ test.group('Paramètres du catalogue — lecture tolérante', () => {
       attributeRanges: 'grammage:400:',
       newOnly: 'true',
       ecoOnly: 'yes',
+      priceMax: '2.5',
+      moqMax: '50.9',
+      leadTimeMax: 'bientôt',
     })
 
     assert.equal(filters.search, 'gourde')
@@ -116,5 +123,27 @@ test.group('Paramètres du catalogue — lecture tolérante', () => {
     assert.deepEqual(filters.attributeRanges, [{ slug: 'grammage', minValue: 400, maxValue: null }])
     assert.isTrue(filters.newOnly)
     assert.isFalse(filters.ecoOnly)
+    assert.equal(filters.priceMax, 2.5)
+    assert.equal(filters.moqMax, 50)
+    assert.isNull(filters.leadTimeMax)
+  })
+
+  test('plafond libre : nombre strictement positif, sinon ignoré', ({ assert }) => {
+    assert.equal(parseCeiling('2'), 2)
+    assert.equal(parseCeiling('0.45'), 0.45)
+    assert.equal(parseCeiling(12), 12)
+    assert.isNull(parseCeiling('0'))
+    assert.isNull(parseCeiling('-3'))
+    assert.isNull(parseCeiling(''))
+    assert.isNull(parseCeiling('  '))
+    assert.isNull(parseCeiling('abc'))
+    assert.isNull(parseCeiling('Infinity'))
+    assert.isNull(parseCeiling(undefined))
+    assert.isNull(parseCeiling(['2', '3']))
+  })
+
+  test('plafond entier (quantité, jours) : arrondi à l’entier inférieur', ({ assert }) => {
+    assert.equal(parseCeiling('14.9', true), 14)
+    assert.isNull(parseCeiling('0.9', true))
   })
 })

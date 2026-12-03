@@ -3,7 +3,10 @@ import type Product from '#models/product'
 import {
   MOQ_BUCKETS,
   PRICE_BUCKETS,
+  CATALOGUE_CEILING_FILTERS,
   type AttributeRangeSelectionType,
+  type CatalogueCeilingFilter,
+  type CatalogueCeilings,
   type ProductDirectoryFilters,
 } from '#shared/types/product'
 import { bucketsToRanges } from '#shared/helpers/numeric_ranges'
@@ -29,6 +32,25 @@ export function applyProductRangeFilters(
   applyColumnRanges(query, 'priceMin', bucketsToRanges(selection.priceBuckets, PRICE_BUCKETS))
   applyColumnRanges(query, 'minQuantity', bucketsToRanges(selection.moqBuckets, MOQ_BUCKETS))
   applyAttributeRanges(query, selection.attributeRanges)
+}
+
+/** Colonne du produit bornée par chaque plafond libre. */
+const CEILING_COLUMNS: Record<CatalogueCeilingFilter, string> = {
+  priceMax: 'priceMin',
+  moqMax: 'minQuantity',
+  leadTimeMax: 'leadTimeDays',
+}
+
+/**
+ * Applique en **SQL** les plafonds libres (prix du premier palier, MOQ, délai de
+ * production), bornes incluses — mêmes résultats que `ceilingClauses` côté
+ * moteur : une colonne `NULL` ne passe pas la comparaison, le produit est écarté.
+ */
+export function applyProductCeilings(query: ProductQuery, ceilings: CatalogueCeilings): void {
+  CATALOGUE_CEILING_FILTERS.forEach((key) => {
+    const value = ceilings[key]
+    if (value !== null) query.where(CEILING_COLUMNS[key], '<=', value)
+  })
 }
 
 /** Tranches sur une colonne numérique du produit : OU entre tranches, groupé en un bloc. */

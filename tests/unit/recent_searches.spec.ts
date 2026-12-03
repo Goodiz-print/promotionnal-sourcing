@@ -1,0 +1,45 @@
+import { test } from '@japa/runner'
+import { addRecentSearch, parseRecentSearches } from '#shared/helpers/recent_searches'
+import { SEARCH_SUGGESTION_LIMIT } from '#shared/types/search_suggestion'
+
+test.group('Recherches récentes — helpers', () => {
+  test('parseRecentSearches relit une liste de termes', ({ assert }) => {
+    assert.deepEqual(parseRecentSearches(JSON.stringify(['mug bleu', 'gourde'])), [
+      'mug bleu',
+      'gourde',
+    ])
+  })
+
+  test('parseRecentSearches ignore une valeur absente, corrompue ou d’une autre forme', ({
+    assert,
+  }) => {
+    assert.deepEqual(parseRecentSearches(null), [])
+    assert.deepEqual(parseRecentSearches(''), [])
+    assert.deepEqual(parseRecentSearches('{not json'), [])
+    assert.deepEqual(parseRecentSearches(JSON.stringify({ term: 'mug' })), [])
+    assert.deepEqual(parseRecentSearches(JSON.stringify(['mug', 3, null, '  ', ' mug '])), ['mug'])
+  })
+
+  test('parseRecentSearches borne le nombre et la longueur des termes', ({ assert }) => {
+    const stored = Array.from({ length: 12 }, (_, index) => `terme ${index}`)
+    assert.lengthOf(parseRecentSearches(JSON.stringify(stored)), SEARCH_SUGGESTION_LIMIT)
+    assert.lengthOf(parseRecentSearches(JSON.stringify(['a'.repeat(500)]))[0], 200)
+  })
+
+  test('addRecentSearch place le terme en tête, sans doublon', ({ assert }) => {
+    assert.deepEqual(addRecentSearch(['gourde', 'mug'], ' stylo  bille '), [
+      'stylo bille',
+      'gourde',
+      'mug',
+    ])
+    assert.deepEqual(addRecentSearch(['gourde', 'Mug'], 'mug'), ['mug', 'gourde'])
+  })
+
+  test('addRecentSearch borne la liste et ignore un terme vide', ({ assert }) => {
+    const recent = ['a', 'b', 'c', 'd', 'e']
+    assert.deepEqual(addRecentSearch(recent, 'f'), ['f', 'a', 'b', 'c', 'd'])
+    assert.deepEqual(addRecentSearch(recent, 'f', 2), ['f', 'a'])
+    assert.deepEqual(addRecentSearch(recent, '   '), recent)
+    assert.notStrictEqual(addRecentSearch(recent, ''), recent)
+  })
+})

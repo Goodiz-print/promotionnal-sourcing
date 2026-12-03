@@ -1,3 +1,4 @@
+import { pickCeilings } from '#shared/helpers/catalogue_filters'
 import { inject } from '@adonisjs/core'
 import logger from '@adonisjs/core/services/logger'
 import SearchEngine from '#services/search/search_engine'
@@ -86,6 +87,7 @@ export default class CatalogueEnumFacetService {
       attributeRanges: attributeSelectionsToFilters(filters.attributeRanges),
       releasedAfter: threshold ? Math.trunc(threshold.toSeconds()) : null,
       isEco: filters.ecoOnly,
+      ...pickCeilings(filters),
     }
   }
 }

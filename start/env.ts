@@ -128,6 +128,12 @@ export default await Env.create(new URL('../', import.meta.url), {
   // Recherche par image (modèle vision Mistral)
   AI_VISION_ENABLED: Env.schema.boolean.optional(),
   MISTRAL_VISION_MODEL: Env.schema.string.optional(),
+  // Interprétation des requêtes de recherche en langage naturel (lot 2)
+  AI_SEARCH_INTERPRETATION_ENABLED: Env.schema.boolean.optional(),
+  MISTRAL_SEARCH_MODEL: Env.schema.string.optional(),
+  CLAUDE_SEARCH_MODEL: Env.schema.string.optional(),
+  // Seuil de pertinence de la section « Produits proches » (0 = aucun)
+  SEARCH_NEARBY_SCORE_THRESHOLD: Env.schema.number.optional(),
   // Driver Claude (API Anthropic). Sa clé présente, Claude sert à la traduction et à la
   // recherche par image ; sinon Mistral (`MISTRAL_API_KEY`). Sans effet sur les embeddings.
   ANTHROPIC_API_KEY: Env.schema.string.optional(),
