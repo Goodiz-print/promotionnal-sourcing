@@ -29,6 +29,7 @@ defineEmits<{ activate: [index: number] }>()
 
 const { t, locale } = useI18n()
 
+// `idle` n'est jamais affiché (le panneau est fermé) : la clé ne sert qu'au typage.
 const STATUS_KEYS: Record<SearchPreviewStatus, string> = {
   idle: 'common.search.loading',
   loading: 'common.search.loading',

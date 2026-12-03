@@ -5,6 +5,7 @@ import { ArrowLeft, Search } from 'lucide-vue-next'
 import { useI18n } from '~/i18n'
 import BaseIconButton from '~/components/base/base_icon_button.vue'
 import SearchBox from '~/components/search/search_box.vue'
+import { useFocusTrap } from '~/composables/use_focus_trap'
 
 /**
  * Recherche de produits de la barre du haut. Dès `md`, le champ est en place ;
@@ -19,6 +20,10 @@ const { t } = useI18n()
 const overlayOpen = ref(false)
 const mounted = ref(false)
 onMounted(() => (mounted.value = true))
+// Le champ prend le focus lui-même (`autofocus`) ; le piège le garde dans le
+// plein écran et le rend à la loupe à la fermeture.
+const overlay = ref<HTMLElement | null>(null)
+const { onTab } = useFocusTrap(overlay, () => overlayOpen.value, { focusFirst: false })
 const path = computed(() => (page.url ?? '').split('?')[0])
 
 // Changement de page (produit choisi dans l'aperçu, lien) : le plein écran se
@@ -50,12 +55,14 @@ function onOverlayClick(event: MouseEvent) {
   <Teleport v-if="mounted" to="body">
     <div
       v-if="overlayOpen"
+      ref="overlay"
       role="dialog"
       aria-modal="true"
       :aria-label="t('common.search.label')"
       data-testid="search-overlay"
       class="fixed inset-0 z-50 flex items-start gap-2 overflow-y-auto bg-card p-3 md:hidden"
       @click="onOverlayClick"
+      @keydown.tab="onTab"
     >
       <BaseIconButton :label="t('common.search.close')" @click="overlayOpen = false">
         <ArrowLeft :size="20" aria-hidden="true" />
