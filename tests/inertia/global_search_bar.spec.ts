@@ -80,6 +80,19 @@ describe('GlobalSearchBar', () => {
     wrapper.unmount()
   })
 
+  it('un lien suivi dans le plein écran le referme', async () => {
+    const wrapper = mount(GlobalSearchBar, { attachTo: document.body })
+    await wrapper.get('button[aria-label="Ouvrir la recherche"]').trigger('click')
+
+    const link = document.createElement('a')
+    overlay()?.appendChild(link)
+    link.click()
+    await flushPromises()
+
+    expect(overlay()).toBeNull()
+    wrapper.unmount()
+  })
+
   it('se referme quand la page change, pas quand seule la recherche change', async () => {
     const wrapper = mount(GlobalSearchBar, { attachTo: document.body })
     await wrapper.get('button[aria-label="Ouvrir la recherche"]').trigger('click')

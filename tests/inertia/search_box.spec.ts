@@ -234,6 +234,24 @@ describe('SearchBox', () => {
       wrapper.unmount()
     })
 
+    it('en plein écran (grille masquée), montre l’aperçu ; la validation met la grille à jour', async () => {
+      const fetchMock = respondWith(PREVIEW)
+      const wrapper = mountBox({ variant: 'overlay' })
+
+      await type(wrapper, 'mug')
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+      expect(get).not.toHaveBeenCalled()
+      expect(wrapper.findAll('[role="option"]')).toHaveLength(2)
+      // « Voir tous les résultats » conserve les filtres et le tri du catalogue.
+      expect(wrapper.get('[data-testid="search-preview-all"]').attributes('href')).toBe(
+        '/fr/products?categoryId=3&sort=price_asc&search=mug'
+      )
+
+      await wrapper.get('form').trigger('submit')
+      expect(get.mock.calls[0][0]).toBe('/fr/products?categoryId=3&sort=price_asc&search=mug')
+      wrapper.unmount()
+    })
+
     it("suit l'URL quand la navigation change le terme (retour arrière)", async () => {
       const wrapper = mountBox()
 

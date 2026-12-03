@@ -126,6 +126,14 @@ test.group('Barre de recherche globale', (group) => {
     await page.assertPath('/fr/products')
     await overlay.waitFor({ state: 'detached' })
 
+    // Sur le catalogue aussi, le plein écran (qui masque la grille) montre l'aperçu.
+    await page.getByRole('button', { name: 'Ouvrir la recherche' }).click()
+    await searchField(page).fill('crayon hb')
+    await overlay.getByRole('option').first().waitFor({ state: 'visible' })
+    await searchField(page).press('Enter')
+    await waitForSearch(page, 'crayon hb')
+    await overlay.waitFor({ state: 'detached' })
+
     // Filtres : rangés dans un tiroir, ouvert par le bouton « Filtres ».
     const madeInEurope = page.getByLabel('Fabriqué en Europe', { exact: true })
     assert.isFalse(await madeInEurope.isVisible())
@@ -134,7 +142,7 @@ test.group('Barre de recherche globale', (group) => {
     await madeInEurope.check()
     await page.waitForURL((url) => url.searchParams.get('madeInEurope') === 'true')
     // Le terme cherché n'est pas perdu en posant un filtre.
-    assert.equal(new URL(page.url()).searchParams.get('search'), 'crayon')
+    assert.equal(new URL(page.url()).searchParams.get('search'), 'crayon hb')
 
     await page.getByRole('button', { name: 'Fermer les filtres' }).click()
     await page.getByTestId('catalogue-open-filters').getByText('Filtres (1)').waitFor()

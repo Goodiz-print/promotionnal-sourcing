@@ -28,7 +28,9 @@ const props = withDefaults(
 const emit = defineEmits<{ submitted: []; dismiss: [] }>()
 
 const { t, locale } = useI18n()
-const { term, onCatalogue, preview, onInput, submit, clear, catalogueUrl } = useGlobalSearch()
+const { term, liveGrid, preview, onInput, submit, catalogueUrl } = useGlobalSearch(
+  props.variant === 'overlay'
+)
 
 const inputId = useId()
 const listId = useId()
@@ -39,7 +41,7 @@ const dismissed = ref(false)
 const activeIndex = ref(-1)
 
 const panelOpen = computed(
-  () => focused.value && !dismissed.value && !onCatalogue.value && preview.status.value !== 'idle'
+  () => focused.value && !dismissed.value && !liveGrid.value && preview.status.value !== 'idle'
 )
 const activeProduct = computed(() =>
   panelOpen.value ? preview.products.value[activeIndex.value] : undefined
@@ -78,7 +80,8 @@ function onFocusOut(event: FocusEvent) {
 }
 
 function onClear() {
-  clear()
+  onInput('')
+  preview.clear()
   input.value?.focus()
 }
 </script>

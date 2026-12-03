@@ -24,6 +24,11 @@ const path = computed(() => (page.url ?? '').split('?')[0])
 // Changement de page (produit choisi dans l'aperçu, lien) : le plein écran se
 // referme. Sur le catalogue, seule la query string bouge pendant la frappe.
 watch(path, () => (overlayOpen.value = false))
+
+/** Un lien suivi dans le plein écran le referme, même s'il mène à la page courante. */
+function onOverlayClick(event: MouseEvent) {
+  if ((event.target as Element).closest('a')) overlayOpen.value = false
+}
 </script>
 
 <template>
@@ -50,6 +55,7 @@ watch(path, () => (overlayOpen.value = false))
       :aria-label="t('common.search.label')"
       data-testid="search-overlay"
       class="fixed inset-0 z-50 flex items-start gap-2 overflow-y-auto bg-card p-3 md:hidden"
+      @click="onOverlayClick"
     >
       <BaseIconButton :label="t('common.search.close')" @click="overlayOpen = false">
         <ArrowLeft :size="20" aria-hidden="true" />

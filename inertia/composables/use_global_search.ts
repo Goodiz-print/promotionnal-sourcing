@@ -47,7 +47,7 @@ function useCatalogueNavigation(term: Ref<string>) {
   /** Terme porté par l'URL courante (aucun hors du catalogue). */
   const termFromUrl = () => (onCatalogue.value ? searchTermFromUrl(page.url ?? '') : '')
 
-  return { onCatalogue, termFromUrl, catalogueUrl, refresh, open }
+  return { page, onCatalogue, termFromUrl, catalogueUrl, refresh, open }
 }
 
 /**
@@ -73,18 +73,23 @@ function followUrl(term: Ref<string>, termFromUrl: () => string, isTyping: () =>
  * - **sur le catalogue** : la grille se met à jour pendant la frappe ;
  * - **ailleurs** : un aperçu des premiers produits s'affiche sous la barre, et
  *   la validation ouvre le catalogue.
+ *
+ * `previewOnly` (recherche plein écran sur mobile, qui masque la grille) :
+ * l'aperçu sert aussi sur le catalogue ; la grille n'est mise à jour qu'à la
+ * validation.
  */
-export function useGlobalSearch() {
-  const page = usePage()
+export function useGlobalSearch(previewOnly = false) {
   const { locale } = useI18n()
   const preview = useSearchPreview(() => locale.value)
   const term = ref('')
-  const { onCatalogue, termFromUrl, catalogueUrl, refresh, open } = useCatalogueNavigation(term)
+  const { page, onCatalogue, termFromUrl, catalogueUrl, refresh, open } =
+    useCatalogueNavigation(term)
   term.value = termFromUrl()
+  const liveGrid = computed(() => onCatalogue.value && !previewOnly)
 
   const typing = useTypingPause(() => {
     const emptied = normalizeSearchTerm(term.value) === ''
-    if (!onCatalogue.value) return preview.load(term.value)
+    if (!liveGrid.value) return preview.load(term.value)
     if (isSearchableTerm(term.value) || emptied) refresh()
   }, SEARCH_DEBOUNCE_MS)
 
@@ -105,10 +110,5 @@ export function useGlobalSearch() {
     else open()
   }
 
-  function clear() {
-    onInput('')
-    preview.clear()
-  }
-
-  return { term, onCatalogue, preview, onInput, submit, clear, catalogueUrl }
+  return { term, liveGrid, preview, onInput, submit, catalogueUrl }
 }
