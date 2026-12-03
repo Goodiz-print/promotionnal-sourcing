@@ -106,10 +106,18 @@ export default class MarkingTechniqueService {
       )
       return created
     })
-    await this.translationQueue.queue('marking_technique', technique.id, data.sourceLocale)
-    // Les noms et synonymes de technique alimentent la map de synonymes de l'index.
-    await this.searchSync.queueSettings()
+    await this.queueFollowUps(technique.id, data.sourceLocale)
     return technique
+  }
+
+  /**
+   * Suites d'une écriture validée : traduction automatique des langues non
+   * saisies, et rafraîchissement des réglages de l'index (les noms et synonymes
+   * de technique alimentent ses synonymes).
+   */
+  private async queueFollowUps(techniqueId: number, sourceLocale: ContentLocale): Promise<void> {
+    await this.translationQueue.queue('marking_technique', techniqueId, sourceLocale)
+    await this.searchSync.queueSettings()
   }
 
   /**
@@ -188,9 +196,7 @@ export default class MarkingTechniqueService {
         { ...context, client: trx }
       )
     })
-    await this.translationQueue.queue('marking_technique', technique.id, sourceLocale)
-    // Les noms et synonymes de technique alimentent la map de synonymes de l'index.
-    await this.searchSync.queueSettings()
+    await this.queueFollowUps(technique.id, sourceLocale)
     return { technique, changed: true }
   }
 
