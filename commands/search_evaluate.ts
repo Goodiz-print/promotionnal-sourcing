@@ -4,6 +4,7 @@ import type { CommandOptions } from '@adonisjs/core/types/ace'
 import searchConfig from '#config/search'
 import ProductIndexService from '#services/product_index_service'
 import SearchEvaluationService from '#services/search/search_evaluation_service'
+import { formatScoredResults } from '#shared/helpers/search_evaluation'
 
 /**
  * Rejoue le jeu de requêtes de référence sur l'index (ADR 0002, décision 8) et
@@ -51,7 +52,8 @@ export default class SearchEvaluate extends BaseCommand {
 
     for (const result of report.results.filter((entry) => entry.status === 'failed')) {
       this.logger.error(
-        `${result.id} : manque [${result.missing.join(', ')}], en trop [${result.unexpected.join(', ')}]`
+        `${result.id} : manque [${result.missing.join(', ')}], en trop [${result.unexpected.join(', ')}], ` +
+          `reçu [${formatScoredResults(result)}]`
       )
     }
 

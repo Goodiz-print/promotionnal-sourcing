@@ -17,6 +17,7 @@ import {
   type ProductSearchSort,
 } from '#shared/types/search'
 import type { SearchTrace } from '#shared/types/search_event'
+import { scoresById } from '#shared/helpers/search_evaluation'
 
 /** Paramètres d'une recherche du catalogue public. */
 export interface CatalogueSearchOptions extends ProductDirectoryFilters {
@@ -202,7 +203,10 @@ export default class ProductSearchService {
   ): Promise<ProductSearchHits | null> {
     try {
       const hits = await this.engine.search(request)
-      if (trace) trace.mode = request.semanticRatio > 0 ? 'semantic' : 'keyword'
+      if (trace) {
+        trace.mode = request.semanticRatio > 0 ? 'semantic' : 'keyword'
+        trace.scores = scoresById(hits)
+      }
       return hits
     } catch (error) {
       if (request.semanticRatio > 0) {

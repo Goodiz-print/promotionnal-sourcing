@@ -395,6 +395,12 @@ export interface ProductSearchRequest {
 export interface ProductSearchHits {
   ids: number[]
   total: number
+  /**
+   * Score de pertinence de chaque identifiant (0 à 1, même ordre que `ids`), tel
+   * que le moteur l'a calculé. Sert au calibrage (`search:evaluate`), jamais au
+   * classement : l'ordre de `ids` fait foi.
+   */
+  scores?: number[]
 }
 
 /**
@@ -449,6 +455,8 @@ export interface ReferenceQueryResult {
   /** Part des fiches attendues retrouvées dans les `rank` premières (10 par défaut). */
   recallAt10: number
   returned: string[]
+  /** Score de pertinence de chaque fiche de `returned` (`null` : inconnu). */
+  scores?: (number | null)[]
   missing: string[]
   unexpected: string[]
   latencyMs: number

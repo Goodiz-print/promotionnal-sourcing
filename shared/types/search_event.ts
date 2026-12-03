@@ -54,6 +54,8 @@ export interface SearchEventPayload {
  */
 export interface SearchTrace {
   mode?: SearchEventMode
+  /** Score de pertinence par identifiant de produit (calibrage, `search:evaluate`). */
+  scores?: Record<number, number>
 }
 
 /** Longueur maximale d'un terme enregistré (au-delà : tronqué). */

@@ -340,6 +340,7 @@ export default class MeilisearchEngine extends SearchEngine {
       page: request.page,
       hitsPerPage: request.perPage,
       attributesToRetrieve: ['id'],
+      showRankingScore: true,
       ...(hybrid ? { hybrid } : {}),
       ...this.rankingOptions(request),
     })
@@ -347,6 +348,7 @@ export default class MeilisearchEngine extends SearchEngine {
     return {
       ids: response.hits.map((hit) => Number(hit.id)),
       total: response.totalHits ?? response.hits.length,
+      scores: response.hits.map((hit) => Number(hit._rankingScore ?? 0)),
     }
   }
 

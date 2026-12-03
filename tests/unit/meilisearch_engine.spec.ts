@@ -110,7 +110,10 @@ function stubMeilisearch(
 
     if (method === 'POST' && path.endsWith('/search')) {
       return json(200, {
-        hits: [{ id: 7 }, { id: 3 }],
+        hits: [
+          { id: 7, _rankingScore: 0.9 },
+          { id: 3, _rankingScore: 0.4 },
+        ],
         page: 1,
         hitsPerPage: 12,
         totalHits: 2,
@@ -612,7 +615,7 @@ test.group('Meilisearch — recherche', (group) => {
         perPage: 12,
       })
 
-      assert.deepEqual(hits, { ids: [7, 3], total: 2 })
+      assert.deepEqual(hits, { ids: [7, 3], total: 2, scores: [0.9, 0.4] })
       const call = stub.calls.find((entry) => entry.path.endsWith('/search'))!
       assert.equal(call.path, `/indexes/${searchConfig.index}/search`)
       assert.deepInclude(call.body as object, {
