@@ -1,0 +1,247 @@
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { reactive } from 'vue'
+import type { SearchPreviewType } from '#shared/types/search'
+
+const translations: Record<string, string> = {
+  'common.search.label': 'Rechercher un produit',
+  'common.search.placeholder': 'Produit, matière…',
+  'common.search.submit': 'Rechercher',
+  'common.search.clear': 'Effacer la recherche',
+  'common.search.loading': 'Recherche en cours…',
+  'common.search.unavailable': 'La recherche est momentanément indisponible.',
+  'common.search.empty': 'Aucun produit pour « {term} ».',
+  'common.search.count': '{count, plural, =0 {Aucun produit} one {# produit} other {# produits}}',
+  'common.search.suggestions': 'Produits suggérés',
+  'common.search.seeAll': 'Voir tous les résultats ({count})',
+}
+
+const get = vi.fn()
+const page = reactive({
+  component: 'dashboard/show',
+  url: '/fr/dashboard',
+  props: { locale: 'fr', supportedLocales: ['fr', 'en'], translations },
+})
+
+vi.mock('@inertiajs/vue3', () => ({ usePage: () => page, router: { get } }))
+vi.mock('~/client', () => ({
+  urlFor: (name: string, params: { locale: string; slug?: string }) =>
+    `/${params.locale}/${name}${params.slug ? `/${params.slug}` : ''}`,
+}))
+vi.mock('@adonisjs/inertia/vue', () => ({
+  Link: { props: ['href'], template: '<a :href="href"><slot /></a>' },
+}))
+
+const { default: SearchBox } = await import('~/components/search/search_box.vue')
+const { SEARCH_DEBOUNCE_MS } = await import('~/composables/use_global_search')
+
+const PREVIEW: SearchPreviewType = {
+  products: [
+    {
+      id: 1,
+      slug: 'mug-blanc',
+      name: 'Mug blanc',
+      imageUrl: null,
+      priceMin: '1.20',
+      currency: 'EUR',
+    },
+    { id: 2, slug: 'mug-noir', name: null, imageUrl: '/mug.jpg', priceMin: null, currency: 'EUR' },
+  ],
+  total: 12,
+  unavailable: false,
+}
+
+function respondWith(preview: SearchPreviewType, ok = true) {
+  const fetchMock = vi.fn(async (_url: string) => ({ ok, json: async () => preview }))
+  vi.stubGlobal('fetch', fetchMock)
+  return fetchMock
+}
+
+/** Monte le champ dans le document (le focus pilote l'ouverture de l'aperçu). */
+function mountBox(props: Record<string, unknown> = {}) {
+  return mount(SearchBox, { props, attachTo: document.body })
+}
+
+async function type(wrapper: ReturnType<typeof mountBox>, value: string) {
+  const input = wrapper.get('input')
+  await input.trigger('focusin')
+  await input.setValue(value)
+  await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS)
+  await flushPromises()
+  return input
+}
+
+describe('SearchBox', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    get.mockClear()
+    page.component = 'dashboard/show'
+    page.url = '/fr/dashboard'
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
+
+  describe('hors catalogue', () => {
+    it("affiche l'aperçu des produits après la pause de frappe", async () => {
+      const fetchMock = respondWith(PREVIEW)
+      const wrapper = mountBox()
+
+      const input = await type(wrapper, 'mug')
+
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+      expect(fetchMock.mock.calls[0][0]).toBe('/fr/search.preview?q=mug')
+      expect(input.attributes('aria-expanded')).toBe('true')
+      const options = wrapper.findAll('[role="option"]')
+      expect(options.map((option) => option.text())).toEqual(['Mug blanc1.20 EUR', 'mug-noir'])
+      expect(wrapper.get('[role="status"]').text()).toBe('12 produits')
+      expect(wrapper.get('[data-testid="search-preview-all"]').attributes('href')).toBe(
+        '/fr/products.index?search=mug'
+      )
+      wrapper.unmount()
+    })
+
+    it('ne cherche pas en dessous de deux caractères', async () => {
+      const fetchMock = respondWith(PREVIEW)
+      const wrapper = mountBox()
+
+      const input = await type(wrapper, 'm')
+
+      expect(fetchMock).not.toHaveBeenCalled()
+      expect(input.attributes('aria-expanded')).toBe('false')
+      wrapper.unmount()
+    })
+
+    it('annonce une recherche sans résultat', async () => {
+      respondWith({ products: [], total: 0, unavailable: false })
+      const wrapper = mountBox()
+
+      await type(wrapper, 'zzz')
+
+      expect(wrapper.get('[role="status"]').text()).toBe('Aucun produit pour « zzz ».')
+      expect(wrapper.find('[data-testid="search-preview-all"]').exists()).toBe(false)
+      wrapper.unmount()
+    })
+
+    it('annonce une recherche indisponible quand le serveur répond en erreur', async () => {
+      respondWith(PREVIEW, false)
+      const wrapper = mountBox()
+
+      await type(wrapper, 'mug')
+
+      expect(wrapper.get('[role="status"]').text()).toBe(
+        'La recherche est momentanément indisponible.'
+      )
+      wrapper.unmount()
+    })
+
+    it('Entrée ouvre le catalogue avec le terme nettoyé', async () => {
+      respondWith(PREVIEW)
+      const wrapper = mountBox()
+
+      await type(wrapper, '  mug   blanc ')
+      await wrapper.get('form').trigger('submit')
+
+      expect(get).toHaveBeenCalledWith('/fr/products.index', { search: 'mug blanc' })
+      expect(wrapper.emitted('submitted')).toHaveLength(1)
+      expect(wrapper.find('[data-testid="search-preview"]').exists()).toBe(false)
+      wrapper.unmount()
+    })
+
+    it('les flèches surlignent un produit, Entrée ouvre sa fiche', async () => {
+      respondWith(PREVIEW)
+      const wrapper = mountBox()
+
+      const input = await type(wrapper, 'mug')
+      await input.trigger('keydown', { key: 'ArrowDown' })
+      await input.trigger('keydown', { key: 'ArrowDown' })
+
+      const options = wrapper.findAll('[role="option"]')
+      expect(options[1].attributes('aria-selected')).toBe('true')
+      expect(input.attributes('aria-activedescendant')).toBe(options[1].attributes('id'))
+
+      await wrapper.get('form').trigger('submit')
+      expect(get).toHaveBeenCalledWith('/fr/products.show/mug-noir')
+      wrapper.unmount()
+    })
+
+    it("Échap referme l'aperçu, puis prévient le parent", async () => {
+      respondWith(PREVIEW)
+      const wrapper = mountBox()
+
+      const input = await type(wrapper, 'mug')
+      await input.trigger('keydown', { key: 'Escape' })
+      expect(wrapper.find('[data-testid="search-preview"]').exists()).toBe(false)
+      expect(wrapper.emitted('dismiss')).toBeUndefined()
+
+      await input.trigger('keydown', { key: 'Escape' })
+      expect(wrapper.emitted('dismiss')).toHaveLength(1)
+      wrapper.unmount()
+    })
+
+    it('le bouton d’effacement vide le champ et referme l’aperçu', async () => {
+      respondWith(PREVIEW)
+      const wrapper = mountBox()
+
+      const input = await type(wrapper, 'mug')
+      await wrapper.get('button[aria-label="Effacer la recherche"]').trigger('click')
+
+      expect((input.element as HTMLInputElement).value).toBe('')
+      expect(wrapper.find('[data-testid="search-preview"]').exists()).toBe(false)
+      wrapper.unmount()
+    })
+  })
+
+  describe('sur le catalogue', () => {
+    beforeEach(() => {
+      page.component = 'products/index'
+      page.url = '/fr/products?categoryId=3&sort=price_asc&page=4&search=stylo'
+    })
+
+    it("reprend le terme de l'URL", () => {
+      const wrapper = mountBox()
+
+      expect((wrapper.get('input').element as HTMLInputElement).value).toBe('stylo')
+      wrapper.unmount()
+    })
+
+    it('met la grille à jour pendant la frappe, filtres et tri conservés', async () => {
+      const fetchMock = respondWith(PREVIEW)
+      const wrapper = mountBox()
+
+      await type(wrapper, 'mug')
+
+      expect(fetchMock).not.toHaveBeenCalled()
+      expect(get).toHaveBeenCalledTimes(1)
+      const [url, data, options] = get.mock.calls[0]
+      expect(url).toBe('/fr/products?categoryId=3&sort=price_asc&search=mug')
+      expect(data).toEqual({})
+      expect(options).toMatchObject({ preserveState: true, preserveScroll: true, replace: true })
+      expect(options.only).toContain('products')
+      expect(wrapper.find('[data-testid="search-preview"]').exists()).toBe(false)
+      wrapper.unmount()
+    })
+
+    it('un champ vidé retire le terme, un seul caractère ne relance rien', async () => {
+      const wrapper = mountBox()
+
+      await type(wrapper, 'm')
+      expect(get).not.toHaveBeenCalled()
+
+      await type(wrapper, '')
+      expect(get.mock.calls[0][0]).toBe('/fr/products?categoryId=3&sort=price_asc')
+      wrapper.unmount()
+    })
+
+    it("suit l'URL quand la navigation change le terme (retour arrière)", async () => {
+      const wrapper = mountBox()
+
+      page.url = '/fr/products?search=carnet'
+      await flushPromises()
+
+      expect((wrapper.get('input').element as HTMLInputElement).value).toBe('carnet')
+      wrapper.unmount()
+    })
+  })
+})

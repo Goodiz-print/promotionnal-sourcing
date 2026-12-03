@@ -2,8 +2,6 @@
   "index": {
     "title": "Produktkatalog",
     "subtitle": "Suchen und filtern Sie die Werbeartikel europäischer Lieferanten.",
-    "searchLabel": "Suche",
-    "searchPlaceholder": "Name, Material, Farbe …",
     "category": "Kategorie",
     "allCategories": "Alle Kategorien",
     "madeInEurope": "In Europa hergestellt",
@@ -53,7 +51,19 @@
     "filtersTitle": "Filter",
     "reset": "Zurücksetzen",
     "quickFilters": "Schnellfilter",
-    "emptyHint": "Erweitern Sie Ihre Kriterien oder setzen Sie die Filter zurück."
+    "emptyHint": "Erweitern Sie Ihre Kriterien oder setzen Sie die Filter zurück.",
+    "sort": {
+      "label": "Sortieren nach",
+      "relevance": "Relevanz",
+      "price_asc": "Preis aufsteigend",
+      "newest": "Neuheiten",
+      "moq_asc": "Mindestmenge"
+    },
+    "filtersButton": "{count, plural, =0 {Filter} other {Filter (#)}}",
+    "closeFilters": "Filter schließen",
+    "marking": {
+      "title": "Veredelungstechniken"
+    }
   },
   "show": {
     "backToCatalogue": "Zurück zum Katalog",

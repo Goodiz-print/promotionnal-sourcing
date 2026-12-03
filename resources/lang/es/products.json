@@ -2,8 +2,6 @@
   "index": {
     "title": "Catálogo de productos",
     "subtitle": "Busque y filtre los productos promocionales de proveedores europeos.",
-    "searchLabel": "Búsqueda",
-    "searchPlaceholder": "Nombre, material, color…",
     "category": "Categoría",
     "allCategories": "Todas las categorías",
     "madeInEurope": "Fabricado en Europa",
@@ -53,7 +51,19 @@
     "filtersTitle": "Filtros",
     "reset": "Restablecer",
     "quickFilters": "Filtros rápidos",
-    "emptyHint": "Amplíe sus criterios o restablezca los filtros."
+    "emptyHint": "Amplíe sus criterios o restablezca los filtros.",
+    "sort": {
+      "label": "Ordenar por",
+      "relevance": "Relevancia",
+      "price_asc": "Precio ascendente",
+      "newest": "Novedades",
+      "moq_asc": "Cantidad mínima"
+    },
+    "filtersButton": "{count, plural, =0 {Filtros} other {Filtros (#)}}",
+    "closeFilters": "Cerrar los filtros",
+    "marking": {
+      "title": "Técnicas de marcaje"
+    }
   },
   "show": {
     "backToCatalogue": "Volver al catálogo",

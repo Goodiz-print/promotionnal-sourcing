@@ -254,6 +254,19 @@ export interface Registry {
       rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/products_controller').default['show']>>>
     }
   }
+  'search.preview': {
+    methods: ["GET","HEAD"]
+    pattern: '/:locale/search/preview'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { locale: ParamValue }
+      query: ExtractQueryForGet<InferInput<(typeof import('#validators/search_preview').searchPreviewValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/search_preview_controller').default['show']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/search_preview_controller').default['show']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/search_preview_controller').default['show']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
   'ads.click': {
     methods: ["GET","HEAD"]
     pattern: '/:locale/ads/click/:id'

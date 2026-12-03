@@ -120,6 +120,12 @@ const routes = {
     tokens: [[1,"locale"],[0,"products"],[1,"slug"]],
     types: placeholder as Registry['products.show']['types'],
   },
+  'search.preview': {
+    methods: ["GET","HEAD"],
+    pattern: '/:locale/search/preview',
+    tokens: [[1,"locale"],[0,"search"],[0,"preview"]],
+    types: placeholder as Registry['search.preview']['types'],
+  },
   'ads.click': {
     methods: ["GET","HEAD"],
     pattern: '/:locale/ads/click/:id',

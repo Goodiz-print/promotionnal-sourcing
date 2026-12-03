@@ -8,8 +8,14 @@ import { MOQ_BUCKETS, PRICE_BUCKETS, type CatalogueNumericFacetsType } from '#sh
 const translations = {
   'products.index.title': 'Catalogue produits',
   'products.index.subtitle': 'Recherchez et filtrez les produits.',
-  'products.index.searchLabel': 'Recherche',
-  'products.index.searchPlaceholder': 'Nom…',
+  'products.index.sort.label': 'Trier par',
+  'products.index.sort.relevance': 'Pertinence',
+  'products.index.sort.price_asc': 'Prix croissant',
+  'products.index.sort.newest': 'Nouveautés',
+  'products.index.sort.moq_asc': 'Quantité minimum',
+  'products.index.filtersButton': '{count, plural, =0 {Filtres} other {Filtres (#)}}',
+  'products.index.closeFilters': 'Fermer les filtres',
+  'products.index.marking.title': 'Techniques de marquage',
   'products.index.category': 'Catégorie',
   'products.index.allCategories': 'Toutes les catégories',
   'products.index.madeInEurope': 'Fabriqué en Europe',
@@ -211,6 +217,7 @@ const emptyFilters = {
   madeInEurope: false,
   attributeValueIds: [],
   certificationIds: [],
+  markingTechniqueIds: [],
   originZones: [],
   stockStatuses: [],
   priceBuckets: [],
@@ -227,6 +234,7 @@ describe('products/index.vue', () => {
       const wrapper = mount(Index, {
         props: {
           searchUnavailable: false,
+          sort: 'relevance' as const,
           products: { data: [product(1, 'Crayon Bleu', 'crayon-bleu')], meta },
           filters: emptyFilters,
           categories: [],
@@ -264,6 +272,7 @@ describe('products/index.vue', () => {
     const wrapper = mount(Index, {
       props: {
         searchUnavailable: false,
+        sort: 'relevance' as const,
         products: {
           data: [product(1, 'Crayon Bleu', 'crayon-bleu'), product(2, 'Stylo Noir', 'stylo-noir')],
           meta,
@@ -281,7 +290,8 @@ describe('products/index.vue', () => {
     // Carte produit : MOQ et badge made-in-Europe rendus depuis le type.
     expect(wrapper.text()).toContain('Min. 100 pièces')
     expect(wrapper.text()).toContain('Fabriqué en Europe')
-    expect(wrapper.find('#search').exists()).toBe(true)
+    // Le terme se saisit dans la barre de recherche globale, plus dans les filtres.
+    expect(wrapper.find('#search').exists()).toBe(false)
     expect(wrapper.find('#category').findAll('option')).toHaveLength(2)
     expect(wrapper.find('#madeInEurope').exists()).toBe(true)
     // La valeur avec compteur > 0 est rendue, avec son badge ; celle à 0 masquée.
@@ -299,6 +309,7 @@ describe('products/index.vue', () => {
     const wrapper = mount(Index, {
       props: {
         searchUnavailable: false,
+        sort: 'relevance' as const,
         products: { data: [], meta: { ...meta, total: 0 } },
         filters: emptyFilters,
         categories: [],
@@ -314,6 +325,7 @@ describe('products/index.vue', () => {
     const wrapper = mount(Index, {
       props: {
         searchUnavailable: true,
+        sort: 'relevance' as const,
         products: { data: [], meta: { ...meta, total: 0 } },
         filters: emptyFilters,
         categories: [],
@@ -330,6 +342,7 @@ describe('products/index.vue', () => {
     const wrapper = mount(Index, {
       props: {
         searchUnavailable: false,
+        sort: 'relevance' as const,
         products: { data: [], meta: { ...meta, total: 0 } },
         filters: {
           search: null,
@@ -337,6 +350,7 @@ describe('products/index.vue', () => {
           madeInEurope: false,
           attributeValueIds: [],
           certificationIds: [],
+          markingTechniqueIds: [],
           originZones: [],
           stockStatuses: [],
           priceBuckets: [],
@@ -359,6 +373,7 @@ describe('products/index.vue', () => {
     const wrapper = mount(Index, {
       props: {
         searchUnavailable: false,
+        sort: 'relevance' as const,
         products: { data: [], meta: { ...meta, total: 0 } },
         filters: emptyFilters,
         categories: [category(1, 'Crayon', 'crayon')],
@@ -386,6 +401,7 @@ describe('products/index.vue', () => {
     const wrapper = mount(Index, {
       props: {
         searchUnavailable: false,
+        sort: 'relevance' as const,
         products: { data: [], meta: { ...meta, total: 0 } },
         filters: emptyFilters,
         categories: [category(1, 'Crayon', 'crayon')],
@@ -411,11 +427,62 @@ describe('products/index.vue', () => {
     expect(params.priceBuckets).toEqual([2])
   })
 
+  it('change de tri en conservant les filtres, et garde le tri en filtrant', async () => {
+    vi.mocked(router.get).mockClear()
+    const wrapper = mount(Index, {
+      props: {
+        searchUnavailable: false,
+        sort: 'price_asc' as const,
+        products: { data: [], meta: { ...meta, total: 0 } },
+        filters: { ...emptyFilters, search: 'mug', madeInEurope: true },
+        categories: [category(1, 'Crayon', 'crayon')],
+        facetBar: emptyFacetBar,
+        certificationFacet: emptyCertificationFacet,
+        numericFacets,
+      },
+    })
+
+    await wrapper.get('#catalogue-sort').setValue('newest')
+    await wrapper.get('#ecoOnly').setValue(true)
+
+    const [sorted, filtered] = vi
+      .mocked(router.get)
+      .mock.calls.map(([, params]) => params as Record<string, unknown>)
+    expect(sorted).toMatchObject({ sort: 'newest', search: 'mug', madeInEurope: 'true' })
+    // Le tri courant (prop serveur) accompagne tout changement de filtre.
+    expect(filtered).toMatchObject({ sort: 'price_asc', search: 'mug', ecoOnly: 'true' })
+  })
+
+  it('reprend les filtres du serveur quand ils changent hors de la barre de filtres', async () => {
+    vi.mocked(router.get).mockClear()
+    const props = {
+      searchUnavailable: false,
+      sort: 'relevance' as const,
+      products: { data: [], meta: { ...meta, total: 0 } },
+      filters: { ...emptyFilters, search: 'mug' },
+      categories: [category(1, 'Crayon', 'crayon')],
+      facetBar: emptyFacetBar,
+      certificationFacet: emptyCertificationFacet,
+      numericFacets,
+    }
+    const wrapper = mount(Index, { props })
+
+    // Terme changé depuis la barre de recherche globale : nouvelle prop serveur.
+    await wrapper.setProps({ filters: { ...emptyFilters, search: 'carnet' } })
+    await wrapper.get('#madeInEurope').setValue(true)
+
+    const params = vi.mocked(router.get).mock.calls[0][1] as Record<string, unknown>
+    expect(params).toMatchObject({ search: 'carnet', madeInEurope: 'true' })
+    // Tri par défaut : hors de l'URL.
+    expect(params.sort).toBeUndefined()
+  })
+
   it('propose « Réinitialiser » dès qu’un filtre est actif et vide tout', async () => {
     vi.mocked(router.get).mockClear()
     const wrapper = mount(Index, {
       props: {
         searchUnavailable: false,
+        sort: 'relevance' as const,
         products: { data: [], meta: { ...meta, total: 0 } },
         filters: { ...emptyFilters, madeInEurope: true, stockStatuses: ['in_stock'] },
         categories: [category(1, 'Crayon', 'crayon')],
@@ -434,7 +501,8 @@ describe('products/index.vue', () => {
     expect(params.categoryId).toBeUndefined()
     expect(params.madeInEurope).toBeUndefined()
     expect(params.stockStatuses).toBeUndefined()
-    expect(params.page).toBe(1)
+    // Première page : le paramètre reste hors de l'URL.
+    expect(params.page).toBeUndefined()
     // Plus aucun filtre actif → le bouton disparaît.
     expect(wrapper.findAll('button').some((button) => button.text() === 'Réinitialiser')).toBe(
       false
@@ -445,6 +513,7 @@ describe('products/index.vue', () => {
     const wrapper = mount(Index, {
       props: {
         searchUnavailable: false,
+        sort: 'relevance' as const,
         products: { data: [], meta: { ...meta, total: 0 } },
         filters: { ...emptyFilters, categoryId: null },
         categories: [],
@@ -461,6 +530,7 @@ describe('products/index.vue', () => {
     const wrapper = mount(Index, {
       props: {
         searchUnavailable: false,
+        sort: 'relevance' as const,
         products: { data: [], meta: { ...meta, total: 0 } },
         filters: emptyFilters,
         categories: [category(1, 'Crayon', 'crayon')],

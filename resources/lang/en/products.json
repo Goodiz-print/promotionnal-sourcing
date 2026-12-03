@@ -2,8 +2,6 @@
   "index": {
     "title": "Product catalogue",
     "subtitle": "Search and filter promotional products from European suppliers.",
-    "searchLabel": "Search",
-    "searchPlaceholder": "Name, material, colour…",
     "category": "Category",
     "allCategories": "All categories",
     "madeInEurope": "Made in Europe",
@@ -53,7 +51,19 @@
     "filtersTitle": "Filters",
     "reset": "Reset",
     "quickFilters": "Quick filters",
-    "emptyHint": "Broaden your criteria or reset the filters."
+    "emptyHint": "Broaden your criteria or reset the filters.",
+    "sort": {
+      "label": "Sort by",
+      "relevance": "Relevance",
+      "price_asc": "Price: low to high",
+      "newest": "Newest",
+      "moq_asc": "Minimum quantity"
+    },
+    "filtersButton": "{count, plural, =0 {Filters} other {Filters (#)}}",
+    "closeFilters": "Close filters",
+    "marking": {
+      "title": "Marking techniques"
+    }
   },
   "show": {
     "backToCatalogue": "Back to catalogue",

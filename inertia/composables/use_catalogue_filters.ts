@@ -1,21 +1,12 @@
-import { computed, reactive } from 'vue'
+import { computed, reactive, watch } from 'vue'
 import type { OriginZone, ProductDirectoryFilters, ProductStockStatus } from '#shared/types/product'
+import {
+  CATALOGUE_FLAGS,
+  countActiveFilters,
+  type CatalogueFlag,
+} from '#shared/helpers/catalogue_filters'
 
-/** Interrupteurs booléens transverses du catalogue (made-in-Europe, nouveautés, éco). */
-export const CATALOGUE_FLAGS = ['madeInEurope', 'newOnly', 'ecoOnly'] as const
-
-export type CatalogueFlag = (typeof CATALOGUE_FLAGS)[number]
-
-/** Facettes à sélection multiple : non vides = filtre actif. */
-const LIST_KEYS = [
-  'attributeValueIds',
-  'certificationIds',
-  'originZones',
-  'stockStatuses',
-  'priceBuckets',
-  'moqBuckets',
-  'attributeRanges',
-] as const
+export { CATALOGUE_FLAGS, type CatalogueFlag }
 
 /** Catalogue sans aucun filtre : cible du bouton « Réinitialiser ». */
 export const EMPTY_CATALOGUE_FILTERS: ProductDirectoryFilters = {
@@ -24,6 +15,7 @@ export const EMPTY_CATALOGUE_FILTERS: ProductDirectoryFilters = {
   madeInEurope: false,
   attributeValueIds: [],
   certificationIds: [],
+  markingTechniqueIds: [],
   originZones: [],
   stockStatuses: [],
   priceBuckets: [],
@@ -39,6 +31,7 @@ export function cloneCatalogueFilters(filters: ProductDirectoryFilters): Product
     ...filters,
     attributeValueIds: [...filters.attributeValueIds],
     certificationIds: [...filters.certificationIds],
+    markingTechniqueIds: [...filters.markingTechniqueIds],
     originZones: [...filters.originZones],
     stockStatuses: [...filters.stockStatuses],
     priceBuckets: [...filters.priceBuckets],
@@ -49,32 +42,26 @@ export function cloneCatalogueFilters(filters: ProductDirectoryFilters): Product
 
 /**
  * État local de la barre de filtres du catalogue. La barre est pilotée
- * localement puis remonte l'état complet via `onApply` (recherche debouncée, le
- * reste immédiat). Chaque facette expose son handler de coche / décoche.
+ * localement puis remonte l'état complet via `onApply`. Chaque facette expose
+ * son handler de coche / décoche. Le terme cherché n'est pas saisi ici (barre de
+ * recherche globale) : il est repris des filtres serveur et conservé tel quel.
+ *
+ * `source` rend les filtres appliqués par le serveur : l'état local s'y
+ * resynchronise à chaque réponse (terme changé depuis la barre de recherche,
+ * retour arrière du navigateur), sans quoi il renverrait des filtres périmés.
  */
 export function useCatalogueFilters(
-  initial: ProductDirectoryFilters,
+  source: () => ProductDirectoryFilters,
   onApply: (filters: ProductDirectoryFilters) => void
 ) {
-  const state = reactive<ProductDirectoryFilters>(cloneCatalogueFilters(initial))
+  const state = reactive<ProductDirectoryFilters>(cloneCatalogueFilters(source()))
 
-  const hasActiveFilters = computed(
-    () =>
-      Boolean(state.search) ||
-      state.categoryId !== null ||
-      CATALOGUE_FLAGS.some((flag) => state[flag]) ||
-      LIST_KEYS.some((key) => state[key].length > 0)
-  )
+  watch(source, (filters) => Object.assign(state, cloneCatalogueFilters(filters)))
+
+  const hasActiveFilters = computed(() => Boolean(state.search) || countActiveFilters(state) > 0)
 
   function apply() {
     onApply(cloneCatalogueFilters(state))
-  }
-
-  let debounce: ReturnType<typeof setTimeout> | undefined
-  function onSearch(value: string | null) {
-    state.search = value || null
-    clearTimeout(debounce)
-    debounce = setTimeout(apply, 300)
   }
 
   function onCategory(value: string | null) {
@@ -119,6 +106,13 @@ export function useCatalogueFilters(
     apply()
   }
 
+  function toggleMarkingTechnique(techniqueId: number, checked: boolean) {
+    state.markingTechniqueIds = checked
+      ? [...state.markingTechniqueIds, techniqueId]
+      : state.markingTechniqueIds.filter((id) => id !== techniqueId)
+    apply()
+  }
+
   // Buckets prix / MOQ (plan L125) : liste d'index cochés dans la liste fermée partagée.
   function toggleBucket(key: 'priceBuckets' | 'moqBuckets', index: number, checked: boolean) {
     state[key] = checked ? [...state[key], index] : state[key].filter((value) => value !== index)
@@ -143,7 +137,6 @@ export function useCatalogueFilters(
 
   /** Vide tous les filtres (recherche comprise) et recharge le catalogue. */
   function reset() {
-    clearTimeout(debounce)
     Object.assign(state, cloneCatalogueFilters(EMPTY_CATALOGUE_FILTERS))
     apply()
   }
@@ -151,13 +144,13 @@ export function useCatalogueFilters(
   return {
     state,
     hasActiveFilters,
-    onSearch,
     onCategory,
     setFlag,
     toggleOriginZone,
     toggleStockStatus,
     toggleValue,
     toggleCertification,
+    toggleMarkingTechnique,
     toggleBucket,
     toggleAttributeRange,
     reset,

@@ -9,8 +9,8 @@ import type { ReferenceQuery } from '#shared/types/search'
  * Chaque requête dit ce qu'elle éprouve (`kind`) et ce qu'elle doit renvoyer :
  *
  * - `rank: N` : les fiches attendues doivent occuper les `N` premières places. C'est
- *   la forme des requêtes par mots-clés : une recherche **hybride** complète
- *   toujours la liste avec les voisins sémantiques (sans seuil de pertinence), donc
+ *   la forme des requêtes par mots-clés : une recherche **hybride** complète la
+ *   liste avec les voisins sémantiques qui passent le seuil de pertinence, donc
  *   « exactement ces fiches » ne peut être exigé que de ce qui est filtré ;
  * - `exact` : le résultat doit être **exactement** `expected`. Réservé aux requêtes
  *   à filtres (catégorie, facettes) : un filtre est strict, il garantit le ET quoi
@@ -42,6 +42,22 @@ export const REFERENCE_QUERIES: ReferenceQuery[] = [
     kind: 'keyword',
     query: 'tote bag',
     expected: ['sac-coton-bleu'],
+    rank: 1,
+  },
+  {
+    // Champs cherchables ajoutés avec la barre de recherche globale : la marque…
+    id: 'kw-marque',
+    kind: 'keyword',
+    query: 'EuroCaps',
+    expected: ['casquette-6-panneaux-marine'],
+    rank: 1,
+  },
+  {
+    // … et un terme absent du nom, porté par les mots-clés et la description.
+    id: 'kw-mot-cle',
+    kind: 'keyword',
+    query: 'baseball',
+    expected: ['casquette-6-panneaux-marine'],
     rank: 1,
   },
   {

@@ -328,11 +328,11 @@ L'écran `/:locale/admin/search` (droit `search.manage`, admin seul) remplace le
 
 Branchement :
 
-| Écran                                               | Méthode                                               | Moteur inerte ou injoignable                                     |
-| --------------------------------------------------- | ----------------------------------------------------- | ---------------------------------------------------------------- |
-| Catalogue public, avec terme (`ProductsController`) | `ProductSearchService#search` → paginateur            | page « recherche indisponible » (`searchUnavailable`)            |
-| Catalogue public, sans terme                        | `ProductCatalogueService#list` (navigation, tri prix) | inchangé (PostgreSQL)                                            |
-| Sélecteur de produit RFQ (`RfqsController`)         | `ProductSearchService#lookup` (mots-clés seuls)       | `productResults: null` → « recherche indisponible » du sélecteur |
+| Écran                                               | Méthode                                          | Moteur inerte ou injoignable                                     |
+| --------------------------------------------------- | ------------------------------------------------ | ---------------------------------------------------------------- |
+| Catalogue public, avec terme (`ProductsController`) | `ProductSearchService#search` → paginateur       | page « recherche indisponible » (`searchUnavailable`)            |
+| Catalogue public, sans terme                        | `ProductCatalogueService#list` (navigation, tri) | inchangé (PostgreSQL)                                            |
+| Sélecteur de produit RFQ (`RfqsController`)         | `ProductSearchService#lookup` (mots-clés seuls)  | `productResults: null` → « recherche indisponible » du sélecteur |
 
 Les méthodes renvoient `null` quand la recherche est indisponible et la panne est loggée (`warn`). Aucune recherche de repli sur PostgreSQL (retirée avec la PR 3 de #112) ; seule la **navigation** reste servie par la base.
 
@@ -354,11 +354,35 @@ En CI, le job `test-search` démarre un vrai Meilisearch et rejoue le jeu deux f
 ## Connu, non traité (étapes suivantes de #112)
 
 - **Embedder à valider en conditions réelles** : voir l'avertissement de « Vectorisation » (support du modèle, débit d'indexation, mémoire de l'instance).
-- **Choix du modèle, du ratio et de la quantification** : à faire avec des vecteurs réels (les valeurs par défaut — `mistral-embed`, 0,5, pas de quantification — sont celles de l'ADR).
+- **Choix du modèle, du ratio et de la quantification** : à faire avec des vecteurs réels (les valeurs par défaut — modèle `huggingface` exécuté par Meilisearch, ratio 0,5, pas de quantification — sont à confirmer).
 - **Mesure de latence p95 à 1 M de produits** : `search:evaluate` la mesure sur l'index courant ; il reste à l'exécuter sur un catalogue de cette taille.
 - **Traductions** (ADR 0002, décision 12) : titres traduits à l'import, descriptions à la première ouverture par langue — PR dédiée.
 - Le `tsvector` par langue, le HNSW et les colonnes d'embeddings ont été retirés (migration `…drop_postgres_search_columns`, PR 3).
 - Réindexation à la montée de version de Meilisearch, snapshots et supervision : voir `docs/deploiement.md`.
+
+## Barre de recherche globale (lot 1)
+
+La recherche de produits se fait depuis **une seule barre**, présente dans la barre du haut de toutes les pages de l'application (`inertia/components/search/global_search_bar.vue`, montée par `layouts/default.vue`) et reprise sur la page d'accueil (`discover_section.vue`, variante `hero`). Le champ de la colonne de filtres du catalogue a disparu.
+
+| Où se trouve l'utilisateur | Pendant la frappe (pause de 300 ms, 2 caractères minimum)                                                                                                              | Entrée / loupe                                |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| Hors catalogue             | aperçu de 6 produits sous la barre : `GET /:locale/search/preview?q=` (JSON, sans authentification, 120 requêtes/min, non journalisé) → `ProductSearchService#preview` | ouvre `products.index?search=…`               |
+| Sur le catalogue           | la grille se met à jour : visite Inertia partielle, historique **remplacé** (une lettre ≠ une entrée d'historique), filtres et tri de l'URL conservés, page remise à 1 | même visite, sans attendre la pause de frappe |
+
+- **L'URL du catalogue est la source de vérité** : la barre y lit le terme (`searchTermFromUrl`) et l'y écrit (`catalogueUrlWithSearch`, `shared/helpers/search_bar.ts`). Les filtres (`use_catalogue_filters.ts`) se resynchronisent avec les props du serveur à chaque réponse : un terme changé dans la barre, ou un retour arrière, ne laisse plus d'état périmé.
+- **Accessibilité** : champ `combobox` + liste `listbox` pilotée aux flèches (`aria-activedescendant`), Échap referme l'aperçu, l'état (chargement, nombre de résultats, panne) est annoncé par une zone `aria-live`. Une frappe plus récente annule la requête d'aperçu précédente (`AbortController`).
+- **Mobile** : une loupe ouvre la recherche en plein écran ; les filtres du catalogue sont rangés dans un tiroir (`base_drawer.vue`) ouvert par un bouton « Filtres (n) » (`countActiveFilters`).
+- **Lecture tolérante de la query string** : `parseProductDirectoryFilters` (`shared/helpers/product_search_params.ts`) ignore toute valeur invalide au lieu de renvoyer une erreur de validation — une URL mise en favori reste valable. Seul l'aperçu passe par un validator VineJS (`q` de 2 à 200 caractères).
+
+### Champs cherchables, tri et seuil de pertinence
+
+- **Champs cherchables**, par ordre de poids : noms, référence, SKU et GTIN des variantes, marque, mots-clés, techniques de marquage, arguments marketing, descriptions. Le nom du fournisseur n'en fait pas partie. Marque et mots-clés entrent aussi dans le texte vectorisé.
+- **Tri** (`sort` dans l'URL, `PRODUCT_SEARCH_SORTS`) : `relevance` (défaut), `price_asc`, `newest`, `moq_asc`. Avec un terme, le tri est fait par le moteur (`sortableAttributes` : `priceMin`, `releasedAt`, `moq`) ; sans terme, par PostgreSQL (`ProductCatalogueService`).
+- **Seuil de pertinence** : en tri par pertinence, les résultats dont le score est sous `SEARCH_RANKING_SCORE_THRESHOLD` (0,3 par défaut ; 0 le désactive) sont écartés — la recherche hybride ne complète plus la liste avec des voisins sémantiques lointains. Un tri explicite n'applique pas le seuil. À calibrer avec `search:evaluate` sur des données réelles.
+- **Synonymes métier** : les colonnes `synonyms` des catégories, valeurs d'attribut, certifications et techniques de marquage alimentent les synonymes de l'index (`SearchSynonymService` + `buildSynonymMap`). Les réglages sont rafraîchis (`SearchSyncService.queueSettings`) quand un de ces référentiels est créé ou modifié.
+- **Facette « techniques de marquage »** : `markingTechniqueIds` (filtrable), barre transverse aux catégories servie par `CatalogueMarkingFacetService` (prop `markingFacet`), sur le modèle des certifications.
+
+Ces changements de document et de réglages demandent une **réindexation complète** au déploiement (`node ace search:reindex`).
 
 ## Journal des recherches (#171)
 
@@ -376,6 +400,8 @@ Chaque recherche significative d'un client est enregistrée dans `search_events`
 
 **Ce qui compte comme une recherche** : la première page uniquement (pagination et tri ne créent rien), et seulement si le visiteur a saisi un terme ou posé un filtre / une catégorie — l'ouverture nue du catalogue ou de l'annuaire n'écrit rien. Le mode réel est relevé par `ProductSearchService` via un `SearchTrace` optionnel. Le sélecteur de produit d'une RFQ n'écrit que sur le partial reload qui lance vraiment la recherche.
 
+**Frappe en direct** : sur le catalogue, chaque pause de frappe lance une recherche. Pour ne pas journaliser « mu », « mug », « mug b »…, un terme qui **prolonge** le précédent du même visiteur (même source, moins de 30 secondes) remplace la ligne existante au lieu d'en créer une (`isTypingContinuation`, `shared/helpers/search_events.ts`). Le visiteur est reconnu par `session_key`, empreinte SHA-256 de l'identifiant de session — jamais l'identifiant lui-même —, effacée par la purge en même temps que `user_id`. L'aperçu de la barre n'est pas journalisé.
+
 **Dédoublonnage** : un utilisateur connecté qui rejoue la même recherche (même source, terme, filtres et catégorie) dans les 30 secondes n'écrit qu'une ligne. Un visiteur anonyme n'est pas dédoublonné (rien ne permet de savoir si c'est la même personne).
 
 **RGPD** : `PurgeSearchEventsJob` (planifié chaque nuit, `start/scheduler.ts`) détache les événements de plus de **90 jours** de leur utilisateur (`user_id` → `NULL`) et supprime ceux de plus de **24 mois**. Les durées sont dans `shared/types/search_event.ts`. La politique de confidentialité (9 langues) mentionne cette collecte, sa base légale (intérêt légitime) et ses durées. Un terme saisi peut contenir une donnée personnelle : c'est la raison de la rétention bornée.
@@ -386,6 +412,7 @@ Un acheteur connecté envoie une photo (`POST /:locale/products/image-search`). 
 
 ## Tests
 
+- Barre de recherche : `tests/unit/{search_bar,catalogue_filters,product_search_params,search_events_helper,search_synonyms,search_document}.spec.ts` (helpers purs), `tests/functional/{search_preview,search_synonyms,catalogue_marking_facet}.spec.ts`, `tests/inertia/{search_box,global_search_bar,catalogue_toolbar}.spec.ts`, et le parcours complet dans `tests/browser/search/global_search.spec.ts` (aperçu, frappe en direct, tri, mobile, page d'accueil).
 - `tests/functional/search_indexing.spec.ts` : documents (noms par langue, facettes `attributeValueIds`, **facettes aplaties par slug** avec couleur famille déduite de la nuance, texte vectorisé), retrait des produits invisibles ou supprimés, idempotence, archivage et modération, réindexation par lots, déclencheurs — avec un moteur factice.
 - `tests/unit/meilisearch_engine.spec.ts` : le pilote contre un `fetch` simulé (création de l'index et de ses réglages une seule fois, tâche en échec, reconstruction par index temporaire et échange, requête hybride et filtre ET, **distributions de facettes** — `facets` + `limit: 0` + lecture de `facetDistribution` —, configuration de l'embedder `rest`).
 - `tests/functional/catalogue_facet_bar.spec.ts` : dérivation des slugs filtrables depuis `category_attributes.is_filter` (`FilterableFacetsService`) ; barre de filtres par catégorie (`CatalogueFacetBarService`) — attributs résolus (propres + hérités), facettes demandées au moteur, fusion des compteurs, repli sans compteur (moteur inerte ou injoignable).

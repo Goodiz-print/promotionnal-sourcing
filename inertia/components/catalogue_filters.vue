@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { useI18n } from '~/i18n'
-import BaseInput from '~/components/base/base_input.vue'
 import BaseSelect from '~/components/base/base_select.vue'
 import BaseCheckbox from '~/components/base/base_checkbox.vue'
 import BaseButton from '~/components/base/base_button.vue'
@@ -8,11 +7,13 @@ import ImageSearchButton from '~/components/catalogue/image_search_button.vue'
 import FacetSection from '~/components/catalogue/facet_section.vue'
 import FacetGroup from '~/components/catalogue/facet_group.vue'
 import CertificationFacet from '~/components/catalogue/certification_facet.vue'
+import MarkingFacet from '~/components/catalogue/marking_facet.vue'
 import NumericFacetGroup from '~/components/catalogue/numeric_facet_group.vue'
 import EnumFacetGroup from '~/components/catalogue/enum_facet_group.vue'
 import { CATALOGUE_FLAGS, useCatalogueFilters } from '~/composables/use_catalogue_filters'
 import type { CategoryType, CategoryFacetBarType } from '#shared/types/category'
 import type { CertificationFacetBarType } from '#shared/types/certification'
+import type { MarkingFacetBarType } from '#shared/types/marking'
 import {
   ORIGIN_ZONES,
   PRODUCT_STOCK_STATUSES,
@@ -28,6 +29,8 @@ const props = defineProps<{
   categories: CategoryType[]
   facetBar: CategoryFacetBarType
   certificationFacet: CertificationFacetBarType
+  // Techniques de marquage ; absente = facette non affichée.
+  markingFacet?: MarkingFacetBarType
   numericFacets: CatalogueNumericFacetsType
   // Compteurs provenance / stock ; absents = toutes les options affichées.
   enumFacets?: CatalogueEnumFacetsType
@@ -45,21 +48,24 @@ const originLabel = (zone: OriginZone) => t(`products.index.origin.${zone}`)
 const stockLabel = (status: ProductStockStatus) => t(`products.index.stock.${status}`)
 
 // Copie locale des filtres pilotée par le composable : la barre remonte l'état
-// complet au parent via `apply` (recherche debouncée, reste immédiat).
+// complet au parent via `apply`, et se resynchronise avec les filtres du serveur.
 const {
   state,
   hasActiveFilters,
-  onSearch,
   onCategory,
   setFlag,
   toggleOriginZone,
   toggleStockStatus,
   toggleValue,
   toggleCertification,
+  toggleMarkingTechnique,
   toggleBucket,
   toggleAttributeRange,
   reset,
-} = useCatalogueFilters(props.filters, (filters) => emit('apply', filters))
+} = useCatalogueFilters(
+  () => props.filters,
+  (filters) => emit('apply', filters)
+)
 </script>
 
 <template>
@@ -70,15 +76,6 @@ const {
         {{ t('products.index.reset') }}
       </BaseButton>
     </div>
-
-    <BaseInput
-      id="search"
-      :model-value="state.search"
-      type="search"
-      :label="t('products.index.searchLabel')"
-      :placeholder="t('products.index.searchPlaceholder')"
-      @update:model-value="onSearch"
-    />
 
     <ImageSearchButton v-if="imageSearchEnabled" />
 
@@ -149,6 +146,13 @@ const {
       :facet="certificationFacet"
       :selected-ids="state.certificationIds"
       @toggle="toggleCertification"
+    />
+
+    <MarkingFacet
+      v-if="markingFacet"
+      :facet="markingFacet"
+      :selected-ids="state.markingTechniqueIds"
+      @toggle="toggleMarkingTechnique"
     />
 
     <p

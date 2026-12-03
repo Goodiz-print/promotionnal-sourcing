@@ -2,8 +2,6 @@
   "index": {
     "title": "Productcatalogus",
     "subtitle": "Zoek en filter de promotieartikelen van Europese leveranciers.",
-    "searchLabel": "Zoeken",
-    "searchPlaceholder": "Naam, materiaal, kleur…",
     "category": "Categorie",
     "allCategories": "Alle categorieën",
     "madeInEurope": "Gemaakt in Europa",
@@ -53,7 +51,19 @@
     "filtersTitle": "Filters",
     "reset": "Resetten",
     "quickFilters": "Snelfilters",
-    "emptyHint": "Verbreed uw criteria of reset de filters."
+    "emptyHint": "Verbreed uw criteria of reset de filters.",
+    "sort": {
+      "label": "Sorteren op",
+      "relevance": "Relevantie",
+      "price_asc": "Prijs oplopend",
+      "newest": "Nieuw",
+      "moq_asc": "Minimale afname"
+    },
+    "filtersButton": "{count, plural, =0 {Filters} other {Filters (#)}}",
+    "closeFilters": "Filters sluiten",
+    "marking": {
+      "title": "Bedrukkingstechnieken"
+    }
   },
   "show": {
     "backToCatalogue": "Terug naar de catalogus",
