@@ -30,6 +30,8 @@ export default class FakeSearchEngine extends SearchEngine {
   respond?: (request: ProductSearchRequest) => ProductSearchHits
   /** Simule une API d'embeddings indisponible : seules les requetes semantiques echouent. */
   failSemantic = false
+  /** Simule un index sans embedder `image` : seules les recherches par vecteur echouent. */
+  failVector = false
   /** Reponse de `facetDistribution` ; `Error` pour simuler un moteur injoignable. */
   distribution: FacetDistribution | Error = {}
   facetRequests: FacetDistributionRequest[] = []
@@ -51,6 +53,7 @@ export default class FakeSearchEngine extends SearchEngine {
   async search(request: ProductSearchRequest): Promise<ProductSearchHits> {
     this.requests.push(request)
     if (this.failSemantic && request.semanticRatio > 0) throw new Error('embedding API unavailable')
+    if (this.failVector && request.vector) throw new Error('image embedder unavailable')
     if (this.hits instanceof Error) throw this.hits
     return this.respond ? this.respond(request) : this.hits
   }
@@ -85,6 +88,11 @@ export default class FakeSearchEngine extends SearchEngine {
   async *documentIds(): AsyncGenerator<number[]> {
     if (this.indexedDocumentIds instanceof Error) throw this.indexedDocumentIds
     if (this.indexedDocumentIds.length > 0) yield this.indexedDocumentIds
+  }
+
+  /** Requetes de recherche par image (vecteur fourni par l'application). */
+  get vectorRequests(): ProductSearchRequest[] {
+    return this.requests.filter((request) => request.vector !== undefined)
   }
 
   get indexedIds(): number[] {

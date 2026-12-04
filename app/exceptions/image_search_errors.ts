@@ -41,3 +41,17 @@ export class ImageDescriptionFailedError extends Exception {
     })
   }
 }
+
+/**
+ * Le fournisseur d'embeddings d'image n'a pas rendu de vecteur exploitable
+ * (erreur d'API, délai dépassé, dimension inattendue) ou est éteint
+ * (`NullImageEmbeddingProvider`).
+ */
+export class ImageEmbeddingFailedError extends Exception {
+  static status = 502
+  static code = 'E_IMAGE_EMBEDDING'
+
+  constructor(detail: string) {
+    super(`Image embedding failed: ${detail}`, { code: 'E_IMAGE_EMBEDDING', status: 502 })
+  }
+}

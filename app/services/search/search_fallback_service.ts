@@ -40,7 +40,8 @@ export default class SearchFallbackService {
     const { filters, chips, sort, page, total, shownIds, locale } = context
     // Recherche qui vient d'échouer : le moteur ne répondra pas mieux aux comptages.
     const available = this.productSearch.enabled && !context.unavailable
-    if (!available || !needsSearchFallback(filters, page, total)) {
+    const applicable = !context.byVector && needsSearchFallback(filters, page, total)
+    if (!available || !applicable) {
       return NO_SEARCH_FALLBACK
     }
 

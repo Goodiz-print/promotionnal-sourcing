@@ -287,6 +287,10 @@ export type ProductDirectoryFilters = {
   priceMax: number | null
   moqMax: number | null
   leadTimeMax: number | null
+  // Recherche par image (lot 3) : jeton de la session (`image=<uuid>` dans l'URL)
+  // qui porte le vecteur de la photo envoyée. Ce n'est pas un filtre : il désigne
+  // ce qu'on cherche, comme `search`. `null` = pas de photo.
+  imageSearchId: string | null
 }
 
 /**

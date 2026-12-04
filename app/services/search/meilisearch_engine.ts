@@ -39,6 +39,7 @@ import {
   type ProductSearchHits,
   type ProductSearchRequest,
 } from '#shared/types/search'
+import { IMAGE_EMBEDDER, type ImageEmbedderConfig } from '#shared/types/image_search'
 
 /** Texte vectorisé : `embeddingText` de chaque document, rien d'autre. */
 const DOCUMENT_TEMPLATE = '{{ doc.embeddingText }}'
@@ -56,7 +57,33 @@ const DOCUMENT_TEMPLATE = '{{ doc.embeddingText }}'
  * `null` quand l'embedder est coupé : appliqué aux réglages, il retire un
  * embedder existant, et la recherche redevient par mots-clés seuls.
  */
-export function buildEmbedders(embedder: typeof searchConfig.embedder): Embedders {
+export function buildEmbedders(
+  embedder: typeof searchConfig.embedder,
+  image: ImageEmbedderConfig = searchConfig.imageEmbedder
+): Embedders {
+  const text = buildTextEmbedder(embedder)
+  if (!text && !image.enabled) return null
+  return { ...text, ...buildImageEmbedder(image) }
+}
+
+/**
+ * Embedder `image` (ADR 0007) : source `userProvided`, les vecteurs sont calculés
+ * par l'application et fournis avec chaque document (`_vectors.image`) et chaque
+ * requête. `distribution` recale ses scores bruts une fois mesurés.
+ */
+function buildImageEmbedder(image: ImageEmbedderConfig): NonNullable<Embedders> {
+  if (!image.enabled) return {}
+  return {
+    [IMAGE_EMBEDDER]: {
+      source: 'userProvided',
+      dimensions: image.dimensions,
+      ...(image.distribution ? { distribution: image.distribution } : {}),
+    },
+  }
+}
+
+/** Embedder de texte (`default`), calculé par Meilisearch ; `null` s'il est coupé. */
+function buildTextEmbedder(embedder: typeof searchConfig.embedder): Embedders {
   if (!embedder.enabled) return null
 
   // Le défaut (400 octets) tronquerait le texte : ~1 500 caractères suffisent
@@ -92,6 +119,26 @@ export function buildEmbedders(embedder: typeof searchConfig.embedder): Embedder
       response: { data: [{ embedding: '{{embedding}}' }, '{{..}}'] },
     },
   }
+}
+
+/**
+ * Options vectorielles d'une recherche :
+ * - `vector` fourni (recherche par image) : recherche purement vectorielle sur
+ *   l'embedder `image`, avec le vecteur calculé par l'application ;
+ * - sinon hybride sur l'embedder de texte, seulement si le sémantique pèse et que
+ *   l'embedder existe — sans quoi Meilisearch n'appelle pas l'API d'embeddings.
+ */
+export function buildHybridOptions(
+  request: Pick<ProductSearchRequest, 'vector' | 'semanticRatio'>,
+  textEmbedderEnabled: boolean = searchConfig.embedder.enabled
+) {
+  if (request.vector) {
+    return { vector: request.vector, hybrid: { embedder: IMAGE_EMBEDDER, semanticRatio: 1 } }
+  }
+  if (request.semanticRatio > 0 && textEmbedderEnabled) {
+    return { hybrid: { embedder: SEARCH_EMBEDDER, semanticRatio: request.semanticRatio } }
+  }
+  return {}
 }
 
 /** Réglages de l'index qui dépendent de la base (référentiel du catalogue). */
@@ -367,7 +414,7 @@ export default class MeilisearchEngine extends SearchEngine {
       hitsPerPage: request.perPage,
       attributesToRetrieve: ['id'],
       showRankingScore: true,
-      ...this.hybridOptions(request.semanticRatio),
+      ...buildHybridOptions(request),
       ...this.rankingOptions(request),
     })
 
@@ -389,7 +436,7 @@ export default class MeilisearchEngine extends SearchEngine {
       limit: 0,
       // Classement du catalogue, quand l'appelant le demande : mêmes documents
       // comptés que ceux que la recherche renverrait.
-      ...this.hybridOptions(request.semanticRatio ?? 0),
+      ...buildHybridOptions({ semanticRatio: request.semanticRatio ?? 0 }),
       ...this.rankingOptions(request),
     })
 
@@ -476,15 +523,6 @@ export default class MeilisearchEngine extends SearchEngine {
    * classement par pertinence : sous un tri explicite (prix, nouveautés),
    * l'utilisateur demande toute la liste dans cet ordre.
    */
-  /**
-   * Recherche hybride seulement si le sémantique pèse et que l'embedder existe :
-   * sinon Meilisearch n'appelle pas l'API d'embeddings.
-   */
-  private hybridOptions(semanticRatio: number) {
-    const hybrid = semanticRatio > 0 && searchConfig.embedder.enabled
-    return hybrid ? { hybrid: { embedder: SEARCH_EMBEDDER, semanticRatio } } : {}
-  }
-
   private rankingOptions(request: Pick<ProductSearchRequest, 'sort' | 'rankingScoreThreshold'>) {
     const sort = buildProductSort(request.sort)
     if (sort) return { sort }

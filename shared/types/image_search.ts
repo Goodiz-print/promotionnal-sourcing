@@ -1,10 +1,20 @@
+import type { InterpretedFilters, SearchVocabulary } from './search_interpretation.js'
+import type { ScoreDistribution } from './search.js'
+
 /**
- * Recherche par image : l'acheteur envoie une photo, un modèle vision la décrit
- * en mots-clés, et la recherche hybride du catalogue fait le reste (ADR 0002).
- * L'image n'est jamais stockée.
+ * Recherche par image (lot 3 de la recherche, ADR 0007). L'acheteur envoie une
+ * photo ; deux traitements partent en parallèle :
+ *
+ * - **similarité visuelle** : la photo est vectorisée (`ImageEmbeddingProvider`)
+ *   et comparée aux vecteurs des images du catalogue (embedder `image` de l'index) ;
+ * - **description** : un modèle vision la décrit en mots-clés et en déduit des
+ *   filtres (catégorie, couleur, matière).
+ *
+ * La photo n'est jamais conservée : seuls son vecteur et les filtres déduits le
+ * sont, une heure, dans `image_search_sessions`.
  */
 
-/** Côté maximal (px) de l'image transmise au modèle : borne le coût de l'appel. */
+/** Côté maximal (px) de l'image transmise aux modèles : borne le coût des appels. */
 export const IMAGE_SEARCH_MAX_DIMENSION = 1024
 
 /**
@@ -17,15 +27,120 @@ export const IMAGE_SEARCH_MAX_INPUT_PIXELS = 40_000_000
 /** Longueur maximale de la requête générée. */
 export const IMAGE_SEARCH_QUERY_MAX_LENGTH = 200
 
-/**
- * Clé de flash qui porte le terme généré jusqu'à la page catalogue. Elle ne
- * vit que le temps de la redirection : contrairement à un paramètre d'URL, un
- * visiteur ne peut ni la poser lui-même ni la partager dans un lien.
- */
-export const IMAGE_SEARCH_FLASH_KEY = 'imageSearchQuery'
+/** Paramètre d'URL du catalogue qui porte le jeton de la session (`image=<uuid>`). */
+export const IMAGE_SEARCH_PARAM = 'image'
 
-/** Résultat de la description d'une image. */
+/** Durée de vie d'une session de recherche par image. */
+export const IMAGE_SEARCH_SESSION_TTL_MINUTES = 60
+
+/** Nom du second embedder Meilisearch, en source `userProvided` (ADR 0007). */
+export const IMAGE_EMBEDDER = 'image'
+
+/** Dimension des vecteurs d'image (Mistral Multimodal Embed : 1024). */
+export const IMAGE_EMBEDDING_DIMENSIONS = 1024
+
+/** Rôles d'image indexés : la photo du produit seul, pas les mises en scène ni les marquages. */
+export const IMAGE_EMBEDDING_ROLES = ['primary', 'view'] as const
+
+/**
+ * Poids du texte saisi dans le vecteur de requête quand il affine une photo
+ * (`combineVectors`) : la photo reste dominante. À régler par `search:evaluate`.
+ */
+export const DEFAULT_IMAGE_TEXT_WEIGHT = 0.35
+
+/** Clé `sessionStorage` de la miniature locale de la photo envoyée (jamais sur le serveur). */
+export const IMAGE_SEARCH_THUMBNAIL_KEY = 'search:image-thumbnail'
+
+/** Côté (px) de la miniature locale affichée dans la pastille. */
+export const IMAGE_SEARCH_THUMBNAIL_SIZE = 96
+
+/** Référentiel montré au modèle vision : il n'y choisit que catégorie, matières et couleurs. */
+export type ImageVocabulary = Pick<SearchVocabulary, 'categories' | 'materials' | 'colors'>
+
+/** Ce qu'on demande au modèle vision. */
+export interface ImageDescriptionRequest {
+  /** Image normalisée (JPEG). */
+  image: Buffer
+  mimeType: string
+  /** Langue des mots-clés rendus. */
+  locale: string
+  vocabulary: ImageVocabulary
+}
+
+/**
+ * Réponse **brute** du modèle vision : seuls les mots-clés sont garantis ; les
+ * identifiants sont validés contre le référentiel par `sanitizeImageDescription`.
+ */
 export interface ImageDescription {
-  /** Mots-clés produit, dans la langue de l'acheteur, utilisés comme terme de recherche. */
+  /** Mots-clés produit, dans la langue de l'acheteur. */
   query: string
+  categoryId?: unknown
+  materialIds?: unknown
+  colorIds?: unknown
+}
+
+/** Filtres qu'une photo peut poser : catégorie, et valeurs d'attribut (couleur, matière). */
+export type ImageDeducedFilters = Pick<InterpretedFilters, 'categoryId' | 'attributeValueIds'>
+
+/** Description validée : mots-clés nettoyés et filtres présents dans le référentiel. */
+export interface ImageSearchDescription {
+  query: string
+  filters: ImageDeducedFilters
+}
+
+/**
+ * Comment la photo est cherchée :
+ * - `similarity` : par son vecteur (fournisseur d'embeddings d'image actif) ;
+ * - `keywords` : par les mots-clés de sa description (repli, comportement d'avant
+ *   le lot 3), posés comme terme de recherche modifiable.
+ */
+export type ImageSearchMode = 'similarity' | 'keywords'
+
+/** Résultat de l'envoi d'une photo : de quoi rediriger vers le catalogue. */
+export interface ImageSearchStart {
+  sessionId: string
+  mode: ImageSearchMode
+  /** Terme à poser dans l'URL (mode `keywords` seulement). */
+  query: string | null
+  filters: ImageDeducedFilters
+}
+
+/** État de la recherche par image d'une page du catalogue (prop `imageSearch`). */
+export interface ImageSearchStateType {
+  /** Une session valide est attachée à l'URL : la pastille « photo » est affichée. */
+  active: boolean
+  mode: ImageSearchMode | null
+  /** L'URL porte un jeton périmé, inconnu ou d'un autre compte : il est ignoré. */
+  expired: boolean
+}
+
+/**
+ * Accès au bouton « recherche par image » de la barre (prop partagée) :
+ * `off` — fonction indisponible ou e-mail non vérifié, pas de bouton ;
+ * `login` — visiteur anonyme, le bouton invite à se connecter ;
+ * `enabled` — l'envoi est possible.
+ */
+export type ImageSearchAccess = 'off' | 'login' | 'enabled'
+
+/** Réglages du fournisseur d'embeddings d'image (`config/search.ts`). */
+export interface ImageEmbedderConfig {
+  enabled: boolean
+  model: string
+  url: string
+  apiKey: string | undefined
+  dimensions: number
+  timeoutMs: number
+  /** Poids du texte quand il affine une photo. */
+  textWeight: number
+  /** Score minimal d'un résultat de similarité (0 = pas de seuil). */
+  scoreThreshold: number
+  /** Distribution des scores bruts, pour le recalage Meilisearch ; `null` : non mesurée. */
+  distribution: ScoreDistribution | null
+}
+
+/** Bilan d'un passage de vectorisation des images d'un produit. */
+export interface ImageEmbeddingSyncResult {
+  embedded: number
+  removed: number
+  unchanged: number
 }

@@ -813,6 +813,33 @@ export class HealthComponentStateSchema extends BaseModel {
   declare status: string
 }
 
+export class ImageSearchSessionSchema extends BaseModel {
+  static $columns = [
+    'createdAt',
+    'embedding',
+    'expiresAt',
+    'filters',
+    'id',
+    'model',
+    'userId',
+  ] as const
+  $columns = ImageSearchSessionSchema.$columns
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column()
+  declare embedding: any | null
+  @column.dateTime()
+  declare expiresAt: DateTime
+  @column()
+  declare filters: any
+  @column({ isPrimary: true })
+  declare id: string
+  @column()
+  declare model: string | null
+  @column()
+  declare userId: number
+}
+
 export class ImportJobSchema extends BaseModel {
   static $columns = [
     'createdAt',
@@ -1741,6 +1768,33 @@ export class ProductDocumentSchema extends BaseModel {
   declare storageObjectId: number | null
   @column()
   declare type: string
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime | null
+}
+
+export class ProductImageEmbeddingSchema extends BaseModel {
+  static $columns = [
+    'checksum',
+    'createdAt',
+    'embedding',
+    'id',
+    'model',
+    'productImageId',
+    'updatedAt',
+  ] as const
+  $columns = ProductImageEmbeddingSchema.$columns
+  @column()
+  declare checksum: string
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column()
+  declare embedding: any
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare model: string
+  @column()
+  declare productImageId: number
   @column.dateTime({ autoCreate: true, autoUpdate: true })
   declare updatedAt: DateTime | null
 }

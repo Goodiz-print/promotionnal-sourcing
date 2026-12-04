@@ -77,3 +77,30 @@ export function isScoreDistributionMisconfigured(
   if (mean === undefined && sigma === undefined) return false
   return mean === undefined || sigma === undefined || sigma <= 0
 }
+
+/** Entrées de l'activation des embeddings d'image (lot 3, ADR 0007). */
+export interface ImageEmbeddingActivationInput {
+  /** `IMAGE_EMBEDDING_ENABLED`, si définie. */
+  requested: boolean | undefined
+  /** Identifiant du modèle (`MISTRAL_IMAGE_EMBED_MODEL`). */
+  model: string | undefined
+  apiKey: string | undefined
+}
+
+/**
+ * Les embeddings d'image sont-ils actifs ? **Éteints par défaut** : il faut les
+ * demander (`IMAGE_EMBEDDING_ENABLED=true`). Demandés sans modèle ou sans clé,
+ * on échoue au démarrage plutôt que de laisser croire que la similarité tourne.
+ */
+export function resolveImageEmbeddingEnabled(input: ImageEmbeddingActivationInput): boolean {
+  if (input.requested !== true) return false
+
+  const missing = [
+    input.model ? null : 'MISTRAL_IMAGE_EMBED_MODEL',
+    input.apiKey ? null : 'MISTRAL_API_KEY',
+  ].filter((name) => name !== null)
+  if (missing.length > 0) {
+    throw new Error(`IMAGE_EMBEDDING_ENABLED=true mais ${missing.join(' et ')} manquant`)
+  }
+  return true
+}

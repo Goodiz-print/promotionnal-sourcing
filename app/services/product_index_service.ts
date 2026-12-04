@@ -7,6 +7,7 @@ import SearchEngine from '#services/search/search_engine'
 import ProductOriginService from '#services/product_origin_service'
 import ProductEcoService from '#services/product_eco_service'
 import ProductStockService from '#services/product_stock_service'
+import ImageEmbeddingService from '#services/image_embedding_service'
 import { resolveTranslation } from '#shared/helpers/translations'
 import { distinctValues, localizedLists } from '#shared/helpers/search_document'
 import { MATERIAL_ATTRIBUTE_SLUG } from '#shared/types/certification'
@@ -38,7 +39,8 @@ export default class ProductIndexService {
     private engine: SearchEngine,
     private origin: ProductOriginService,
     private eco: ProductEcoService,
-    private stock: ProductStockService
+    private stock: ProductStockService,
+    private imageEmbeddings: ImageEmbeddingService
   ) {}
 
   get enabled(): boolean {
@@ -247,7 +249,25 @@ export default class ProductIndexService {
     // sont réécrites.
     await this.backfillDerivedColumns(products)
 
-    return products.map((product) => this.toDocument(product))
+    return this.withImageVectors(products.map((product) => this.toDocument(product)))
+  }
+
+  /**
+   * Ajoute à chaque document les vecteurs de ses images (embedder `image`,
+   * `userProvided` — ADR 0007). `null` pour un produit sans image vectorisée :
+   * l'embedder exige que chaque document se prononce. Similarité éteinte : les
+   * documents sont rendus tels quels.
+   */
+  private async withImageVectors(
+    documents: ProductSearchDocument[]
+  ): Promise<ProductSearchDocument[]> {
+    if (!this.imageEmbeddings.enabled) return documents
+
+    const vectors = await this.imageEmbeddings.vectorsFor(documents.map((document) => document.id))
+    return documents.map((document) => ({
+      ...document,
+      _vectors: { image: vectors.get(document.id) ?? null },
+    }))
   }
 
   /**

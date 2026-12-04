@@ -58,11 +58,6 @@ export function translationSchema(fields: string[], locales: string[]): JsonSche
   return strictObject(Object.fromEntries(locales.map((locale) => [locale, localized])))
 }
 
-/** Schéma de la réponse de description d'image `{ query }`. */
-export function imageQuerySchema(): JsonSchema {
-  return strictObject({ query: { type: 'string' } })
-}
-
 /**
  * Première anomalie d'une réponse de traduction (locale absente, puis champ absent
  * ou non textuel), ou `null` si chaque locale porte chaque champ.

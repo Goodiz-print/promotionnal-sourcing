@@ -96,6 +96,41 @@ export default class ProductSearchService {
   }
 
   /**
+   * Recherche par image (ADR 0007) : produits dont une image ressemble le plus à
+   * `vector` (photo de l'acheteur, éventuellement combinée au texte saisi), avec
+   * les filtres du catalogue. Purement vectorielle : pas de repli par mots-clés.
+   * `null` : recherche indisponible.
+   */
+  async similar(
+    options: CatalogueSearchOptions,
+    vector: number[],
+    trace?: SearchTrace
+  ): Promise<ModelPaginatorContract<Product> | null> {
+    if (!this.enabled) {
+      if (trace) trace.mode = 'unavailable'
+      return null
+    }
+
+    const hits = await this.query(
+      {
+        query: '',
+        semanticRatio: 1,
+        vector,
+        rankingScoreThreshold: searchConfig.imageEmbedder.scoreThreshold,
+        filter: this.engineFilter(options),
+        page: options.page,
+        perPage: options.perPage,
+        sort: options.sort ?? DEFAULT_PRODUCT_SEARCH_SORT,
+      },
+      trace
+    )
+    if (!hits) return null
+
+    const products = await this.reload(hits.ids, options)
+    return new ModelPaginator(hits.total, options.perPage, options.page, ...products)
+  }
+
+  /**
    * Premiers résultats d'un terme pour l'aperçu sous la barre de recherche : même
    * classement que le catalogue (hybride, seuil de pertinence), sans filtre ni
    * facette. `null` : recherche indisponible.
@@ -327,7 +362,9 @@ export default class ProductSearchService {
       }
       return hits
     } catch (error) {
-      if (request.semanticRatio > 0) {
+      // Une recherche par image n'a pas de repli par mots-clés : sans son vecteur,
+      // il n'y a rien à chercher.
+      if (request.semanticRatio > 0 && !request.vector) {
         logger.warn({ err: error }, 'semantic search failed, retrying with keywords only')
         return this.query({ ...request, semanticRatio: 0 }, trace)
       }

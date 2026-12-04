@@ -108,6 +108,7 @@ export default class SearchEvaluationService {
         priceMax: null,
         moqMax: null,
         leadTimeMax: null,
+        imageSearchId: null,
         page: 1,
         perPage: RANK_CUTOFF,
       },

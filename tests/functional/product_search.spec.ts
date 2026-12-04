@@ -37,6 +37,7 @@ const OPTIONS = {
   priceMax: null,
   moqMax: null,
   leadTimeMax: null,
+  imageSearchId: null,
   page: 1,
   perPage: 12,
 }
@@ -115,6 +116,7 @@ test.group('Recherche — rechargement depuis PostgreSQL', (group) => {
         priceMax: null,
         moqMax: null,
         leadTimeMax: null,
+        imageSearchId: null,
       },
       page: 2,
       perPage: 5,

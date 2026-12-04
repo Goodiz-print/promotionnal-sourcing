@@ -79,4 +79,9 @@ export interface SearchFallbackContext {
   /** Produits déjà affichés : jamais répétés dans « Produits proches ». */
   shownIds: number[]
   locale: Locale
+  /**
+   * Recherche par similarité d'image : les pistes (toutes calculées sur le terme)
+   * ne décriraient pas ce que la photo cherche — aucune n'est proposée.
+   */
+  byVector?: boolean
 }

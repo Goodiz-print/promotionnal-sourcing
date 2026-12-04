@@ -22,6 +22,7 @@ import ExpireRfqsJob from '#jobs/expire_rfqs_job'
 import RemindRfqSuppliersJob from '#jobs/remind_rfq_suppliers_job'
 import SendNotificationRemindersJob from '#jobs/send_notification_reminders_job'
 import PurgeSearchEventsJob from '#jobs/purge_search_events_job'
+import PurgeImageSearchSessionsJob from '#jobs/purge_image_search_sessions_job'
 import PurgeAiCallsJob from '#jobs/purge_ai_calls_job'
 import PurgeActivityEventsJob from '#jobs/purge_activity_events_job'
 import CheckPlatformHealthJob from '#jobs/check_platform_health_job'
@@ -79,6 +80,16 @@ await RemindRfqSuppliersJob.schedule({})
 await PurgeSearchEventsJob.schedule({})
   .id('purge-search-events')
   .cron('50 3 * * *')
+  .timezone('Europe/Paris')
+  .run()
+
+/**
+ * Purge nocturne des sessions de recherche par image échues (vecteur de la photo
+ * et filtres déduits, valables une heure) — cf. `ImageSearchSessionStore#purge`.
+ */
+await PurgeImageSearchSessionsJob.schedule({})
+  .id('purge-image-search-sessions')
+  .cron('55 3 * * *')
   .timezone('Europe/Paris')
   .run()
 
