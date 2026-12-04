@@ -1,4 +1,8 @@
-import { HUGGINGFACE_SCORE_DISTRIBUTION, type ScoreDistribution } from '#shared/types/search'
+import {
+  DEFAULT_HUGGINGFACE_MODEL,
+  HUGGINGFACE_SCORE_DISTRIBUTION,
+  type ScoreDistribution,
+} from '#shared/types/search'
 
 /** Entrées de la décision d'activer ou non la vectorisation. */
 export interface EmbeddingsActivationInput {
@@ -37,6 +41,8 @@ export function resolveEmbeddingsEnabled(input: EmbeddingsActivationInput): bool
 /** Entrées du choix de la distribution des scores sémantiques. */
 export interface ScoreDistributionInput {
   provider: string
+  /** Modèle d'embeddings effectivement configuré. */
+  model: string
   /** `SEARCH_EMBEDDER_SCORE_MEAN` / `SEARCH_EMBEDDER_SCORE_SIGMA`, si définies. */
   mean: number | undefined
   sigma: number | undefined
@@ -47,12 +53,14 @@ export interface ScoreDistributionInput {
  *
  * - les deux variables définies (sigma strictement positif) : la mesure de
  *   l'exploitant, quel que soit le modèle ;
- * - sinon, celle mesurée pour le modèle `huggingface` par défaut ;
+ * - sinon, celle mesurée pour le modèle `huggingface` par défaut, et pour lui
+ *   seul (`HF_EMBED_MODEL` peut en désigner un autre) ;
  * - sinon `null` : un autre modèle a une autre distribution, à mesurer par
  *   `node ace search:evaluate` avant de la déclarer.
  */
 export function resolveScoreDistribution(input: ScoreDistributionInput): ScoreDistribution | null {
-  const { provider, mean, sigma } = input
+  const { provider, model, mean, sigma } = input
   if (mean !== undefined && sigma !== undefined && sigma > 0) return { mean, sigma }
-  return provider === 'huggingface' ? HUGGINGFACE_SCORE_DISTRIBUTION : null
+  const isMeasuredModel = provider === 'huggingface' && model === DEFAULT_HUGGINGFACE_MODEL
+  return isMeasuredModel ? HUGGINGFACE_SCORE_DISTRIBUTION : null
 }

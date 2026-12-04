@@ -116,6 +116,7 @@ const searchConfig = {
      */
     distribution: resolveScoreDistribution({
       provider,
+      model: embedderModel(),
       mean: env.get('SEARCH_EMBEDDER_SCORE_MEAN'),
       sigma: env.get('SEARCH_EMBEDDER_SCORE_SIGMA'),
     }),

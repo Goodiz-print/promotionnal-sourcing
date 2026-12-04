@@ -118,6 +118,13 @@ test.group('Barre de recherche globale', (group) => {
     await page.getByRole('button', { name: 'Ouvrir la recherche' }).click()
     const overlay = page.getByTestId('search-overlay')
     await overlay.waitFor({ state: 'visible' })
+    // Fermé sans chercher, le plein écran rend le focus à la loupe qui l'a ouvert.
+    await page.getByRole('button', { name: 'Fermer la recherche' }).click()
+    await overlay.waitFor({ state: 'detached' })
+    await page.locator('button[aria-haspopup="dialog"]:focus').waitFor()
+
+    await page.getByRole('button', { name: 'Ouvrir la recherche' }).click()
+    await overlay.waitFor({ state: 'visible' })
     await searchField(page).fill('crayon')
     await overlay.getByRole('option').first().waitFor({ state: 'visible' })
     await searchField(page).press('Enter')
