@@ -1,7 +1,11 @@
 import { computed, ref } from 'vue'
 import { usePage } from '@inertiajs/vue3'
 import { urlFor } from '~/client'
-import { addRecentSearch, parseRecentSearches } from '#shared/helpers/recent_searches'
+import {
+  addRecentSearch,
+  parseRecentSearches,
+  toSearchTerms,
+} from '#shared/helpers/recent_searches'
 import {
   RECENT_SEARCHES_STORAGE_KEY,
   type SearchSuggestionsType,
@@ -11,13 +15,19 @@ const NONE: SearchSuggestionsType = { authenticated: false, recent: [], popular:
 
 /**
  * Lecture JSON des suggestions (GET, sans CSRF ni mutation). Étape à effet du
- * composable, pas un utilitaire. Une réponse en erreur ou une panne réseau vaut
- * « aucune suggestion » : la barre reste utilisable.
+ * composable, pas un utilitaire. Une réponse en erreur, d'une autre forme, ou une
+ * panne réseau vaut « aucune suggestion » : la barre reste utilisable.
  */
 async function fetchSuggestions(url: string): Promise<SearchSuggestionsType> {
   try {
     const response = await fetch(url, { headers: { Accept: 'application/json' } })
-    return response.ok ? await response.json() : NONE
+    if (!response.ok) return NONE
+    const body: Partial<SearchSuggestionsType> | null = await response.json()
+    return {
+      authenticated: Boolean(body?.authenticated),
+      recent: toSearchTerms(body?.recent),
+      popular: toSearchTerms(body?.popular),
+    }
   } catch {
     return NONE
   }

@@ -11,6 +11,37 @@ import {
 const SOURCE = 'catalogue'
 
 /**
+ * Agrégat des recherches populaires : par langue, les termes du catalogue qui ont
+ * trouvé des résultats, comptés en visiteurs distincts (empreinte de session, ou
+ * compte à défaut) ; seuls ceux qui atteignent le seuil sont classés, et les
+ * premiers de chaque langue gardés. Paramètres : date du calcul, source, début de
+ * la fenêtre, seuil de sessions, nombre de termes gardés.
+ */
+const REFRESH_POPULAR_SQL = `
+  insert into popular_searches (locale, query, sessions_count, computed_at)
+  select locale, query, sessions_count, ?
+  from (
+    select locale, query, sessions_count,
+           row_number() over (
+             partition by locale order by sessions_count desc, query
+           ) as position
+    from (
+      select locale, query,
+             count(distinct coalesce(session_key, 'user:' || user_id)) as sessions_count
+      from search_events
+      where source = ?
+        and query is not null
+        and results_count > 0
+        and created_at >= ?
+        and (session_key is not null or user_id is not null)
+      group by locale, query
+    ) as counted
+    where sessions_count >= ?
+  ) as ranked
+  where position <= ?
+`
+
+/**
  * Suggestions de la barre de recherche vide (lot 2) :
  *
  * - **récentes** : les derniers termes de l'utilisateur connecté, lus dans son
@@ -60,30 +91,13 @@ export default class SearchSuggestionService {
 
     return db.transaction(async (trx) => {
       await trx.from('popular_searches').delete()
-      const result = await trx.rawQuery(
-        `insert into popular_searches (locale, query, sessions_count, computed_at)
-         select locale, query, sessions_count, ?
-         from (
-           select locale, query, sessions_count,
-                  row_number() over (
-                    partition by locale order by sessions_count desc, query
-                  ) as position
-           from (
-             select locale, query,
-                    count(distinct coalesce(session_key, 'user:' || user_id)) as sessions_count
-             from search_events
-             where source = ?
-               and query is not null
-               and results_count > 0
-               and created_at >= ?
-               and (session_key is not null or user_id is not null)
-             group by locale, query
-           ) as counted
-           where sessions_count >= ?
-         ) as ranked
-         where position <= ?`,
-        [now.toJSDate(), SOURCE, since, POPULAR_SEARCH_MIN_SESSIONS, POPULAR_SEARCHES_KEPT]
-      )
+      const result = await trx.rawQuery(REFRESH_POPULAR_SQL, [
+        now.toJSDate(),
+        SOURCE,
+        since,
+        POPULAR_SEARCH_MIN_SESSIONS,
+        POPULAR_SEARCHES_KEPT,
+      ])
       return Number(result.rowCount ?? 0)
     })
   }

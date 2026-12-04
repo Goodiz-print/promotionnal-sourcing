@@ -99,8 +99,8 @@
       "title": "Inga produkter för ”{term}”",
       "hint": "Bredda din sökning eller utforska förslagen nedan.",
       "relaxTitle": "Bredda sökningen",
-      "relax": "Utan ”{label}” · {count, plural, one {# produkt} other {# produkter}}",
-      "relaxAll": "Utan filter · {count, plural, one {# produkt} other {# produkter}}",
+      "relax": "Utan ”{label}” ({count, plural, one {# produkt} other {# produkter}})",
+      "relaxAll": "Utan filter ({count, plural, one {# produkt} other {# produkter}})",
       "categoriesTitle": "Kategorier att utforska",
       "nearbyTitle": "Liknande produkter",
       "nearbyHint": "De matchar inte din sökning exakt, men ligger nära."

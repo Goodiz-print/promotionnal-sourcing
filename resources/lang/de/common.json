@@ -99,8 +99,8 @@
       "title": "Keine Produkte für „{term}“",
       "hint": "Erweitern Sie Ihre Suche oder nutzen Sie die Vorschläge unten.",
       "relaxTitle": "Suche erweitern",
-      "relax": "Ohne „{label}“ · {count, plural, one {# Produkt} other {# Produkte}}",
-      "relaxAll": "Ohne Filter · {count, plural, one {# Produkt} other {# Produkte}}",
+      "relax": "Ohne „{label}“ ({count, plural, one {# Produkt} other {# Produkte}})",
+      "relaxAll": "Ohne Filter ({count, plural, one {# Produkt} other {# Produkte}})",
       "categoriesTitle": "Kategorien entdecken",
       "nearbyTitle": "Ähnliche Produkte",
       "nearbyHint": "Sie entsprechen Ihrer Suche nicht genau, kommen ihr aber nahe."

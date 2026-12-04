@@ -385,6 +385,65 @@ La recherche de produits se fait depuis **une seule barre**, présente dans la b
 
 Ces changements de document et de réglages demandent une **réindexation complète** au déploiement (`node ace search:reindex`).
 
+## Barre de recherche globale (lot 2)
+
+Le lot 2 ajoute la compréhension d'une phrase, des pistes quand la recherche ne trouve rien, et des suggestions à l'ouverture de la barre. Produits uniquement.
+
+### Interprétation de la requête (langage naturel)
+
+« mug céramique moins de 2 € fabriqué en Europe » validé devient le terme « mug céramique » et trois filtres (catégorie, prix maximum, provenance), affichés en pastilles.
+
+| Étape | Qui                               | Quoi                                                                                                                                                                            |
+| ----- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1     | la barre (`use_global_search.ts`) | à la **validation** (Entrée, loupe, suggestion), si la prop partagée `searchInterpretation` est vraie et que la requête fait au moins 3 mots : `interpret=1` est ajouté à l'URL |
+| 2     | `ProductsController#index`        | sur `interpret=1` : `SearchInterpretationService#apply`, puis **redirection** vers l'URL qui porte terme résiduel et filtres (`catalogueQuery`), sans `interpret`               |
+| 3     | `SearchInterpretationService`     | cache → référentiel (`SearchReferenceService#vocabulary`) → `SearchQueryInterpreter` sous délai de 3 s → `sanitizeInterpretation` → trace `ai_calls`                            |
+| 4     | la page catalogue                 | sert la recherche de l'URL obtenue ; `searchChips` décrit les filtres actifs                                                                                                    |
+
+- **Jamais pendant la frappe** : la frappe en direct ne pose pas `interpret` (`catalogueUrlWithSearch` le retire même s'il traînait). Un appel IA par validation au plus, zéro si la phrase est déjà en cache.
+- **L'URL reste la source de vérité** : une fois redirigé, plus rien ne distingue un filtre extrait d'un filtre posé à la main. Recharger, revenir en arrière ou partager le lien ne rappelle pas le modèle. Rien n'est cherché ni journalisé avant la redirection : le journal ne garde que la recherche aboutie (terme résiduel + filtres).
+- **Abstraction** : `SearchQueryInterpreter` (classe abstraite, `app/services/search/query_interpreter/`), drivers `ClaudeSearchQueryInterpreter` et `MistralSearchQueryInterpreter` liés dans `providers/ai_provider.ts` comme `ImageDescriptionProvider`. Les deux demandent une **sortie structurée** (même schéma `interpretationSchema`, même consigne `interpretationInstructions`). Le driver rend la réponse brute ; c'est le service qui la valide.
+- **On ne fait pas confiance au modèle** : le référentiel donné au modèle est fermé (catégories, matières, couleurs, certifications, techniques de marquage, zones d'origine, libellés dans la langue de l'interface) et `sanitizeInterpretation` écarte tout identifiant qui n'y figure pas, toute zone inconnue, tout nombre négatif ou non fini. La phrase de l'acheteur est transmise comme une donnée (la consigne interdit d'en suivre les instructions) et ne peut produire que des filtres valides.
+- **Repli** : fonction coupée, phrase trop courte, délai dépassé, erreur ou réponse inexploitable → la recherche simple est servie avec la phrase entière. La recherche ne dépend jamais de l'IA.
+- **Cache** : `SearchInterpretationCache`, en mémoire, par (requête normalisée en minuscules, langue), 1 h, 500 entrées. Propre à chaque instance de l'application ; seules les réussites sont mises en cache.
+- **Matières et couleurs** : le modèle ne les pose en filtre que si la phrase en fait une exigence stricte (« uniquement en… ») ; sinon le mot reste dans le terme et c'est la recherche hybride qui s'en charge — un filtre exact écarterait les fiches dont l'attribut n'est pas renseigné.
+- **Configuration** : `AI_SEARCH_INTERPRETATION_ENABLED`, `CLAUDE_SEARCH_MODEL` / `MISTRAL_SEARCH_MODEL` (`config/ai.ts`, bloc `search`). Les appels apparaissent dans le journal des appels IA du back-office avec les traductions.
+- **Données personnelles** : activée, la fonction transmet les phrases saisies au fournisseur du modèle de langage. La politique de confidentialité doit le mentionner avant l'activation en production (non fait dans ce lot).
+
+### Plafonds libres : `priceMax`, `moqMax`, `leadTimeMax`
+
+Trois filtres numériques libres complètent les tranches à buckets (`priceBuckets`, `moqBuckets`) : « moins de 2 € », « pour 50 pièces », « sous 10 jours ». Bornes **incluses** ; un produit sans la donnée est écarté.
+
+| Filtre        | Champ d'index  | Colonne PostgreSQL        | Lecture de l'URL               |
+| ------------- | -------------- | ------------------------- | ------------------------------ |
+| `priceMax`    | `priceMin`     | `products.price_min`      | nombre > 0                     |
+| `moqMax`      | `moq`          | `products.min_quantity`   | entier > 0 (arrondi inférieur) |
+| `leadTimeMax` | `leadTimeDays` | `products.lead_time_days` | entier > 0 (arrondi inférieur) |
+
+Comme les autres filtres, ils sont appliqués deux fois : par le moteur (`ceilingClauses` dans `buildProductFilter`) puis sur la page rechargée (`applyProductCeilings`). Ils servent aussi la navigation sans terme (`ProductCatalogueService`) et cadrent les compteurs de facettes. Les trois champs étaient déjà filtrables : pas de réindexation.
+
+### Pastilles de filtres
+
+`searchChips` (prop de la page catalogue) liste les filtres actifs qu'une phrase peut poser : catégorie, plafonds, provenance, valeurs d'attribut, certifications, techniques de marquage, éco-responsable. Construites par `buildFilterChips` à partir des filtres de l'URL et des libellés du référentiel (`SearchReferenceService#labels`). Le layout les affiche sous la barre (`search_filter_chips.vue`, second rang de `app_topbar.vue`, visible aussi sur mobile). Chaque pastille porte le paramètre d'URL à retirer : `catalogueUrlWithoutChip` enlève le paramètre, ou la seule valeur concernée d'un paramètre répété ; retirer la catégorie retire les facettes d'attributs qui en dépendent. Une entité supprimée du référentiel garde une pastille au libellé générique, pour rester retirable.
+
+### Zéro ou peu de résultats
+
+Pour une recherche par terme, en première page, qui trouve au plus `SEARCH_FEW_RESULTS` (3) produits, `SearchFallbackService` remplit la prop `searchFallback` :
+
+- **Relâcher un filtre** (zéro résultat) : `relaxationVariants` (helper pur) produit une variante par pastille — ce filtre retiré —, 8 au plus, puis « sans aucun filtre » ; `ProductSearchService#relaxations` compte chaque variante par une requête au moteur (`hitsPerPage: 1`, même classement et même seuil que le catalogue) et ne garde que celles qui trouvent des produits, la plus fournie d'abord. Un clic applique la variante.
+- **Produits proches** : `ProductSearchService#nearby` rejoue la même requête, filtres compris, **sans le seuil de pertinence** (`SEARCH_RANKING_SCORE_THRESHOLD`), bornée à 6 produits et sans ceux déjà affichés. Seulement en tri par pertinence : un tri explicite n'applique déjà aucun seuil, il n'y a rien de plus à montrer. C'est ce que le seuil a écarté : la section le dit (« ils ne correspondent pas exactement »). `SEARCH_NEARBY_SCORE_THRESHOLD` (0 par défaut) permet de poser un plancher : les scores sémantiques étant recalés autour de 0,5 par le réglage `distribution` de l'embedder, sans plancher les 6 voisins les plus proches sont montrés même lointains. À calibrer avec `search:evaluate` sur des données réelles avant de monter la valeur. En mots-clés seuls (embedder inactif), retirer le seuil change peu : la section est alors souvent vide.
+- **Catégories suggérées** (zéro résultat) : `ProductSearchService#categoryDistribution` demande au moteur la distribution `categoryId` de la requête **sans aucun filtre** ; les 4 catégories les plus fournies sont proposées, hors catégorie déjà sélectionnée. La distribution porte sur les mots-clés (pas de vecteur) : une faute de frappe que seul le sémantique rattrape ne suggère aucune catégorie.
+
+Une recherche qui trouve assez, une page suivante ou une navigation sans terme ne déclenchent aucun appel au moteur. La prop est toujours un objet (vide s'il n'y a rien) : une prop absente d'une visite partielle garderait les pistes de la recherche précédente. Écrans : `search_empty_state.vue` (zéro résultat) et `nearby_products.vue` (sous la grille, peu de résultats).
+
+### Recherches récentes et populaires
+
+À l'ouverture de la barre vide, `search_suggestions_panel.vue` propose les recherches récentes puis les recherches populaires (`GET /:locale/search/suggestions`, JSON, sans authentification, limite de débit de l'aperçu). Les suggestions se pilotent aux flèches comme l'aperçu ; en choisir une lance la recherche.
+
+- **Récentes, utilisateur connecté** : ses 5 derniers termes distincts dans `search_events` (source `catalogue`), le plus récent d'abord (`SearchSuggestionService#recent`). Elles le suivent d'un appareil à l'autre et disparaissent avec la pseudonymisation du journal (90 jours). Rien n'est écrit dans le navigateur.
+- **Récentes, anonyme** : `localStorage` (clé `search:recent`, 5 termes), écrit à la validation, effaçable depuis la barre. Jamais lu pendant le rendu serveur.
+- **Populaires** : table `popular_searches`, recalculée en entier chaque nuit (`RefreshPopularSearchesJob`, 4 h 20, après la purge du journal) par `SearchSuggestionService#refreshPopular` : termes du catalogue des 30 derniers jours, **avec des résultats**, saisis par **au moins 5 sessions distinctes** (empreinte de session, ou compte à défaut), par langue ; 20 termes gardés par langue, 5 affichés. Le seuil de sessions empêche qu'un terme saisi par une ou deux personnes — qui peut contenir une donnée personnelle — soit montré aux autres. La table ne contient ni utilisateur ni session.
+
 ## Journal des recherches (#171)
 
 Chaque recherche significative d'un client est enregistrée dans `search_events`, **de façon asynchrone** : `SearchEventService` met un `RecordSearchEventJob` en file (aucun impact sur la latence), et un échec de la file n'affecte jamais la recherche (warning loggé). L'écriture, le dédoublonnage et la purge sont dans `SearchEventStore`, injecté dans les jobs (le service importe le job : pas de cycle). Ce que les clients cherchent — et ne trouvent pas — ne se rattrape pas après coup ; l'exploitation (écran admin) est suivie dans #173.
@@ -413,6 +472,7 @@ Un acheteur connecté envoie une photo (`POST /:locale/products/image-search`). 
 
 ## Tests
 
+- Lot 2 (langage naturel, zéro résultat, suggestions) : `tests/unit/{search_interpretation,search_chips,search_fallback_helper,recent_searches,async_helpers,search_interpretation_cache,claude_search_query_interpreter,mistral_search_query_interpreter}.spec.ts` ; `tests/functional/{product_ceiling_filters,search_interpretation,search_fallback,search_suggestions}.spec.ts` (services contre PostgreSQL avec `FakeSearchEngine`, modèle remplacé par `FakeSearchQueryInterpreter`) ; `tests/inertia/{search_filter_chips,search_suggestions_panel,search_empty_state}.spec.ts` ; parcours `tests/browser/search/{natural_language,zero_results,suggestions}.spec.ts`.
 - Barre de recherche : `tests/unit/{search_bar,catalogue_filters,product_search_params,search_events_helper,search_synonyms,search_document}.spec.ts` (helpers purs), `tests/functional/{search_preview,search_synonyms,catalogue_marking_facet}.spec.ts`, `tests/inertia/{search_box,global_search_bar,catalogue_toolbar}.spec.ts`, et le parcours complet dans `tests/browser/search/global_search.spec.ts` (aperçu, frappe en direct, tri, mobile, page d'accueil).
 - `tests/functional/search_indexing.spec.ts` : documents (noms par langue, facettes `attributeValueIds`, **facettes aplaties par slug** avec couleur famille déduite de la nuance, texte vectorisé), retrait des produits invisibles ou supprimés, idempotence, archivage et modération, réindexation par lots, déclencheurs — avec un moteur factice.
 - `tests/unit/meilisearch_engine.spec.ts` : le pilote contre un `fetch` simulé (création de l'index et de ses réglages une seule fois, tâche en échec, reconstruction par index temporaire et échange, requête hybride et filtre ET, **distributions de facettes** — `facets` + `limit: 0` + lecture de `facetDistribution` —, configuration de l'embedder `rest`).

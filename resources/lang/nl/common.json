@@ -99,8 +99,8 @@
       "title": "Geen producten voor ‘{term}’",
       "hint": "Verruim uw zoekopdracht of bekijk de suggesties hieronder.",
       "relaxTitle": "Zoekopdracht verruimen",
-      "relax": "Zonder ‘{label}’ · {count, plural, one {# product} other {# producten}}",
-      "relaxAll": "Zonder filters · {count, plural, one {# product} other {# producten}}",
+      "relax": "Zonder ‘{label}’ ({count, plural, one {# product} other {# producten}})",
+      "relaxAll": "Zonder filters ({count, plural, one {# product} other {# producten}})",
       "categoriesTitle": "Categorieën om te verkennen",
       "nearbyTitle": "Vergelijkbare producten",
       "nearbyHint": "Ze komen niet exact overeen met uw zoekopdracht, maar liggen er dicht bij."

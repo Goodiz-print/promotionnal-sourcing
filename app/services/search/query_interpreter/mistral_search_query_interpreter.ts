@@ -11,6 +11,16 @@ import {
 import type { MistralChatClientLike, TranslationUsage } from '#shared/types/ai'
 import type { SearchInterpretationRequest } from '#shared/types/search_interpretation'
 
+type MistralChatResponse = Awaited<ReturnType<MistralChatClientLike['chat']['complete']>>
+
+/** Tokens consommés, tels que l'API les rend (zéro quand elle ne les donne pas). */
+function tokensOf(response: MistralChatResponse): TranslationUsage {
+  return {
+    promptTokens: response.usage?.promptTokens ?? 0,
+    completionTokens: response.usage?.completionTokens ?? 0,
+  }
+}
+
 function defaultClient(): MistralChatClientLike {
   return new Mistral({ apiKey: aiConfig.mistral.apiKey }) as unknown as MistralChatClientLike
 }
@@ -35,20 +45,22 @@ export default class MistralSearchQueryInterpreter extends SearchQueryInterprete
         error instanceof Error ? error.message : 'API error'
       )
     })
-    if (usage) {
-      usage.promptTokens = response.usage?.promptTokens ?? 0
-      usage.completionTokens = response.usage?.completionTokens ?? 0
-    }
+    if (usage) Object.assign(usage, tokensOf(response))
 
+    const parsed = tryParseJson(this.content(response))
+    if (parsed === undefined) throw new SearchInterpretationFailedError('invalid JSON')
+    return parsed
+  }
+
+  /** Texte de la réponse ; lève si elle est tronquée ou vide. */
+  private content(response: MistralChatResponse): string {
     const choice = response.choices[0]
     if (choice?.finishReason === 'length') {
       throw new SearchInterpretationFailedError('response truncated (max_tokens)')
     }
     const content = choice?.message.content
     if (typeof content !== 'string') throw new SearchInterpretationFailedError('empty response')
-    const parsed = tryParseJson(content)
-    if (parsed === undefined) throw new SearchInterpretationFailedError('invalid JSON')
-    return parsed
+    return content
   }
 
   private request(request: SearchInterpretationRequest) {

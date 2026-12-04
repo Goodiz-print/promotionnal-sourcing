@@ -5,6 +5,7 @@ import ProductTransformer from '#transformers/product_transformer'
 import { needsSearchFallback, suggestedCategories } from '#shared/helpers/search_fallback'
 import type { Locale } from '#shared/types/i18n'
 import type { ProductDirectoryFilters } from '#shared/types/product'
+import { DEFAULT_PRODUCT_SEARCH_SORT, type ProductSearchSort } from '#shared/types/search'
 import {
   NO_SEARCH_FALLBACK,
   SEARCH_NEARBY_LIMIT,
@@ -18,6 +19,8 @@ import type { SearchFilterChipType } from '#shared/types/search_interpretation'
 export interface SearchFallbackContext {
   filters: ProductDirectoryFilters
   chips: SearchFilterChipType[]
+  /** Tri demandé : seul le tri par pertinence applique le seuil que « Produits proches » lève. */
+  sort: ProductSearchSort
   page: number
   total: number
   /** Produits déjà affichés : jamais répétés dans « Produits proches ». */
@@ -29,7 +32,8 @@ export interface SearchFallbackContext {
  * Pistes proposées quand une recherche trouve peu ou rien (lot 2) :
  *
  * - **relâcher un filtre** en un clic, avec le nombre de résultats obtenus ;
- * - **produits proches** : la même requête sans le seuil de pertinence ;
+ * - **produits proches** : la même requête sans le seuil de pertinence (tri par
+ *   pertinence uniquement : un tri explicite n'applique déjà aucun seuil) ;
  * - **catégories suggérées** : là où la requête, sans filtre, trouve des produits.
  *
  * Aucune piste (`NO_SEARCH_FALLBACK`) quand la recherche se suffit (assez de
@@ -45,7 +49,7 @@ export default class SearchFallbackService {
   ) {}
 
   async forCatalogue(context: SearchFallbackContext): Promise<SearchFallbackType> {
-    const { filters, chips, page, total, shownIds, locale } = context
+    const { filters, chips, sort, page, total, shownIds, locale } = context
     if (!this.productSearch.enabled || !needsSearchFallback(filters, page, total)) {
       return NO_SEARCH_FALLBACK
     }
@@ -53,7 +57,10 @@ export default class SearchFallbackService {
     const empty = total === 0
     const [relaxations, nearby, categories] = await Promise.all([
       empty ? this.productSearch.relaxations(filters, chips) : [],
-      this.productSearch.nearby(filters, SEARCH_NEARBY_LIMIT, shownIds),
+      // Tri explicite : le catalogue n'a appliqué aucun seuil, rien de plus à montrer.
+      sort === DEFAULT_PRODUCT_SEARCH_SORT
+        ? this.productSearch.nearby(filters, SEARCH_NEARBY_LIMIT, shownIds)
+        : [],
       empty ? this.categories(filters, locale) : [],
     ])
 

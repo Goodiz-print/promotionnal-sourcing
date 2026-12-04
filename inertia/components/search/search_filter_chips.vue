@@ -6,7 +6,7 @@ import type { SearchFilterChipType } from '#shared/types/search_interpretation'
 
 /**
  * Pastilles des filtres actifs sous la barre de recherche : ceux qu'une phrase
- * validée a fait extraire (« moins de 2 € » → « Prix max. 2 € ») comme ceux posés
+ * validée a fait extraire (« moins de 2 € » devient « Prix max. 2 € ») comme ceux posés
  * à la main. Chaque pastille se retire d'un clic ; sur une seule ligne, défilable
  * horizontalement quand elles sont nombreuses.
  */

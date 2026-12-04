@@ -1,8 +1,22 @@
 import { test } from '@japa/runner'
-import { addRecentSearch, parseRecentSearches } from '#shared/helpers/recent_searches'
+import {
+  addRecentSearch,
+  parseRecentSearches,
+  toSearchTerms,
+} from '#shared/helpers/recent_searches'
 import { SEARCH_SUGGESTION_LIMIT } from '#shared/types/search_suggestion'
 
 test.group('Recherches récentes — helpers', () => {
+  test('toSearchTerms ne garde que des termes propres et distincts', ({ assert }) => {
+    assert.deepEqual(toSearchTerms([' mug  bleu ', 'mug bleu', 4, null, '', 'gourde']), [
+      'mug bleu',
+      'gourde',
+    ])
+    assert.deepEqual(toSearchTerms(undefined), [])
+    assert.deepEqual(toSearchTerms('mug'), [])
+    assert.deepEqual(toSearchTerms({ 0: 'mug' }), [])
+  })
+
   test('parseRecentSearches relit une liste de termes', ({ assert }) => {
     assert.deepEqual(parseRecentSearches(JSON.stringify(['mug bleu', 'gourde'])), [
       'mug bleu',

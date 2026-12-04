@@ -99,8 +99,8 @@
       "title": "Brak produktów dla „{term}”",
       "hint": "Rozszerz wyszukiwanie lub skorzystaj z poniższych podpowiedzi.",
       "relaxTitle": "Rozszerz wyszukiwanie",
-      "relax": "Bez „{label}” · {count, plural, one {# produkt} few {# produkty} many {# produktów} other {# produktu}}",
-      "relaxAll": "Bez filtrów · {count, plural, one {# produkt} few {# produkty} many {# produktów} other {# produktu}}",
+      "relax": "Bez „{label}” ({count, plural, one {# produkt} few {# produkty} many {# produktów} other {# produktu}})",
+      "relaxAll": "Bez filtrów ({count, plural, one {# produkt} few {# produkty} many {# produktów} other {# produktu}})",
       "categoriesTitle": "Kategorie do sprawdzenia",
       "nearbyTitle": "Podobne produkty",
       "nearbyHint": "Nie odpowiadają dokładnie wyszukiwaniu, ale są do niego zbliżone."

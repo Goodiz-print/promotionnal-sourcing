@@ -154,6 +154,7 @@ export default class ProductsController {
       this.fallback.forCatalogue({
         filters,
         chips: searchChips,
+        sort,
         page,
         total: paginator?.total ?? 0,
         shownIds: shown.map((product) => product.id),

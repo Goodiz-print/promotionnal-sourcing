@@ -35,6 +35,11 @@ describe('GlobalSearchBar', () => {
     get.mockClear()
     page.url = '/fr/dashboard'
     document.body.innerHTML = ''
+    // Au focus, la barre charge ses suggestions : aucune ici, et pas d'appel réseau.
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({ ok: false, json: async () => ({}) }))
+    )
   })
 
   it('rend le champ en place et garde la recherche plein écran fermée', () => {

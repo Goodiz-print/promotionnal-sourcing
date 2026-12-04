@@ -104,7 +104,7 @@ export type SearchFilterChipType = {
   value: string | null
   /** Libellé localisé issu du référentiel (catégorie, valeur, label, technique). */
   label: string | null
-  /** Valeur numérique d'un plafond (prix, MOQ, délai) ou zone de provenance. */
+  /** Valeur numérique d'un plafond (prix, MOQ, délai) ; `null` pour les autres pastilles. */
   amount: number | null
 }
 
