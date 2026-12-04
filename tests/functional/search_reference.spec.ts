@@ -39,7 +39,13 @@ test.group('Recherche — jeu de référence (Meilisearch réel)', (group) => {
   // le sont que si l'embedder est actif (job CI `test-search-semantic`).
   for (const query of REFERENCE_QUERIES) {
     const semantic = Boolean(query.requiresEmbeddings)
-    const active = searchConfig.enabled && (!semantic || searchConfig.embedder.enabled)
+    // Requêtes image (ADR 0007) : seulement avec la similarité visuelle active et
+    // des images vectorisées — jamais en CI (le seed n'a pas de photos).
+    const image = query.kind === 'image'
+    const embedderActive = image
+      ? searchConfig.imageEmbedder.enabled
+      : searchConfig.embedder.enabled
+    const active = searchConfig.enabled && (!(semantic || image) || embedderActive)
 
     test(`${query.id} (${query.kind}) : « ${query.query} »`, ({ assert }) => {
       const result = report.results.find((entry) => entry.id === query.id)!
@@ -49,7 +55,10 @@ test.group('Recherche — jeu de référence (Meilisearch réel)', (group) => {
         'passed',
         `manque [${result.missing.join(', ')}], en trop [${result.unexpected.join(', ')}], reçu [${formatScoredResults(result)}]`
       )
-    }).skip(!active, semantic && searchConfig.enabled ? SEMANTIC_SKIP_REASON : SKIP_REASON)
+    }).skip(
+      !active,
+      (semantic || image) && searchConfig.enabled ? SEMANTIC_SKIP_REASON : SKIP_REASON
+    )
   }
 
   test('les requêtes sémantiques sont ignorées quand l’embedder est coupé', ({ assert }) => {
@@ -57,7 +66,9 @@ test.group('Recherche — jeu de référence (Meilisearch réel)', (group) => {
 
     assert.sameMembers(
       skipped.map((entry) => entry.id),
-      REFERENCE_QUERIES.filter((entry) => entry.requiresEmbeddings).map((entry) => entry.id)
+      REFERENCE_QUERIES.filter((entry) => entry.requiresEmbeddings || entry.kind === 'image').map(
+        (entry) => entry.id
+      )
     )
   }).skip(!searchConfig.enabled || searchConfig.embedder.enabled, SKIP_REASON)
 
