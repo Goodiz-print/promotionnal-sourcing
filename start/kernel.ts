@@ -37,4 +37,5 @@ export const middleware = router.named({
   emailVerified: () => import('#middleware/email_verified_middleware'),
   onboarded: () => import('#middleware/onboarded_middleware'),
   platformAdmin: () => import('#middleware/platform_admin_middleware'),
+  keepFlash: () => import('#middleware/keep_flash_middleware'),
 })
