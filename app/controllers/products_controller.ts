@@ -33,6 +33,7 @@ import {
 } from '#shared/helpers/product_search_params'
 import type { ProductRfqContextType } from '#shared/types/rfq'
 import { catalogueQuery } from '#shared/helpers/catalogue_filters'
+import { interpretationVisitorKey } from '#shared/helpers/search_interpretation'
 import { SEARCH_INTERPRET_PARAM } from '#shared/types/search_interpretation'
 
 const PER_PAGE = 12
@@ -76,7 +77,8 @@ export default class ProductsController {
     // résiduel et les filtres extraits. L'URL reste la source de vérité : les
     // pastilles en découlent et survivent à un rechargement.
     if (qs[SEARCH_INTERPRET_PARAM] === '1') {
-      const interpreted = await this.interpretation.apply(filters, locale)
+      const visitor = interpretationVisitorKey(auth.user?.id, request.ip())
+      const interpreted = await this.interpretation.apply(filters, locale, visitor)
       // `withQs(false)` : la query string d'origine (dont `interpret`) n'est pas reportée.
       return response
         .redirect()
@@ -157,6 +159,7 @@ export default class ProductsController {
         sort,
         page,
         total: paginator?.total ?? 0,
+        unavailable: searchUnavailable,
         shownIds: shown.map((product) => product.id),
         locale,
       }),

@@ -7,6 +7,7 @@ import {
   interpretationInstructions,
   interpretationSchema,
   interpretationUserMessage,
+  interpretationVisitorKey,
   sanitizeInterpretation,
   shouldInterpretQuery,
 } from '#shared/helpers/search_interpretation'
@@ -237,5 +238,24 @@ test.group('Interprétation de requête — helpers', () => {
     assert.equal(applied.categoryId, 2)
     assert.equal(applied.priceMax, 5)
     assert.isTrue(applied.ecoOnly)
+  })
+
+  test('sanitizeInterpretation écarte un plafond démesuré', ({ assert }) => {
+    const interpretation = sanitizeInterpretation(
+      rawInterpretation({ priceMax: 5e9, moqMax: 99_999_999_999, leadTimeMaxDays: 1e300 }),
+      VOCABULARY
+    )
+    assert.deepEqual(interpretation!.filters, NO_FILTERS)
+  })
+
+  test('interpretationVisitorKey : le compte s’il est connecté, sinon l’adresse IP', ({
+    assert,
+  }) => {
+    assert.equal(interpretationVisitorKey(42, '10.0.0.1'), 'search_interpretation_user_42')
+    assert.equal(interpretationVisitorKey(null, '10.0.0.1'), 'search_interpretation_ip_10.0.0.1')
+    assert.equal(
+      interpretationVisitorKey(undefined, '10.0.0.1'),
+      'search_interpretation_ip_10.0.0.1'
+    )
   })
 })

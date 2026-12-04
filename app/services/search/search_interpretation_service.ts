@@ -1,5 +1,6 @@
 import { inject } from '@adonisjs/core'
 import logger from '@adonisjs/core/services/logger'
+import limiter from '@adonisjs/limiter/services/main'
 import aiConfig from '#config/ai'
 import AiCallService from '#services/ai_call_service'
 import SearchQueryInterpreter from '#services/search/query_interpreter/search_query_interpreter'
@@ -15,7 +16,12 @@ import {
 } from '#shared/helpers/search_interpretation'
 import type { AiCallStatus, TranslationUsage } from '#shared/types/ai'
 import type { ProductDirectoryFilters } from '#shared/types/product'
-import type { SearchInterpretation } from '#shared/types/search_interpretation'
+import {
+  SEARCH_INTERPRETATION_RATE,
+  type SearchInterpretation,
+  type SearchInterpreterCall,
+  type SearchInterpreterCallOutcome,
+} from '#shared/types/search_interpretation'
 
 /**
  * Interprétation d'une requête de recherche en langage naturel (lot 2) : à la
@@ -23,7 +29,8 @@ import type { SearchInterpretation } from '#shared/types/search_interpretation'
  * extrait d'une phrase les filtres qu'elle exprime.
  *
  * La recherche ne dépend jamais de l'IA : fonction coupée, phrase trop courte,
- * délai dépassé (3 s), erreur ou réponse inexploitable → `null`, et la recherche
+ * débit du visiteur dépassé, délai dépassé (3 s), erreur ou réponse inexploitable →
+ * `null`, et la recherche
  * simple est servie. Une interprétation réussie est mise en cache par (requête
  * normalisée, langue) ; chaque appel au fournisseur est tracé dans `ai_calls`.
  */
@@ -40,17 +47,28 @@ export default class SearchInterpretationService {
     return isSearchInterpretationAvailable()
   }
 
-  /** Interprétation de `query`, ou `null` si elle n'est pas tentée ou n'aboutit pas. */
-  async interpret(query: string | null, locale: string): Promise<SearchInterpretation | null> {
+  /**
+   * Interprétation de `query`, ou `null` si elle n'est pas tentée ou n'aboutit
+   * pas. `visitor` (`interpretationVisitorKey`) borne les appels au modèle : la
+   * route est publique et chaque appel est payant.
+   */
+  async interpret(
+    query: string | null,
+    locale: string,
+    visitor: string
+  ): Promise<SearchInterpretation | null> {
     if (!this.enabled || !query || !shouldInterpretQuery(query)) return null
 
     const key = interpretationCacheKey(query, locale)
     const cached = this.cache.get(key)
     if (cached) return cached
 
-    const interpretation = await this.callInterpreter(query, locale)
+    // Débit dépassé : `attempt` ne lance pas l'appel, la recherche simple est servie.
+    const interpretation = await limiter
+      .use(SEARCH_INTERPRETATION_RATE)
+      .attempt(visitor, () => this.callInterpreter(query, locale))
     if (interpretation) this.cache.set(key, interpretation)
-    return interpretation
+    return interpretation ?? null
   }
 
   /**
@@ -58,8 +76,12 @@ export default class SearchInterpretationService {
    * filtres extraits ajoutés à ceux de l'URL. Sans interprétation, les filtres
    * sont rendus tels quels.
    */
-  async apply(filters: ProductDirectoryFilters, locale: string): Promise<ProductDirectoryFilters> {
-    return applyInterpretation(filters, await this.interpret(filters.search, locale))
+  async apply(
+    filters: ProductDirectoryFilters,
+    locale: string,
+    visitor: string
+  ): Promise<ProductDirectoryFilters> {
+    return applyInterpretation(filters, await this.interpret(filters.search, locale, visitor))
   }
 
   /**
@@ -95,7 +117,7 @@ export default class SearchInterpretationService {
   private async request(
     query: string,
     locale: string,
-    call: { usage: TranslationUsage; signal: AbortSignal }
+    call: SearchInterpreterCall
   ): Promise<SearchInterpretation | null> {
     const vocabulary = await this.reference.vocabulary(locale)
     const raw = await this.interpreter.interpret(
@@ -106,13 +128,7 @@ export default class SearchInterpretationService {
   }
 
   /** Trace l'appel dans `ai_calls` — jamais le contenu de la requête de l'acheteur. */
-  private recordCall(call: {
-    locale: string
-    usage: TranslationUsage
-    durationMs: number
-    status: AiCallStatus
-    error: string | null
-  }): Promise<void> {
+  private recordCall(call: SearchInterpreterCallOutcome): Promise<void> {
     return this.aiCalls.record({
       service: 'search_interpretation',
       model: this.interpreter.model,

@@ -157,9 +157,36 @@ test.group('Recherche — zéro résultat (ProductSearchService)', (group) => {
       { categoryId: 12, count: 40 },
       { categoryId: 2, count: 11 },
     ])
+    // Même classement que le catalogue : le compteur annoncé est celui de la recherche.
     assert.deepEqual(handle.engine.facetRequests, [
-      { query: 'crayon', filter: {}, facets: ['categoryId'] },
+      {
+        query: 'crayon',
+        filter: {},
+        facets: ['categoryId'],
+        semanticRatio: 0,
+        rankingScoreThreshold: searchConfig.rankingScoreThreshold,
+      },
     ])
+  })
+
+  test('categoryDistribution : sémantique en panne, la distribution est rejouée par mots-clés', async ({
+    assert,
+    cleanup,
+  }) => {
+    const embedder = searchConfig.embedder.enabled
+    cleanup(() => void (searchConfig.embedder.enabled = embedder))
+    searchConfig.embedder.enabled = true
+    handle.engine.failSemantic = true
+    handle.engine.distribution = { categoryId: { '12': 40 } }
+    const search = await service()
+
+    const counts = await search.categoryDistribution('crayon', 4)
+
+    assert.deepEqual(counts, [{ categoryId: 12, count: 40 }])
+    assert.deepEqual(
+      handle.engine.facetRequests.map((request) => request.semanticRatio),
+      [searchConfig.semanticRatio, 0]
+    )
   })
 
   test('categoryDistribution : liste vide si le moteur ne répond pas ou est inerte', async ({
@@ -185,7 +212,13 @@ test.group('Recherche — zéro résultat (SearchFallbackService)', (group) => {
 
   async function fallbackFor(
     filters: ProductDirectoryFilters,
-    result: { total: number; page?: number; shownIds?: number[]; sort?: ProductSearchSort }
+    result: {
+      total: number
+      page?: number
+      shownIds?: number[]
+      sort?: ProductSearchSort
+      unavailable?: boolean
+    }
   ) {
     const reference = await app.container.make(SearchReferenceService)
     const fallback = await app.container.make(SearchFallbackService)
@@ -195,6 +228,7 @@ test.group('Recherche — zéro résultat (SearchFallbackService)', (group) => {
       sort: result.sort ?? 'relevance',
       page: result.page ?? 1,
       total: result.total,
+      unavailable: result.unavailable ?? false,
       shownIds: result.shownIds ?? [],
       locale: 'fr',
     })
@@ -304,6 +338,21 @@ test.group('Recherche — zéro résultat (SearchFallbackService)', (group) => {
     assert.lengthOf(handle.engine.facetRequests, 0)
   })
 
+  test('recherche qui vient d’échouer : aucune piste, aucun appel de plus au moteur', async ({
+    assert,
+  }) => {
+    handle.engine.hits = new Error('engine down')
+
+    const fallback = await fallbackFor(filtersWith({ priceMax: 0.1, ecoOnly: true }), {
+      total: 0,
+      unavailable: true,
+    })
+
+    assert.strictEqual(fallback, NO_SEARCH_FALLBACK)
+    assert.lengthOf(handle.engine.requests, 0)
+    assert.lengthOf(handle.engine.facetRequests, 0)
+  })
+
   test('moteur inerte : aucune piste', async ({ assert }) => {
     handle.engine.enabled = false
     assert.strictEqual(await fallbackFor(filtersWith({}), { total: 0 }), NO_SEARCH_FALLBACK)
@@ -343,6 +392,27 @@ test.group('Recherche — zéro résultat (page catalogue)', (group) => {
         relaxation.count,
       ]),
       [['priceMax', 2]]
+    )
+  })
+
+  test('moteur injoignable : la page ne lui demande que la recherche, pas les pistes', async ({
+    client,
+    assert,
+  }) => {
+    handle.engine.hits = new Error('engine down')
+
+    const response = await client
+      .get('/fr/products')
+      .qs({ search: 'crayon', priceMax: '0.1', ecoOnly: 'true' })
+      .withInertia()
+
+    response.assertStatus(200)
+    assert.isTrue(response.inertiaProps.searchUnavailable)
+    assert.deepEqual(response.inertiaProps.searchFallback, NO_SEARCH_FALLBACK)
+    // La recherche de la page (et celle des produits sponsorisés) : aucun comptage de variante.
+    assert.isTrue(handle.engine.requests.every((request) => request.perPage !== 1))
+    assert.isFalse(
+      handle.engine.facetRequests.some((request) => request.facets.includes('categoryId'))
     )
   })
 

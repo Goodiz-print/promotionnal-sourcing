@@ -1,5 +1,6 @@
 import { test } from '@japa/runner'
 import {
+  baseParamName,
   buildFilterChips,
   catalogueUrlWithoutChip,
   catalogueUrlWithoutFilters,
@@ -224,5 +225,73 @@ test.group('Pastilles de filtres — helpers', () => {
       '/fr/products?search=mug&sort=newest'
     )
     assert.equal(catalogueUrlWithoutFilters('/fr/products?priceMax=2'), '/fr/products')
+  })
+
+  test('baseParamName retire le suffixe de tableau, quelle que soit sa forme', ({ assert }) => {
+    assert.equal(baseParamName('originZones'), 'originZones')
+    assert.equal(baseParamName('originZones[]'), 'originZones')
+    assert.equal(baseParamName('originZones[0]'), 'originZones')
+    assert.equal(baseParamName('originZones[12]'), 'originZones')
+  })
+
+  test('catalogueUrlWithoutChip : liste écrite par une redirection du serveur (`x[0]=`)', ({
+    assert,
+  }) => {
+    const chips = buildFilterChips(FILTERS, LABELS)
+    const url =
+      '/fr/products?search=crayon&originZones%5B0%5D=france&originZones%5B1%5D=europe&priceMax=2'
+
+    assert.equal(
+      catalogueUrlWithoutChip(url, chipOf('originZone', chips, 'france')),
+      '/fr/products?search=crayon&priceMax=2&originZones=europe'
+    )
+    // Dernière valeur retirée : le paramètre disparaît.
+    assert.equal(
+      catalogueUrlWithoutChip(
+        '/fr/products?search=crayon&certificationIds%5B0%5D=30',
+        chipOf('certification', chips, '30')
+      ),
+      '/fr/products?search=crayon'
+    )
+  })
+
+  test('catalogueUrlWithoutChip : liste écrite par une visite Inertia (`x[]=`)', ({ assert }) => {
+    const chips = buildFilterChips(FILTERS, LABELS)
+
+    assert.equal(
+      catalogueUrlWithoutChip(
+        '/fr/products?attributeValueIds%5B%5D=10&attributeValueIds%5B%5D=11&markingTechniqueIds%5B%5D=40',
+        chipOf('attributeValue', chips, '10')
+      ),
+      '/fr/products?markingTechniqueIds%5B%5D=40&attributeValueIds=11'
+    )
+    assert.equal(
+      catalogueUrlWithoutChip(
+        '/fr/products?markingTechniqueIds%5B%5D=40&page=2',
+        chipOf('markingTechnique', chips, '40')
+      ),
+      '/fr/products'
+    )
+  })
+
+  test('catalogueUrlWithoutChip : la catégorie emporte ses facettes, sous toutes leurs formes', ({
+    assert,
+  }) => {
+    assert.equal(
+      catalogueUrlWithoutChip(
+        '/fr/products?categoryId=1&attributeValueIds%5B0%5D=10&attributeRanges%5B%5D=capacity%3A0%3A500&originZones%5B0%5D=france',
+        chipOf('category', buildFilterChips(FILTERS, LABELS))
+      ),
+      '/fr/products?originZones%5B0%5D=france'
+    )
+  })
+
+  test('catalogueUrlWithoutFilters retire aussi les listes à crochets', ({ assert }) => {
+    assert.equal(
+      catalogueUrlWithoutFilters(
+        '/fr/products?search=mug&originZones%5B0%5D=france&attributeValueIds%5B%5D=10&sort=newest'
+      ),
+      '/fr/products?search=mug&sort=newest'
+    )
   })
 })

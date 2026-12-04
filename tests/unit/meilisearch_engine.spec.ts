@@ -677,6 +677,51 @@ test.group('Meilisearch — recherche', (group) => {
     }
   })
 
+  test('distribution classée comme le catalogue : hybride et seuil de pertinence transmis', async ({
+    assert,
+  }) => {
+    searchConfig.embedder.enabled = true
+    const stub = stubMeilisearch()
+    try {
+      await new MeilisearchEngine().facetDistribution({
+        query: 'mug',
+        filter: {},
+        facets: ['categoryId'],
+        semanticRatio: 0.5,
+        rankingScoreThreshold: 0.3,
+      })
+
+      const call = stub.calls.find((entry) => entry.path.endsWith('/search'))!
+      assert.deepInclude(call.body as object, {
+        q: 'mug',
+        facets: ['categoryId'],
+        limit: 0,
+        hybrid: { embedder: 'default', semanticRatio: 0.5 },
+        rankingScoreThreshold: 0.3,
+      })
+    } finally {
+      stub.restore()
+    }
+  })
+
+  test('distribution sans classement demandé : mots-clés seuls, sans seuil', async ({ assert }) => {
+    searchConfig.embedder.enabled = true
+    const stub = stubMeilisearch()
+    try {
+      await new MeilisearchEngine().facetDistribution({
+        query: 'mug',
+        filter: {},
+        facets: ['categoryId'],
+      })
+
+      const body = stub.calls.find((entry) => entry.path.endsWith('/search'))!.body as object
+      assert.notProperty(body, 'hybrid')
+      assert.notProperty(body, 'rankingScoreThreshold')
+    } finally {
+      stub.restore()
+    }
+  })
+
   test('aucun champ de facette demandé : rien n’est envoyé au moteur', async ({ assert }) => {
     const stub = stubMeilisearch()
     try {

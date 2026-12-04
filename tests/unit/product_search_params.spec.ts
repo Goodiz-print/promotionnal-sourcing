@@ -9,8 +9,9 @@ import {
   parseProductSearchSort,
   parseSearchTerm,
   parseCeiling,
+  toCeiling,
 } from '#shared/helpers/product_search_params'
-import { PRICE_BUCKETS } from '#shared/types/product'
+import { CATALOGUE_CEILING_MAX, PRICE_BUCKETS } from '#shared/types/product'
 import { SEARCH_MAX_QUERY_LENGTH } from '#shared/types/search'
 
 test.group('Paramètres du catalogue — lecture tolérante', () => {
@@ -145,5 +146,22 @@ test.group('Paramètres du catalogue — lecture tolérante', () => {
   test('plafond entier (quantité, jours) : arrondi à l’entier inférieur', ({ assert }) => {
     assert.equal(parseCeiling('14.9', true), 14)
     assert.isNull(parseCeiling('0.9', true))
+  })
+
+  test('plafond démesuré : ignoré (il déborderait une colonne entière)', ({ assert }) => {
+    assert.equal(parseCeiling(String(CATALOGUE_CEILING_MAX), true), CATALOGUE_CEILING_MAX)
+    assert.isNull(parseCeiling(String(CATALOGUE_CEILING_MAX + 1), true))
+    assert.isNull(parseCeiling('99999999999', true))
+    assert.isNull(parseCeiling('1e300'))
+  })
+
+  test('toCeiling valide un nombre déjà lu (réponse du modèle)', ({ assert }) => {
+    assert.equal(toCeiling(2.5), 2.5)
+    assert.equal(toCeiling(50.9, true), 50)
+    assert.isNull(toCeiling(0))
+    assert.isNull(toCeiling(-1))
+    assert.isNull(toCeiling(Number.NaN))
+    assert.isNull(toCeiling(Number.POSITIVE_INFINITY))
+    assert.isNull(toCeiling(CATALOGUE_CEILING_MAX + 0.5))
   })
 })

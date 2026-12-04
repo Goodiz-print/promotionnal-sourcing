@@ -3,6 +3,7 @@ import { usePage } from '@inertiajs/vue3'
 import { urlFor } from '~/client'
 import {
   addRecentSearch,
+  mergeRecentSearches,
   parseRecentSearches,
   toSearchTerms,
 } from '#shared/helpers/recent_searches'
@@ -74,7 +75,7 @@ export function useSearchSuggestions(locale: () => string) {
     if (!authenticated.value) recent.value = readStored()
 
     const suggestions = await fetchSuggestions(urlFor('search.suggestions', { locale: locale() }))
-    if (authenticated.value) recent.value = addAll(suggestions.recent, recent.value)
+    if (authenticated.value) recent.value = mergeRecentSearches(suggestions.recent, recent.value)
     popular.value = suggestions.popular.filter((term) => !recent.value.includes(term))
   }
 
@@ -92,9 +93,4 @@ export function useSearchSuggestions(locale: () => string) {
   }
 
   return { recent, popular, terms, authenticated, load, remember, clearRecent }
-}
-
-/** Termes du journal, précédés de ceux validés depuis l'ouverture de la page. */
-function addAll(fromServer: string[], pending: string[]): string[] {
-  return [...pending].reverse().reduce((list, term) => addRecentSearch(list, term), fromServer)
 }

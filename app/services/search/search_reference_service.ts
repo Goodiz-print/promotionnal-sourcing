@@ -3,8 +3,10 @@ import { ENTITY_TRANSLATION_TABLES, type TranslatableEntity } from '#shared/type
 import { ORIGIN_ZONES, type ProductDirectoryFilters } from '#shared/types/product'
 import { buildFilterChips } from '#shared/helpers/search_chips'
 import type {
+  LabelledFilters,
   SearchFilterChipType,
   SearchFilterLabels,
+  SearchLabelScope,
   SearchVocabulary,
   SearchVocabularyEntry,
 } from '#shared/types/search_interpretation'
@@ -12,12 +14,6 @@ import type {
 /** Attributs dont les valeurs entrent dans le référentiel montré au modèle. */
 const MATERIAL_ATTRIBUTE = 'material'
 const COLOR_ATTRIBUTE = 'color'
-
-/** Restriction d'une lecture de libellés : par identifiants, ou par attribut (valeurs). */
-interface LabelScope {
-  ids?: number[]
-  attributeSlug?: string
-}
 
 /**
  * Libellés localisés du référentiel de recherche (catégories, valeurs d'attribut,
@@ -51,10 +47,7 @@ export default class SearchReferenceService {
 
   /** Libellés des entités que ces filtres référencent, par identifiant. */
   async labels(
-    filters: Pick<
-      ProductDirectoryFilters,
-      'categoryId' | 'attributeValueIds' | 'certificationIds' | 'markingTechniqueIds'
-    >,
+    filters: LabelledFilters,
     locale: string,
     extraCategoryIds: number[] = []
   ): Promise<SearchFilterLabels> {
@@ -90,7 +83,7 @@ export default class SearchReferenceService {
   private async entries(
     entity: TranslatableEntity,
     locale: string,
-    scope: LabelScope = {}
+    scope: SearchLabelScope = {}
   ): Promise<SearchVocabularyEntry[]> {
     const { table, foreignKey, parentTable, fields } = ENTITY_TRANSLATION_TABLES[entity]
     const field = fields[0]

@@ -17,6 +17,9 @@ const BASE = 'http://local'
 /** Paramètre de pagination : remis à zéro quand un filtre change. */
 const PAGE_PARAM = 'page'
 
+/** Facettes d'attributs, propres à une catégorie : elles partent avec elle. */
+const CATEGORY_DEPENDENT_PARAMS = ['attributeValueIds', 'attributeRanges']
+
 /** Paramètres gardés par « retirer tous les filtres » : le terme et le tri. */
 const KEPT_WITHOUT_FILTERS = ['search', 'sort']
 
@@ -142,21 +145,39 @@ function relative(url: URL): string {
 }
 
 /**
+ * Nom d'un paramètre sans son suffixe de tableau : les listes arrivent sous
+ * trois formes selon qui a écrit l'URL — `originZones=a&originZones=b`,
+ * `originZones[]=a` (visite Inertia) ou `originZones[0]=a` (redirection du
+ * serveur). Toutes désignent le même filtre.
+ */
+export function baseParamName(key: string): string {
+  return key.replace(/\[[^\]]*\]$/, '')
+}
+
+/** Retire toutes les formes (`x`, `x[]`, `x[0]`) des paramètres nommés. */
+function deleteParams(url: URL, names: readonly string[]): void {
+  const keys = [...new Set(url.searchParams.keys())].filter((key) =>
+    names.includes(baseParamName(key))
+  )
+  keys.forEach((key) => url.searchParams.delete(key))
+}
+
+/**
  * URL du catalogue sans le filtre de cette pastille : le paramètre entier, ou la
- * seule valeur concernée d'un paramètre répété. La page repart de 1. Retirer la
- * catégorie retire aussi les facettes d'attributs qui en dépendent.
+ * seule valeur concernée d'un paramètre répété (quelle que soit sa forme, cf.
+ * `baseParamName` ; les valeurs gardées sont réécrites en paramètre répété). La
+ * page repart de 1. Retirer la catégorie retire aussi les facettes d'attributs
+ * qui en dépendent.
  */
 export function catalogueUrlWithoutChip(currentUrl: string, removed: SearchFilterChipType): string {
   const url = new URL(currentUrl, BASE)
-  const kept = url.searchParams.getAll(removed.param).filter((value) => value !== removed.value)
+  const kept = [...url.searchParams.entries()]
+    .filter(([key, value]) => baseParamName(key) === removed.param && value !== removed.value)
+    .map(([, value]) => value)
 
-  url.searchParams.delete(PAGE_PARAM)
-  url.searchParams.delete(removed.param)
+  const dependents = removed.kind === 'category' ? CATEGORY_DEPENDENT_PARAMS : []
+  deleteParams(url, [PAGE_PARAM, removed.param, ...dependents])
   if (removed.value !== null) kept.forEach((value) => url.searchParams.append(removed.param, value))
-  if (removed.kind === 'category') {
-    url.searchParams.delete('attributeValueIds')
-    url.searchParams.delete('attributeRanges')
-  }
   return relative(url)
 }
 

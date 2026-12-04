@@ -2,24 +2,14 @@ import { Mistral } from '@mistralai/mistralai'
 import aiConfig from '#config/ai'
 import { SearchInterpretationFailedError } from '#exceptions/search_errors'
 import SearchQueryInterpreter from '#services/search/query_interpreter/search_query_interpreter'
-import { tryParseJson } from '#shared/helpers/llm'
+import { mistralUsage, tryParseJson } from '#shared/helpers/llm'
 import {
   interpretationInstructions,
   interpretationSchema,
   interpretationUserMessage,
 } from '#shared/helpers/search_interpretation'
-import type { MistralChatClientLike, TranslationUsage } from '#shared/types/ai'
+import type { MistralChatClientLike, MistralChatResponse, TranslationUsage } from '#shared/types/ai'
 import type { SearchInterpretationRequest } from '#shared/types/search_interpretation'
-
-type MistralChatResponse = Awaited<ReturnType<MistralChatClientLike['chat']['complete']>>
-
-/** Tokens consommés, tels que l'API les rend (zéro quand elle ne les donne pas). */
-function tokensOf(response: MistralChatResponse): TranslationUsage {
-  return {
-    promptTokens: response.usage?.promptTokens ?? 0,
-    completionTokens: response.usage?.completionTokens ?? 0,
-  }
-}
 
 function defaultClient(): MistralChatClientLike {
   return new Mistral({ apiKey: aiConfig.mistral.apiKey }) as unknown as MistralChatClientLike
@@ -45,7 +35,7 @@ export default class MistralSearchQueryInterpreter extends SearchQueryInterprete
         error instanceof Error ? error.message : 'API error'
       )
     })
-    if (usage) Object.assign(usage, tokensOf(response))
+    if (usage) Object.assign(usage, mistralUsage(response))
 
     const parsed = tryParseJson(this.content(response))
     if (parsed === undefined) throw new SearchInterpretationFailedError('invalid JSON')

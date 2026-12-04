@@ -17,6 +17,8 @@ import type { SearchFilterChipType } from '#shared/types/search_interpretation'
 import {
   CATEGORY_FACET_FIELD,
   DEFAULT_PRODUCT_SEARCH_SORT,
+  type FacetDistribution,
+  type FacetDistributionRequest,
   type ProductSearchFilter,
   type ProductSearchHits,
   type ProductSearchRequest,
@@ -164,23 +166,41 @@ export default class ProductSearchService {
 
   /**
    * Catégories où la requête trouve des produits **sans aucun filtre** : la
-   * distribution `categoryId` du moteur, les plus fournies d'abord. Moteur
-   * indisponible : liste vide.
+   * distribution `categoryId` du moteur, les plus fournies d'abord, avec le
+   * classement du catalogue (hybride, seuil de pertinence) — le compteur annoncé
+   * est celui que la recherche renverra dans cette catégorie. Moteur indisponible :
+   * liste vide.
    */
   async categoryDistribution(search: string, limit: number): Promise<CategoryCount[]> {
     const query = search.trim()
     if (!this.enabled || !query) return []
 
+    const { semanticRatio, rankingScoreThreshold } = this.rankedRequest(query)
+    const distribution = await this.distribution({
+      query,
+      filter: {},
+      facets: [CATEGORY_FACET_FIELD],
+      semanticRatio,
+      rankingScoreThreshold,
+    })
+    return topCategories(distribution[CATEGORY_FACET_FIELD] ?? {}, limit)
+  }
+
+  /**
+   * Distribution de facettes classée comme le catalogue. Comme `query` : si le
+   * sémantique échoue, elle est rejouée par mots-clés seuls ; moteur injoignable,
+   * distribution vide.
+   */
+  private async distribution(request: FacetDistributionRequest): Promise<FacetDistribution> {
     try {
-      const distribution = await this.engine.facetDistribution({
-        query,
-        filter: {},
-        facets: [CATEGORY_FACET_FIELD],
-      })
-      return topCategories(distribution[CATEGORY_FACET_FIELD] ?? {}, limit)
+      return await this.engine.facetDistribution(request)
     } catch (error) {
+      if ((request.semanticRatio ?? 0) > 0) {
+        logger.warn({ err: error }, 'semantic facet distribution failed, retrying with keywords')
+        return this.distribution({ ...request, semanticRatio: 0 })
+      }
       logger.warn({ err: error }, 'category distribution unavailable')
-      return []
+      return {}
     }
   }
 

@@ -1,6 +1,7 @@
 import { test } from '@japa/runner'
 import {
   addRecentSearch,
+  mergeRecentSearches,
   parseRecentSearches,
   toSearchTerms,
 } from '#shared/helpers/recent_searches'
@@ -55,5 +56,29 @@ test.group('Recherches récentes — helpers', () => {
     assert.deepEqual(addRecentSearch(recent, 'f', 2), ['f', 'a'])
     assert.deepEqual(addRecentSearch(recent, '   '), recent)
     assert.notStrictEqual(addRecentSearch(recent, ''), recent)
+  })
+
+  test('mergeRecentSearches place les recherches en attente devant celles du journal', ({
+    assert,
+  }) => {
+    // `pending` : la plus récente d'abord, comme la liste affichée.
+    assert.deepEqual(mergeRecentSearches(['gourde', 'mug'], ['stylo', 'carnet']), [
+      'stylo',
+      'carnet',
+      'gourde',
+      'mug',
+    ])
+    // Déjà au journal : pas de doublon, le terme remonte.
+    assert.deepEqual(mergeRecentSearches(['gourde', 'mug'], ['mug']), ['mug', 'gourde'])
+    assert.deepEqual(mergeRecentSearches(['gourde'], []), ['gourde'])
+    assert.deepEqual(mergeRecentSearches(['a', 'b', 'c'], ['d'], 2), ['d', 'a'])
+  })
+
+  test('mergeRecentSearches ne modifie pas ses entrées', ({ assert }) => {
+    const fromServer = ['gourde']
+    const pending = ['stylo', 'carnet']
+    mergeRecentSearches(fromServer, pending)
+    assert.deepEqual(fromServer, ['gourde'])
+    assert.deepEqual(pending, ['stylo', 'carnet'])
   })
 })

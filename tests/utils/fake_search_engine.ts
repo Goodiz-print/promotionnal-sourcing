@@ -57,6 +57,9 @@ export default class FakeSearchEngine extends SearchEngine {
 
   async facetDistribution(request: FacetDistributionRequest): Promise<FacetDistribution> {
     this.facetRequests.push(request)
+    if (this.failSemantic && (request.semanticRatio ?? 0) > 0) {
+      throw new Error('embedding API unavailable')
+    }
     if (this.distribution instanceof Error) throw this.distribution
     return this.distribution
   }

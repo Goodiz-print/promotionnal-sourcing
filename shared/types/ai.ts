@@ -219,6 +219,18 @@ export type MistralResponseFormat =
       jsonSchema: { name: string; schemaDefinition: Record<string, unknown>; strict: boolean }
     }
 
+/** Options d'un appel au SDK Mistral : délai et interruption. */
+export interface MistralRequestOptions {
+  timeoutMs?: number
+  signal?: AbortSignal
+}
+
+/** Réponse d'une complétion Mistral : ce que traducteur, vision et recherche en lisent. */
+export interface MistralChatResponse {
+  choices: Array<{ message: { content?: unknown }; finishReason?: unknown }>
+  usage?: { promptTokens?: number; completionTokens?: number }
+}
+
 /** Sous-ensemble du SDK Mistral dont dépendent le traducteur et la vision (injectable en test). */
 export interface MistralChatClientLike {
   chat: {
@@ -230,10 +242,7 @@ export interface MistralChatClientLike {
         temperature: number
         maxTokens: number
       },
-      options?: { timeoutMs?: number; signal?: AbortSignal }
-    ): Promise<{
-      choices: Array<{ message: { content?: unknown }; finishReason?: unknown }>
-      usage?: { promptTokens?: number; completionTokens?: number }
-    }>
+      options?: MistralRequestOptions
+    ): Promise<MistralChatResponse>
   }
 }

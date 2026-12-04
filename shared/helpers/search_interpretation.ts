@@ -8,6 +8,7 @@ import {
   type SearchVocabularyEntry,
 } from '../types/search_interpretation.js'
 import { SEARCH_MAX_QUERY_LENGTH } from '../types/search.js'
+import { toCeiling } from './product_search_params.js'
 import { normalizeSearchTerm } from './search_bar.js'
 
 type JsonSchema = Record<string, unknown>
@@ -27,6 +28,14 @@ export function countWords(query: string | null | undefined): number {
  */
 export function shouldInterpretQuery(query: string | null | undefined): boolean {
   return countWords(query) >= SEARCH_INTERPRETATION_MIN_WORDS
+}
+
+/**
+ * Clé du visiteur pour la limite de débit des appels au modèle : son compte s'il
+ * est connecté, son adresse IP sinon.
+ */
+export function interpretationVisitorKey(userId: number | null | undefined, ip: string): string {
+  return userId ? `search_interpretation_user_${userId}` : `search_interpretation_ip_${ip}`
 }
 
 /** Clé de cache d'une interprétation : requête normalisée (casse, espaces) et langue. */
@@ -101,11 +110,9 @@ export function interpretationUserMessage(request: SearchInterpretationRequest):
   return JSON.stringify({ query, vocabulary })
 }
 
-/** Nombre strictement positif et fini, sinon `null` ; `integer` : arrondi à l'entier inférieur. */
-function positiveNumber(raw: unknown, integer = false): number | null {
-  if (typeof raw !== 'number' || !Number.isFinite(raw)) return null
-  const value = integer ? Math.floor(raw) : raw
-  return value > 0 ? value : null
+/** Plafond rendu par le modèle : un nombre valide (`toCeiling`), sinon `null`. */
+function ceiling(raw: unknown, integer = false): number | null {
+  return typeof raw === 'number' ? toCeiling(raw, integer) : null
 }
 
 /** Identifiants rendus par le modèle qui existent dans `entries`, dédoublonnés. */
@@ -130,7 +137,7 @@ function residualTerm(raw: unknown): string {
 /**
  * Réponse brute du modèle → interprétation sûre. On ne fait **jamais confiance**
  * au modèle : tout identifiant hors référentiel, toute zone inconnue, tout nombre
- * négatif ou non fini est écarté. `null` si la réponse n'est pas un objet.
+ * négatif, non fini ou démesuré est écarté. `null` si la réponse n'est pas un objet.
  */
 export function sanitizeInterpretation(
   raw: unknown,
@@ -141,9 +148,9 @@ export function sanitizeInterpretation(
   const [categoryId = null] = knownIds([raw.categoryId], vocabulary.categories)
   const filters: InterpretedFilters = {
     categoryId,
-    priceMax: positiveNumber(raw.priceMax),
-    moqMax: positiveNumber(raw.moqMax, true),
-    leadTimeMax: positiveNumber(raw.leadTimeMaxDays, true),
+    priceMax: ceiling(raw.priceMax),
+    moqMax: ceiling(raw.moqMax, true),
+    leadTimeMax: ceiling(raw.leadTimeMaxDays, true),
     originZones: knownZones(raw.originZones),
     attributeValueIds: [
       ...knownIds(raw.materialIds, vocabulary.materials),

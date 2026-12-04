@@ -142,4 +142,16 @@ describe('useSearchChips', () => {
       '/fr/products?search=mug&categoryId=3&priceMax=2&originZones=france'
     )
   })
+
+  it('retire une valeur d’une liste écrite avec des crochets (redirection, visite Inertia)', () => {
+    const { remove } = mountHost()
+
+    page.url = '/fr/products?search=mug&originZones%5B0%5D=france&originZones%5B1%5D=europe'
+    remove(CHIPS[4])
+    expect(get.mock.calls[0][0]).toBe('/fr/products?search=mug&originZones=france')
+
+    page.url = '/fr/products?search=mug&attributeValueIds%5B%5D=10&priceMax=2'
+    remove(CHIPS[5])
+    expect(get.mock.calls[1][0]).toBe('/fr/products?search=mug&priceMax=2')
+  })
 })

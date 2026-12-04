@@ -2,12 +2,8 @@ import {
   SEARCH_INTERPRETATION_CACHE_SIZE,
   SEARCH_INTERPRETATION_CACHE_TTL_MS,
   type SearchInterpretation,
+  type SearchInterpretationCacheEntry,
 } from '#shared/types/search_interpretation'
-
-interface CacheEntry {
-  value: SearchInterpretation
-  expiresAt: number
-}
 
 /**
  * Cache en mémoire des interprétations, par (requête normalisée, langue) : la
@@ -18,7 +14,7 @@ interface CacheEntry {
  * (les entrées les plus anciennes sont évincées).
  */
 export default class SearchInterpretationCache {
-  private entries = new Map<string, CacheEntry>()
+  private entries = new Map<string, SearchInterpretationCacheEntry>()
 
   constructor(
     private maxSize: number = SEARCH_INTERPRETATION_CACHE_SIZE,

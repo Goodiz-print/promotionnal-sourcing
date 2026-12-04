@@ -400,6 +400,13 @@ export interface FacetDistributionRequest {
   filter: ProductSearchFilter
   /** Champs de facette demandés (`attributes.color`…), via `facetField`. */
   facets: string[]
+  /**
+   * Classement du catalogue à reproduire (catégories suggérées) : poids du
+   * sémantique et seuil de pertinence. Les documents que le seuil écarte ne sont
+   * pas comptés. Absents : distribution par mots-clés seuls, sans seuil.
+   */
+  semanticRatio?: number
+  rankingScoreThreshold?: number
 }
 
 /** Requête envoyée au moteur (`SearchEngine#search`). */

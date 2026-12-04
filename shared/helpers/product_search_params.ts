@@ -1,5 +1,6 @@
 import { toArray } from './collections.js'
 import {
+  CATALOGUE_CEILING_MAX,
   MOQ_BUCKETS,
   ORIGIN_ZONES,
   PRICE_BUCKETS,
@@ -90,14 +91,21 @@ export function parseAttributeRanges(raw: unknown): AttributeRangeSelectionType[
 }
 
 /**
- * Plafond libre (`priceMax`, `moqMax`, `leadTimeMax`) : nombre fini strictement
- * positif, sinon `null`. `integer` : arrondi à l'entier inférieur (quantités, jours).
+ * Plafond libre valide : nombre fini, strictement positif et au plus
+ * `CATALOGUE_CEILING_MAX`, sinon `null`. `integer` : arrondi à l'entier inférieur
+ * (quantités, jours). Sert l'URL comme la réponse du modèle d'interprétation.
  */
+export function toCeiling(raw: number, integer = false): number | null {
+  const value = integer ? Math.floor(raw) : raw
+  const valid = Number.isFinite(value) && value > 0 && value <= CATALOGUE_CEILING_MAX
+  return valid ? value : null
+}
+
+/** Plafond libre (`priceMax`, `moqMax`, `leadTimeMax`) lu dans la query string. */
 export function parseCeiling(raw: unknown, integer = false): number | null {
   if (typeof raw !== 'string' && typeof raw !== 'number') return null
   if (typeof raw === 'string' && raw.trim() === '') return null
-  const value = integer ? Math.floor(Number(raw)) : Number(raw)
-  return Number.isFinite(value) && value > 0 ? value : null
+  return toCeiling(Number(raw), integer)
 }
 
 /** Tri demandé ; valeur absente ou inconnue → tri par défaut (pertinence). */

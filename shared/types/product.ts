@@ -289,6 +289,13 @@ export type ProductDirectoryFilters = {
   leadTimeMax: number | null
 }
 
+/**
+ * Plus grand plafond accepté : au-delà, la valeur n'a pas de sens métier et
+ * déborderait les colonnes entières de PostgreSQL (`min_quantity`,
+ * `lead_time_days`). Une valeur supérieure est ignorée.
+ */
+export const CATALOGUE_CEILING_MAX = 1_000_000_000
+
 /** Plafonds libres du catalogue : prix du premier palier, MOQ, délai de production (jours). */
 export const CATALOGUE_CEILING_FILTERS = ['priceMax', 'moqMax', 'leadTimeMax'] as const
 

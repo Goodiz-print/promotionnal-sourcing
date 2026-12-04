@@ -57,6 +57,32 @@ test.group('Recherche sans résultat', (group) => {
     assert.equal(await page.getByTestId('search-empty-state').count(), 0)
   })
 
+  test('relâcher une valeur d’un filtre à plusieurs valeurs (provenance)', async ({
+    visit,
+    assert,
+    browserContext,
+  }) => {
+    // Rien tant que « hors Europe » est demandé ; un crayon pour la France seule.
+    handle.engine.respond = ({ filter }) =>
+      filter.originZones?.includes('other') ? { ids: [], total: 0 } : { ids: [productId], total: 1 }
+    await browserContext.loginAs(await seededDevUser('promotionnal-sourcing'))
+    // Forme que la colonne de filtres (visite Inertia) donne aux listes.
+    const page = await visit('/fr/products?search=crayon&originZones[]=france&originZones[]=other')
+
+    const empty = page.getByTestId('search-empty-state')
+    await empty.getByRole('link', { name: 'Sans « Fabriqué hors Europe » (1 produit)' }).click()
+
+    await page.locator('article').first().waitFor({ state: 'visible' })
+    assert.deepEqual(handle.engine.requests.at(-1)?.filter.originZones, ['france'])
+
+    // Persistance : seule la France reste demandée après rechargement.
+    await page.reload()
+    await waitForHydration(page)
+    await page.locator('article').first().waitFor({ state: 'visible' })
+    assert.equal(await page.getByTestId('search-chips').getByRole('listitem').count(), 1)
+    await page.getByTestId('search-chips').getByText('Fabriqué en France').waitFor()
+  })
+
   test('une catégorie suggérée ouvre le catalogue sur cette catégorie', async ({
     visit,
     assert,

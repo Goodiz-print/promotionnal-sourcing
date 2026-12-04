@@ -5,7 +5,7 @@ import CatalogueNumericFacetService from '#services/catalogue_numeric_facet_serv
 import ProductCatalogueService from '#services/product_catalogue_service'
 import ProductSearchService from '#services/product_search_service'
 import { EMPTY_CATALOGUE_FILTERS } from '#shared/helpers/catalogue_filters'
-import type { ProductDirectoryFilters } from '#shared/types/product'
+import { CATALOGUE_CEILING_MAX, type ProductDirectoryFilters } from '#shared/types/product'
 import { installFakeEngine, type FakeEngineHandle } from '#tests/utils/fake_search_engine'
 import { useDatabase } from '#tests/utils/setup'
 
@@ -90,6 +90,39 @@ test.group('Catalogue — plafonds libres (navigation PostgreSQL)', (group) => {
       products.data.map((product: { slug: string }) => product.slug),
       ['stylo-bille-bleu', 'stylo-bille-noir']
     )
+  })
+})
+
+test.group('Catalogue — plafonds libres (valeurs démesurées)', (group) => {
+  useDatabase(group, { seed: 'full' })
+
+  test('un plafond qui déborderait une colonne entière est ignoré, pas une erreur 500', async ({
+    client,
+    assert,
+  }) => {
+    const response = await client
+      .get('/fr/products')
+      .qs({ moqMax: '99999999999', leadTimeMax: '1e300', priceMax: '5000000000' })
+      .withInertia()
+
+    response.assertStatus(200)
+    const { filters, products } = response.inertiaProps
+    assert.isNull(filters.moqMax)
+    assert.isNull(filters.leadTimeMax)
+    assert.isNull(filters.priceMax)
+    assert.lengthOf(products.data, 7)
+  })
+
+  test('le plus grand plafond accepté passe sans erreur', async ({ client, assert }) => {
+    const response = await client
+      .get('/fr/products')
+      .qs({ moqMax: String(CATALOGUE_CEILING_MAX), leadTimeMax: String(CATALOGUE_CEILING_MAX) })
+      .withInertia()
+
+    response.assertStatus(200)
+    assert.equal(response.inertiaProps.filters.moqMax, CATALOGUE_CEILING_MAX)
+    // Seule la casquette a un délai connu.
+    assert.lengthOf(response.inertiaProps.products.data, 1)
   })
 })
 

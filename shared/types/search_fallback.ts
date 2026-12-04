@@ -1,4 +1,6 @@
-import type { ProductType } from './product.js'
+import type { Locale } from './i18n.js'
+import type { ProductDirectoryFilters, ProductType } from './product.js'
+import type { ProductSearchSort } from './search.js'
 import type { SearchFilterChipType } from './search_interpretation.js'
 
 /**
@@ -56,4 +58,19 @@ export const NO_SEARCH_FALLBACK: SearchFallbackType = {
   relaxations: [],
   nearby: [],
   categories: [],
+}
+
+/** Ce qu'il faut savoir de la recherche servie pour proposer des pistes. */
+export interface SearchFallbackContext {
+  filters: ProductDirectoryFilters
+  chips: SearchFilterChipType[]
+  /** Tri demandé : seul le tri par pertinence applique le seuil que « Produits proches » lève. */
+  sort: ProductSearchSort
+  page: number
+  total: number
+  /** La recherche vient d'échouer (moteur injoignable) : ne rien lui redemander. */
+  unavailable: boolean
+  /** Produits déjà affichés : jamais répétés dans « Produits proches ». */
+  shownIds: number[]
+  locale: Locale
 }

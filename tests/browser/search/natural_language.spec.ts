@@ -94,14 +94,16 @@ test.group('Recherche en langage naturel', (group) => {
     assert.equal(param(page, 'categoryId'), String(category.id))
     assert.isUndefined(handle.engine.requests.at(-1)?.filter.priceMax ?? undefined)
 
+    // Une pastille de liste (provenance) ne retire que sa valeur.
+    await page.getByRole('button', { name: 'Retirer le filtre « Fabriqué en France »' }).click()
+    await page.getByText('Fabriqué en France').waitFor({ state: 'detached' })
+    assert.deepEqual(await chipTexts(page), [category.name, 'Fabriqué en Europe'])
+    assert.deepEqual(handle.engine.requests.at(-1)?.filter.originZones, ['europe'])
+
     // Persistance : après rechargement complet, terme et pastilles restantes sont là.
     await page.reload()
     await waitForHydration(page)
-    assert.deepEqual(await chipTexts(page), [
-      category.name,
-      'Fabriqué en France',
-      'Fabriqué en Europe',
-    ])
+    assert.deepEqual(await chipTexts(page), [category.name, 'Fabriqué en Europe'])
     assert.equal(await searchField(page).inputValue(), 'crayon')
     // Recharger ne réinterprète rien : l'URL ne demande plus d'interprétation.
     assert.lengthOf(fake.interpreter.calls, 1)
@@ -169,5 +171,37 @@ test.group('Recherche en langage naturel', (group) => {
     await page.reload()
     await waitForHydration(page)
     assert.deepEqual(await chipTexts(page), ['Prix max. 2 €'])
+  })
+
+  test('listes écrites par la colonne de filtres (`x[]=`) : pastilles retirables une à une', async ({
+    visit,
+    assert,
+    browserContext,
+  }) => {
+    await browserContext.loginAs(await seededDevUser('promotionnal-sourcing'))
+    // Forme que la colonne de filtres (visite Inertia) donne aux listes.
+    const page = await visit(
+      '/fr/products?search=crayon&originZones[]=france&originZones[]=europe&ecoOnly=true'
+    )
+
+    await page.getByTestId('search-chips').waitFor({ state: 'visible' })
+    assert.deepEqual(await chipTexts(page), [
+      'Fabriqué en France',
+      'Fabriqué en Europe',
+      'Éco-responsable',
+    ])
+
+    await page.getByRole('button', { name: 'Retirer le filtre « Fabriqué en France »' }).click()
+    await page
+      .getByTestId('search-chips')
+      .getByText('Fabriqué en France')
+      .waitFor({ state: 'detached' })
+    assert.deepEqual(await chipTexts(page), ['Fabriqué en Europe', 'Éco-responsable'])
+    assert.deepEqual(handle.engine.requests.at(-1)?.filter.originZones, ['europe'])
+
+    // Persistance : le filtre retiré ne revient pas au rechargement.
+    await page.reload()
+    await waitForHydration(page)
+    assert.deepEqual(await chipTexts(page), ['Fabriqué en Europe', 'Éco-responsable'])
   })
 })

@@ -361,20 +361,13 @@ export default class MeilisearchEngine extends SearchEngine {
   async search(request: ProductSearchRequest): Promise<ProductSearchHits> {
     // Pas de `ensureIndex` : une recherche ne crée rien. Un index absent (pas
     // encore de `search:reindex`) est une erreur que l'appelant traite en repli.
-    // Hybride seulement si le sémantique pèse et que l'embedder existe : sinon
-    // Meilisearch n'appelle pas l'API d'embeddings.
-    const hybrid =
-      request.semanticRatio > 0 && searchConfig.embedder.enabled
-        ? { embedder: SEARCH_EMBEDDER, semanticRatio: request.semanticRatio }
-        : undefined
-
     const response = await this.client.index(searchConfig.index).search(request.query, {
       filter: buildProductFilter(request.filter),
       page: request.page,
       hitsPerPage: request.perPage,
       attributesToRetrieve: ['id'],
       showRankingScore: true,
-      ...(hybrid ? { hybrid } : {}),
+      ...this.hybridOptions(request.semanticRatio),
       ...this.rankingOptions(request),
     })
 
@@ -394,6 +387,10 @@ export default class MeilisearchEngine extends SearchEngine {
       filter: buildProductFilter(request.filter),
       facets: request.facets,
       limit: 0,
+      // Classement du catalogue, quand l'appelant le demande : mêmes documents
+      // comptés que ceux que la recherche renverrait.
+      ...this.hybridOptions(request.semanticRatio ?? 0),
+      ...this.rankingOptions(request),
     })
 
     return response.facetDistribution ?? {}
@@ -479,7 +476,16 @@ export default class MeilisearchEngine extends SearchEngine {
    * classement par pertinence : sous un tri explicite (prix, nouveautés),
    * l'utilisateur demande toute la liste dans cet ordre.
    */
-  private rankingOptions(request: ProductSearchRequest) {
+  /**
+   * Recherche hybride seulement si le sémantique pèse et que l'embedder existe :
+   * sinon Meilisearch n'appelle pas l'API d'embeddings.
+   */
+  private hybridOptions(semanticRatio: number) {
+    const hybrid = semanticRatio > 0 && searchConfig.embedder.enabled
+    return hybrid ? { hybrid: { embedder: SEARCH_EMBEDDER, semanticRatio } } : {}
+  }
+
+  private rankingOptions(request: Pick<ProductSearchRequest, 'sort' | 'rankingScoreThreshold'>) {
     const sort = buildProductSort(request.sort)
     if (sort) return { sort }
     const threshold = request.rankingScoreThreshold ?? 0

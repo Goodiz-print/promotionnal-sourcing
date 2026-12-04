@@ -1,3 +1,4 @@
+import type { AiCallStatus, TranslationUsage } from './ai.js'
 import type { OriginZone, ProductDirectoryFilters } from './product.js'
 
 /**
@@ -18,6 +19,13 @@ export const SEARCH_INTERPRETATION_CACHE_TTL_MS = 60 * 60 * 1000
 
 /** Nombre d'interprétations gardées en cache (les plus anciennes sont évincées). */
 export const SEARCH_INTERPRETATION_CACHE_SIZE = 500
+
+/**
+ * Appels au modèle autorisés par visiteur (compte, ou adresse IP à défaut) : une
+ * validation humaine en demande quelques-uns par minute, un script des centaines.
+ * Au-delà, la recherche simple est servie. Une phrase déjà en cache ne compte pas.
+ */
+export const SEARCH_INTERPRETATION_RATE = { requests: 10, duration: '1 min' } as const
 
 /** Paramètre d'URL qui demande l'interprétation (posé par la barre à la validation). */
 export const SEARCH_INTERPRET_PARAM = 'interpret'
@@ -114,4 +122,37 @@ export interface SearchFilterLabels {
   attributeValues: Record<number, string>
   certifications: Record<number, string>
   markingTechniques: Record<number, string>
+}
+
+/** Une interprétation en cache et son échéance (horodatage en millisecondes). */
+export interface SearchInterpretationCacheEntry {
+  value: SearchInterpretation
+  expiresAt: number
+}
+
+/** Restriction d'une lecture de libellés : par identifiants, ou par attribut (ses valeurs). */
+export interface SearchLabelScope {
+  ids?: number[]
+  attributeSlug?: string
+}
+
+/** Filtres qui référencent des entités du référentiel (leurs libellés font les pastilles). */
+export type LabelledFilters = Pick<
+  ProductDirectoryFilters,
+  'categoryId' | 'attributeValueIds' | 'certificationIds' | 'markingTechniqueIds'
+>
+
+/** Suivi d'un appel au modèle d'interprétation : tokens à remplir, signal d'interruption. */
+export interface SearchInterpreterCall {
+  usage: TranslationUsage
+  signal: AbortSignal
+}
+
+/** Issue d'un appel au modèle d'interprétation, telle qu'elle est tracée dans `ai_calls`. */
+export interface SearchInterpreterCallOutcome {
+  locale: string
+  usage: TranslationUsage
+  durationMs: number
+  status: AiCallStatus
+  error: string | null
 }

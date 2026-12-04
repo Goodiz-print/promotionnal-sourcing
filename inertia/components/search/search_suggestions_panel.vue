@@ -8,6 +8,11 @@ import { useI18n } from '~/i18n'
  * récentes puis recherches populaires. Liste `listbox` pilotée au clavier par le
  * champ (`aria-activedescendant`) : les index suivent l'ordre d'affichage,
  * récentes d'abord. `inline` : rendu dans le flux (recherche plein écran).
+ *
+ * `mousedown` est neutralisé sur le panneau : le champ garde le focus pendant le
+ * clic. Sans cela, les navigateurs qui ne donnent pas le focus à un bouton cliqué
+ * (Safari, Firefox sur macOS) feraient perdre le focus au formulaire, le panneau
+ * se fermerait et le clic n'aboutirait jamais.
  */
 const props = defineProps<{
   listId: string
@@ -43,6 +48,7 @@ const groups = computed(() =>
         ? 'mt-3'
         : 'absolute inset-x-0 top-full z-40 mt-2 rounded-xl border border-hairline shadow-elevation-3'
     "
+    @mousedown.prevent
   >
     <div
       v-for="group in groups"

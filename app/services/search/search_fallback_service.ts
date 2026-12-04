@@ -5,28 +5,15 @@ import ProductTransformer from '#transformers/product_transformer'
 import { needsSearchFallback, suggestedCategories } from '#shared/helpers/search_fallback'
 import type { Locale } from '#shared/types/i18n'
 import type { ProductDirectoryFilters } from '#shared/types/product'
-import { DEFAULT_PRODUCT_SEARCH_SORT, type ProductSearchSort } from '#shared/types/search'
+import { DEFAULT_PRODUCT_SEARCH_SORT } from '#shared/types/search'
 import {
   NO_SEARCH_FALLBACK,
   SEARCH_NEARBY_LIMIT,
   SEARCH_SUGGESTED_CATEGORIES,
+  type SearchFallbackContext,
   type SearchFallbackType,
   type SuggestedCategoryType,
 } from '#shared/types/search_fallback'
-import type { SearchFilterChipType } from '#shared/types/search_interpretation'
-
-/** Ce qu'il faut savoir de la recherche servie pour proposer des pistes. */
-export interface SearchFallbackContext {
-  filters: ProductDirectoryFilters
-  chips: SearchFilterChipType[]
-  /** Tri demandé : seul le tri par pertinence applique le seuil que « Produits proches » lève. */
-  sort: ProductSearchSort
-  page: number
-  total: number
-  /** Produits déjà affichés : jamais répétés dans « Produits proches ». */
-  shownIds: number[]
-  locale: Locale
-}
 
 /**
  * Pistes proposées quand une recherche trouve peu ou rien (lot 2) :
@@ -37,7 +24,8 @@ export interface SearchFallbackContext {
  * - **catégories suggérées** : là où la requête, sans filtre, trouve des produits.
  *
  * Aucune piste (`NO_SEARCH_FALLBACK`) quand la recherche se suffit (assez de
- * résultats, pas de terme, page suivante) ou que le moteur est indisponible :
+ * résultats, pas de terme, page suivante) ou que le moteur est indisponible —
+ * inerte, ou injoignable pour la recherche qu'on vient de servir (`unavailable`) :
  * aucun appel au moteur n'est fait. Jamais `null` : une prop Inertia absente
  * d'une visite partielle garderait les pistes de la recherche précédente.
  */
@@ -50,7 +38,9 @@ export default class SearchFallbackService {
 
   async forCatalogue(context: SearchFallbackContext): Promise<SearchFallbackType> {
     const { filters, chips, sort, page, total, shownIds, locale } = context
-    if (!this.productSearch.enabled || !needsSearchFallback(filters, page, total)) {
+    // Recherche qui vient d'échouer : le moteur ne répondra pas mieux aux comptages.
+    const available = this.productSearch.enabled && !context.unavailable
+    if (!available || !needsSearchFallback(filters, page, total)) {
       return NO_SEARCH_FALLBACK
     }
 

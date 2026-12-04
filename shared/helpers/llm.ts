@@ -112,6 +112,19 @@ export function claudeText(blocks: ReadonlyArray<{ type: string; text?: unknown 
     .join('')
 }
 
+/**
+ * Tokens consommés tels que l'API Mistral les rend (`usage` de la réponse) ; zéro
+ * quand elle ne les donne pas.
+ */
+export function mistralUsage(response: {
+  usage?: { promptTokens?: number; completionTokens?: number }
+}): TranslationUsage {
+  return {
+    promptTokens: response.usage?.promptTokens ?? 0,
+    completionTokens: response.usage?.completionTokens ?? 0,
+  }
+}
+
 /** Type MIME tel que l'attend l'API Claude, ou `null` s'il n'est pas accepté. */
 export function claudeImageMediaType(mimeType: string): ClaudeImageMediaType | null {
   return CLAUDE_IMAGE_MEDIA_TYPES.find((type) => type === mimeType) ?? null

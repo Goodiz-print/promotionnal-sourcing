@@ -44,3 +44,19 @@ export function addRecentSearch(
   const others = recent.filter((existing) => existing.toLowerCase() !== added.toLowerCase())
   return [added, ...others].slice(0, limit)
 }
+
+/**
+ * Recherches récentes d'un utilisateur connecté : celles du journal (`fromServer`,
+ * la plus récente d'abord), précédées de celles validées depuis l'ouverture de la
+ * page (`pending`, la plus récente d'abord) que le journal, écrit de façon
+ * asynchrone, ne contient peut-être pas encore.
+ */
+export function mergeRecentSearches(
+  fromServer: readonly string[],
+  pending: readonly string[],
+  limit: number = SEARCH_SUGGESTION_LIMIT
+): string[] {
+  return [...pending]
+    .reverse()
+    .reduce<string[]>((list, term) => addRecentSearch(list, term, limit), [...fromServer])
+}

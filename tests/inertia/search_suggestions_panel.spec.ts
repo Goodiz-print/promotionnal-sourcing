@@ -86,4 +86,17 @@ describe('SearchSuggestionsPanel', () => {
     expect(mountPanel().classes()).toContain('absolute')
     expect(mountPanel({ inline: true }).classes()).not.toContain('absolute')
   })
+
+  it('le clic ne fait pas perdre le focus au champ (Safari ne focalise pas un bouton cliqué)', () => {
+    const wrapper = mountPanel({ clearable: true })
+    const pressed = (selector: string) => {
+      const event = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
+      wrapper.get(selector).element.dispatchEvent(event)
+      return event.defaultPrevented
+    }
+
+    // `mousedown` neutralisé : le champ garde le focus, le panneau reste ouvert jusqu'au clic.
+    expect(pressed('[role="option"]')).toBe(true)
+    expect(pressed('[data-testid="search-suggestions-recent"] button')).toBe(true)
+  })
 })

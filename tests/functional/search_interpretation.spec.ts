@@ -9,11 +9,13 @@ import SearchInterpretationService from '#services/search/search_interpretation_
 import SearchReferenceService from '#services/search/search_reference_service'
 import { EMPTY_CATALOGUE_FILTERS } from '#shared/helpers/catalogue_filters'
 import type { ProductDirectoryFilters } from '#shared/types/product'
+import { SEARCH_INTERPRETATION_RATE } from '#shared/types/search_interpretation'
 import { installFakeEngine, type FakeEngineHandle } from '#tests/utils/fake_search_engine'
 import { rawInterpretation, useFakeInterpreter } from '#tests/utils/fake_search_query_interpreter'
 import { useDatabase } from '#tests/utils/setup'
 
 const PHRASE = 'crayon moins de 2 € fabriqué en Europe'
+const VISITOR = 'search_interpretation_ip_test'
 
 async function aiCalls() {
   return db.from('ai_calls').where('service', 'search_interpretation').orderBy('id')
@@ -133,12 +135,12 @@ test.group('Recherche — interprétation de la requête (service)', (group) => 
 
   async function interpret(query: string | null, locale = 'fr') {
     const interpretation = await service()
-    return interpretation.interpret(query, locale)
+    return interpretation.interpret(query, locale, VISITOR)
   }
 
   async function apply(filters: ProductDirectoryFilters) {
     const interpretation = await service()
-    return interpretation.apply(filters, 'fr')
+    return interpretation.apply(filters, 'fr', VISITOR)
   }
 
   test('extrait les filtres, donne le référentiel au modèle et trace l’appel', async ({
@@ -192,7 +194,7 @@ test.group('Recherche — interprétation de la requête (service)', (group) => 
 
     const interpretation = await service()
 
-    assert.isNull(await interpretation.interpret(PHRASE, 'fr'))
+    assert.isNull(await interpretation.interpret(PHRASE, 'fr', VISITOR))
     assert.isFalse(interpretation.enabled)
     assert.lengthOf(fake.interpreter.calls, 0)
     assert.lengthOf(await aiCalls(), 0)
@@ -208,9 +210,9 @@ test.group('Recherche — interprétation de la requête (service)', (group) => 
   test('moins de trois mots, ou pas de terme : aucun appel', async ({ assert }) => {
     const interpretation = await service()
 
-    assert.isNull(await interpretation.interpret('crayon bleu', 'fr'))
-    assert.isNull(await interpretation.interpret('  ', 'fr'))
-    assert.isNull(await interpretation.interpret(null, 'fr'))
+    assert.isNull(await interpretation.interpret('crayon bleu', 'fr', VISITOR))
+    assert.isNull(await interpretation.interpret('  ', 'fr', VISITOR))
+    assert.isNull(await interpretation.interpret(null, 'fr', VISITOR))
     assert.lengthOf(fake.interpreter.calls, 0)
   })
 
@@ -220,14 +222,14 @@ test.group('Recherche — interprétation de la requête (service)', (group) => 
     fake.interpreter.response = rawInterpretation({ term: 'crayon', priceMax: 2 })
     const interpretation = await service()
 
-    const first = await interpretation.interpret(PHRASE, 'fr')
-    const again = await interpretation.interpret(`  ${PHRASE.toUpperCase()} `, 'fr')
+    const first = await interpretation.interpret(PHRASE, 'fr', VISITOR)
+    const again = await interpretation.interpret(`  ${PHRASE.toUpperCase()} `, 'fr', VISITOR)
     assert.deepEqual(again, first)
     assert.lengthOf(fake.interpreter.calls, 1)
     assert.lengthOf(await aiCalls(), 1)
 
     // Autre langue : autre référentiel, autre appel.
-    await interpretation.interpret(PHRASE, 'en')
+    await interpretation.interpret(PHRASE, 'en', VISITOR)
     assert.lengthOf(fake.interpreter.calls, 2)
   })
 
@@ -256,7 +258,7 @@ test.group('Recherche — interprétation de la requête (service)', (group) => 
     fake.interpreter.response = new Error('provider down')
     const interpretation = await service()
 
-    assert.isNull(await interpretation.interpret(PHRASE, 'fr'))
+    assert.isNull(await interpretation.interpret(PHRASE, 'fr', VISITOR))
 
     const [logged] = await aiCalls()
     assert.equal(logged.status, 'failed')
@@ -265,7 +267,7 @@ test.group('Recherche — interprétation de la requête (service)', (group) => 
 
     // Le fournisseur revient : la requête est retentée.
     fake.interpreter.response = rawInterpretation({ term: 'crayon', priceMax: 2 })
-    const retried = await interpretation.interpret(PHRASE, 'fr')
+    const retried = await interpretation.interpret(PHRASE, 'fr', VISITOR)
     assert.equal(retried!.filters.priceMax, 2)
     assert.lengthOf(fake.interpreter.calls, 2)
   })
@@ -297,6 +299,47 @@ test.group('Recherche — interprétation de la requête (service)', (group) => 
     assert.equal(logged.status, 'failed')
     assert.match(logged.error, /timed out after 20 ms/)
     assert.equal(fake.cache.size, 0)
+  })
+
+  test('débit du visiteur dépassé : plus d’appel au modèle, la recherche simple est servie', async ({
+    assert,
+  }) => {
+    fake.interpreter.response = rawInterpretation({ term: 'crayon', priceMax: 2 })
+    const interpretation = await service()
+    const phrase = (index: number) => `crayon pas cher numéro ${index}`
+
+    // Phrases toutes différentes : le cache ne protège pas, la limite si.
+    const allowed = await Promise.all(
+      Array.from({ length: SEARCH_INTERPRETATION_RATE.requests }, (_, index) =>
+        interpretation.interpret(phrase(index), 'fr', VISITOR)
+      )
+    )
+    assert.isTrue(allowed.every((result) => result !== null))
+
+    assert.isNull(await interpretation.interpret(phrase(99), 'fr', VISITOR))
+    assert.lengthOf(fake.interpreter.calls, SEARCH_INTERPRETATION_RATE.requests)
+    assert.lengthOf(await aiCalls(), SEARCH_INTERPRETATION_RATE.requests)
+
+    // Une phrase déjà en cache reste servie, et un autre visiteur n'est pas pénalisé.
+    assert.isNotNull(await interpretation.interpret(phrase(0), 'fr', VISITOR))
+    assert.isNotNull(
+      await interpretation.interpret(phrase(99), 'fr', 'search_interpretation_ip_other')
+    )
+  })
+
+  test('un plafond démesuré rendu par le modèle est écarté', async ({ assert }) => {
+    fake.interpreter.response = rawInterpretation({
+      term: 'crayon',
+      priceMax: 2,
+      moqMax: 99_999_999_999,
+      leadTimeMaxDays: 1e300,
+    })
+
+    const interpretation = await interpret(PHRASE)
+
+    assert.equal(interpretation!.filters.priceMax, 2)
+    assert.isNull(interpretation!.filters.moqMax)
+    assert.isNull(interpretation!.filters.leadTimeMax)
   })
 
   test('apply ajoute les filtres extraits à ceux de l’URL', async ({ assert }) => {
@@ -462,6 +505,36 @@ test.group('Recherche — interprétation à la validation (catalogue)', (group)
     response.assertStatus(200)
     assert.equal(response.inertiaProps.filters.search, PHRASE)
     assert.deepEqual(response.inertiaProps.searchChips, [])
+  })
+
+  test('route publique : au-delà du débit, la phrase n’est plus envoyée au modèle', async ({
+    client,
+    assert,
+  }) => {
+    fake.interpreter.response = rawInterpretation({ term: 'crayon', priceMax: 2 })
+    const validate = (index: number) =>
+      client
+        .get('/fr/products')
+        .qs({ search: `crayon pas cher numéro ${index}`, interpret: '1' })
+        .redirects(0)
+
+    const targets: URL[] = []
+    // eslint-disable-next-line no-restricted-syntax -- requêtes séquentielles : le compteur doit s'incrémenter une à une.
+    for (let index = 0; index <= SEARCH_INTERPRETATION_RATE.requests; index++) {
+      const response = await validate(index)
+      response.assertStatus(302)
+      targets.push(location(response))
+    }
+
+    assert.lengthOf(fake.interpreter.calls, SEARCH_INTERPRETATION_RATE.requests)
+    assert.equal(targets[0].searchParams.get('priceMax'), '2')
+    // La dernière validation retombe sur la recherche simple, sans erreur.
+    const last = targets.at(-1)!
+    assert.isFalse(last.searchParams.has('priceMax'))
+    assert.equal(
+      last.searchParams.get('search'),
+      `crayon pas cher numéro ${SEARCH_INTERPRETATION_RATE.requests}`
+    )
   })
 
   test('la barre sait si l’interprétation est disponible (prop partagée)', async ({
