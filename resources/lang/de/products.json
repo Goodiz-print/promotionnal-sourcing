@@ -245,6 +245,14 @@
     "disabled": "Die Bildsuche ist derzeit nicht verfügbar.",
     "invalid": "Diese Datei ist kein verwendbares Bild.",
     "failed": "Wir konnten dieses Foto nicht analysieren. Versuchen Sie es erneut oder geben Sie Ihre Suche ein.",
-    "privacy": "Der Server speichert das Foto nicht; es wird von unserem KI-Dienstleister analysiert."
+    "privacy": "Das Foto wird nicht gespeichert: Es wird von unserem KI-Dienstleister analysiert, und nur ein digitaler Fingerabdruck (aus dem sich kein Bild wiederherstellen lässt) wird eine Stunde lang aufbewahrt, um Ihre Suche zu verfeinern.",
+    "drop": "Foto hierher ziehen",
+    "choose": "Foto auswählen",
+    "capture": "Foto aufnehmen",
+    "loginPrompt": "Melden Sie sich an, um anhand eines Fotos zu suchen.",
+    "chip": "Foto",
+    "removeChip": "Foto aus der Suche entfernen",
+    "similarity": "Ergebnisse, die Ihrem Foto optisch ähneln. Geben Sie Text ein oder nutzen Sie die Filter, um die Suche zu verfeinern.",
+    "expired": "Diese Fotosuche ist abgelaufen. Senden Sie das Foto erneut, um sie neu zu starten."
   }
 }

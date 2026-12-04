@@ -245,6 +245,14 @@
     "disabled": "La búsqueda por imagen no está disponible por el momento.",
     "invalid": "Este archivo no es una imagen utilizable.",
     "failed": "No hemos podido analizar esta foto. Inténtalo de nuevo o escribe tu búsqueda.",
-    "privacy": "El servidor no conserva la foto; la analiza nuestro proveedor de IA."
+    "privacy": "La foto no se conserva: la analiza nuestro proveedor de IA, y solo se guarda durante una hora una huella digital (que no puede reconvertirse en imagen) para afinar tu búsqueda.",
+    "drop": "Arrastra una foto aquí",
+    "choose": "Elegir una foto",
+    "capture": "Hacer una foto",
+    "loginPrompt": "Inicia sesión para buscar a partir de una foto.",
+    "chip": "Foto",
+    "removeChip": "Quitar la foto de la búsqueda",
+    "similarity": "Resultados visualmente parecidos a tu foto. Escribe texto o usa los filtros para afinar.",
+    "expired": "Esta búsqueda por foto ha caducado. Vuelve a enviar la foto para relanzarla."
   }
 }

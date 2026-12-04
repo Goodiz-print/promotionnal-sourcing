@@ -469,12 +469,86 @@ Chaque recherche significative d'un client est enregistrée dans `search_events`
 
 **RGPD** : `PurgeSearchEventsJob` (planifié chaque nuit, `start/scheduler.ts`) détache les événements de plus de **90 jours** de leur utilisateur (`user_id` → `NULL`) et supprime ceux de plus de **24 mois**. Les durées sont dans `shared/types/search_event.ts`. La politique de confidentialité (9 langues) mentionne cette collecte, sa base légale (intérêt légitime) et ses durées. Un terme saisi peut contenir une donnée personnelle : c'est la raison de la rétention bornée.
 
-## Recherche par image
+## Recherche par image (lot 3)
 
-Un acheteur connecté envoie une photo (`POST /:locale/products/image-search`). `ImageSearchService` la normalise (JPEG, 1024 px max, sans métadonnées), `ImageDescriptionProvider` (Claude si `ANTHROPIC_API_KEY` est présente, sinon Mistral Pixtral ; lié dans `providers/ai_provider.ts`, ADR 0006) la décrit en mots-clés, puis l'acheteur est redirigé vers `products.index?search=…` (un flash de session signale que le terme vient d'une photo). La recherche hybride ci-dessus fait le reste : aucun vecteur d'image, aucune réindexation. L'image n'est jamais stockée. Activation : `AI_VISION_ENABLED` + une clé de fournisseur (`ANTHROPIC_API_KEY`, sinon `MISTRAL_API_KEY`). Ce choix ne concerne pas les embeddings ci-dessus : Claude n'a pas d'API d'embeddings, ils restent pilotés par `AI_PROVIDER`. Le journal des recherches note ces requêtes avec la source `catalogue_image`. Évolution possible si la précision visuelle ne suffit pas : embeddings d'image (type CLIP) et second embedder Meilisearch.
+Un acheteur connecté (e-mail vérifié) envoie une photo depuis la barre de recherche. Deux traitements partent **en parallèle** ; la photo n'est jamais conservée. Décision d'architecture : [ADR 0007](adr/0007-similarite-image-vecteurs-application.md).
+
+| Traitement              | Qui                                                                       | Résultat                                                                                        |
+| ----------------------- | ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| **Similarité visuelle** | `ImageEmbeddingProvider#embedImage`                                       | vecteur de la photo, comparé aux vecteurs des images du catalogue (embedder `image` de l'index) |
+| **Description**         | `ImageDescriptionProvider#describe` (Claude ou Mistral Pixtral, ADR 0006) | mots-clés, et filtres déduits : catégorie, couleur, matière                                     |
+
+### Parcours
+
+1. `POST /:locale/products/image-search` (`ProductImageSearchController`, connecté + e-mail vérifié, quota `imageSearchThrottle`) → `ImageSearchService#start` : normalisation (`ImageNormalizer` : JPEG, 1024 px max, sans métadonnées), puis vecteur et description en parallèle.
+2. Une **session** est créée dans `image_search_sessions` : le vecteur (ou `NULL`), le modèle, les filtres déduits, pour une heure, liée à l'utilisateur.
+3. Redirection vers `products.index?image=<uuid>` avec les filtres déduits dans l'URL (`imageSearchQuery`) : ils deviennent des pastilles ordinaires, retirables une à une.
+4. `ProductsController#index` lit le jeton (`filters.imageSearchId`), `ImageSearchService#resolve` retrouve la session, et la page est servie par `ProductSearchService#similar` (recherche purement vectorielle, filtres du catalogue appliqués, rechargement PostgreSQL).
+
+### Deux modes
+
+| Mode         | Quand                                         | Ce qui est cherché                                                                                         |
+| ------------ | --------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `similarity` | `IMAGE_EMBEDDING_ENABLED` et vecteur obtenu   | le vecteur de la photo ; pas de terme dans l'URL                                                           |
+| `keywords`   | similarité éteinte, ou vectorisation en échec | les mots-clés de la description, posés comme terme (`search=…`) modifiable — comportement d'avant le lot 3 |
+
+Les deux traitements se couvrent : description en échec, la similarité sert seule (sans filtre déduit) ; vectorisation en échec, la description sert de terme ; les deux en échec, l'envoi est refusé avec un message. La fonction est disponible dès que l'un des deux est actif (`isImageSearchAvailable`).
+
+### Image + texte
+
+Sur une page qui porte `image=<uuid>`, le texte saisi dans la barre et les facettes **affinent** la photo, sans la renvoyer :
+
+- **texte** : `ImageSearchService#queryVector` projette le terme dans l'espace des images (`embedText`) et le combine au vecteur de la photo — `combineVectors` (`shared/helpers/vectors.ts`) : chaque vecteur normalisé, `(1 − w) × photo + w × texte`, résultat renormalisé ; `w` = `SEARCH_IMAGE_TEXT_WEIGHT` (0,35). Texte non vectorisable : la photo seule ;
+- **filtres** : appliqués par le moteur puis revérifiés sur PostgreSQL, comme pour toute recherche ;
+- le jeton fait partie des filtres du catalogue (`ProductDirectoryFilters.imageSearchId`, paramètre `image`) : filtres, tri, pagination et frappe le conservent. « Réinitialiser » et le retrait de la pastille l'enlèvent.
+
+Chaque pause de frappe sur une photo coûte un appel `embedText`. Les pistes « zéro résultat » du lot 2 (calculées sur le terme) ne sont pas proposées en mode `similarity`.
+
+### Sessions (`image_search_sessions`)
+
+`id` (UUID, le jeton), `user_id`, `embedding` (`real[]`, `NULL` en mode `keywords`), `model`, `filters` (`jsonb`), `expires_at`. Le jeton n'est honoré que pour **l'utilisateur qui l'a créé** et pendant une heure (`IMAGE_SEARCH_SESSION_TTL_MINUTES`) : un lien copié ne donne rien à un autre compte ni à un visiteur anonyme — la page le signale (`imageSearch.expired`) et sert la recherche sans la photo. Purge chaque nuit à 3 h 55 (`PurgeImageSearchSessionsJob`) ; la suppression du compte supprime ses sessions.
+
+### Vecteurs du catalogue
+
+- **Fournisseur** : `ImageEmbeddingProvider` (classe abstraite, `app/services/image_embedding/`), liée dans `providers/ai_provider.ts` à `MistralImageEmbeddingProvider` (`IMAGE_EMBEDDING_ENABLED=true`) ou `NullImageEmbeddingProvider` (défaut).
+- **Table** `product_image_embeddings` : `product_image_id` (unique), `model`, `checksum` (empreinte du fichier, `storage_objects.checksum`), `embedding`.
+- **Images indexées** : rôles `primary` et `view`, fichier prêt sur Cellar. Pas `lifestyle`, `marked`, ni une image sans rôle ou sans fichier chez nous.
+- **Déclenchement** : `ProductChanged` → `SearchSyncService#queueImageEmbeddings` → `EmbedProductImagesJob` → `ImageEmbeddingService#syncProduct`. Un vecteur n'est recalculé que si l'empreinte ou le modèle a changé ; ceux des images retirées ou qui ont changé de rôle sont supprimés. Si quelque chose a changé, le produit est réindexé.
+- **Index** : `ProductIndexService` ajoute `_vectors.image` à chaque document — un vecteur par image, ou `null`. Second embedder `image`, source `userProvided`, dans `productIndexSettings` (`buildEmbedders`).
+- **Rattrapage** : `node ace search:embed-images` (sûr à relancer), puis `node ace search:reindex` à la première activation pour que l'index déclare l'embedder.
+
+### Configuration
+
+| Variable                                | Rôle                                                                                                              |
+| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `IMAGE_EMBEDDING_ENABLED`               | active la similarité (défaut : éteinte). Sans modèle ou sans `MISTRAL_API_KEY`, l'application refuse de démarrer. |
+| `MISTRAL_IMAGE_EMBED_MODEL`             | identifiant du modèle — **aucune valeur par défaut**                                                              |
+| `MISTRAL_IMAGE_EMBED_URL`               | endpoint d'embeddings (défaut : API Mistral) ; permet un déploiement privé du modèle                              |
+| `SEARCH_IMAGE_TEXT_WEIGHT`              | poids du texte qui affine une photo (0,35)                                                                        |
+| `SEARCH_IMAGE_SCORE_THRESHOLD`          | score minimal d'un résultat (0 : pas de seuil)                                                                    |
+| `IMAGE_EMBEDDING_SCORE_MEAN` / `_SIGMA` | distribution des scores bruts, pour le recalage Meilisearch                                                       |
+| `AI_VISION_ENABLED`                     | description de la photo (mots-clés et filtres déduits)                                                            |
+
+⚠️ **État au 2026-12-04** : l'exposition de Mistral Multimodal Embed par l'API hébergée n'a pas pu être confirmée dans la documentation officielle. Le pilote Mistral n'a jamais été exécuté contre l'API réelle (format de l'entrée image supposé). La similarité est donc livrée **éteinte** : en production, la recherche par image fonctionne en mode `keywords`. Avant de l'activer : confirmer le modèle et son format d'entrée, puis mesurer les scores (`search:evaluate`) pour fixer distribution et seuil — un second embedder a sa propre distribution, sans rapport avec celle du texte.
+
+### Interface
+
+- **Bouton appareil photo** dans la barre (variantes barre du haut et plein écran mobile) : il ouvre un panneau — zone de dépôt, « Choisir une photo », « Prendre une photo » sur mobile (`capture="environment"`). Déposer une image sur la barre lance aussi l'envoi. Pas de coller.
+- **Accès** (prop partagée `imageSearchAccess`) : `off` (fonction indisponible ou e-mail non vérifié : pas de bouton), `login` (visiteur anonyme : le bouton invite à se connecter), `enabled`.
+- **Pastille « photo »** sous la barre, avec une miniature fabriquée dans le navigateur et gardée en `sessionStorage` : elle ne vient jamais du serveur, qui n'a pas la photo. La retirer enlève `image` de l'URL.
+- **Bandeau** du catalogue selon le mode (prop `imageSearch` : `active`, `mode`, `expired`).
+
+### Journal et données personnelles
+
+Une recherche attachée à une photo est journalisée avec la source `catalogue_image` (mode `semantic` par similarité, même sans terme) ; le jeton de session n'est jamais enregistré. La photo est transmise au prestataire d'IA et n'est pas conservée ; seul son vecteur — non réversible en image — est gardé une heure. La mention affichée dans le panneau d'envoi le dit.
+
+### Jeu de requêtes image
+
+`search:evaluate` rejoue, en plus du jeu texte, des requêtes de famille `image` : celles du jeu versionné (un texte projeté dans l'espace des images, `img-texte-*`) et, dérivées de l'index, une requête par fiche qui a une image vectorisée — elle doit se retrouver **elle-même** en tête (`img-self-<slug>`). Leurs scores sont affichés : c'est la mesure de la distribution de l'embedder `image`. Elles sont ignorées tant que la similarité est éteinte ou que les fiches attendues n'ont pas d'image vectorisée (le seed n'a pas de photos).
 
 ## Tests
 
+- Lot 3 (recherche par image) : `tests/unit/{vectors,image_search_helper,image_embedding_helper,image_embedding_providers,claude_image_description_provider,mistral_image_description_provider}.spec.ts` ; `tests/functional/image_search.spec.ts` (route, sessions, catalogue par vecteur, image + texte, journal) et `tests/functional/image_embedding.spec.ts` (vectorisation du catalogue, job, commande, documents d'index, évaluation) — fournisseurs remplacés par `FakeImageEmbeddingProvider` et `FakeImageDescriptionProvider`, moteur par `FakeSearchEngine` (`vectorRequests`) ; composants et parcours navigateur : `tests/inertia/` et `tests/browser/search/image_search.spec.ts`.
 - Lot 2 (langage naturel, zéro résultat, suggestions) : `tests/unit/{search_interpretation,search_chips,search_fallback_helper,recent_searches,async_helpers,search_interpretation_cache,claude_search_query_interpreter,mistral_search_query_interpreter}.spec.ts` ; `tests/functional/{product_ceiling_filters,search_interpretation,search_fallback,search_suggestions}.spec.ts` (services contre PostgreSQL avec `FakeSearchEngine`, modèle remplacé par `FakeSearchQueryInterpreter`) ; `tests/inertia/{search_filter_chips,search_suggestions_panel,search_empty_state}.spec.ts` ; parcours `tests/browser/search/{natural_language,zero_results,suggestions}.spec.ts`.
 - Barre de recherche : `tests/unit/{search_bar,catalogue_filters,product_search_params,search_events_helper,search_synonyms,search_document}.spec.ts` (helpers purs), `tests/functional/{search_preview,search_synonyms,catalogue_marking_facet}.spec.ts`, `tests/inertia/{search_box,global_search_bar,catalogue_toolbar}.spec.ts`, et le parcours complet dans `tests/browser/search/global_search.spec.ts` (aperçu, frappe en direct, tri, mobile, page d'accueil).
 - `tests/functional/search_indexing.spec.ts` : documents (noms par langue, facettes `attributeValueIds`, **facettes aplaties par slug** avec couleur famille déduite de la nuance, texte vectorisé), retrait des produits invisibles ou supprimés, idempotence, archivage et modération, réindexation par lots, déclencheurs — avec un moteur factice.

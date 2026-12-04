@@ -485,7 +485,10 @@ export type ReferenceQueryKind = (typeof REFERENCE_QUERY_KINDS)[number]
  *   figurer (10 par défaut). Une requête sémantique sur un petit jeu le resserre :
  *   sinon, dans les 10 premiers, tout le seed y figure et la requête ne prouve rien ;
  * - `requiresEmbeddings` : requête qui n'a de sens qu'avec des vecteurs
- *   (sémantique, synonymes) — ignorée tant que la vectorisation est désactivée.
+ *   (sémantique, synonymes) — ignorée tant que la vectorisation est désactivée ;
+ * - famille `image` : cherchée par vecteur sur l'embedder `image` (ADR 0007) —
+ *   ignorée tant que la similarité visuelle est éteinte ou que les fiches
+ *   attendues n'ont pas d'image vectorisée.
  */
 export interface ReferenceQuery {
   id: string
@@ -500,6 +503,12 @@ export interface ReferenceQuery {
   exact?: boolean
   rank?: number
   requiresEmbeddings?: boolean
+  /**
+   * Requête de famille `image` : slug de la fiche dont l'image principale sert
+   * de requête (similarité visuelle). Absent : `query` est un texte, projeté
+   * dans l'espace des images par le fournisseur d'embeddings d'image.
+   */
+  imageOf?: string
 }
 
 /** Résultat d'une requête du jeu de référence. */

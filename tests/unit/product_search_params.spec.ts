@@ -89,7 +89,15 @@ test.group('Paramètres du catalogue — lecture tolérante', () => {
       priceMax: null,
       moqMax: null,
       leadTimeMax: null,
+      imageSearchId: null,
     })
+  })
+
+  test('jeton de recherche par image : un UUID, toute autre valeur est ignorée', ({ assert }) => {
+    const id = '0b0f7c1e-5a52-4c7e-9d0a-2f6f3f1c9a10'
+    assert.equal(parseProductDirectoryFilters({ image: id }).imageSearchId, id)
+    assert.isNull(parseProductDirectoryFilters({ image: 'photo' }).imageSearchId)
+    assert.isNull(parseProductDirectoryFilters({ image: [id, id] }).imageSearchId)
   })
 
   test('filtres : chaque paramètre est lu, les valeurs invalides écartées', ({ assert }) => {

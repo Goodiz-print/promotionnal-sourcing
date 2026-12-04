@@ -37,7 +37,11 @@ const page = reactive({
   },
 })
 
-vi.mock('@inertiajs/vue3', () => ({ usePage: () => page, router: { get } }))
+vi.mock('@inertiajs/vue3', async () => {
+  const m = await import('./support/inertia_mocks')
+  // `useForm` : la barre porte le formulaire d'envoi de la recherche par image.
+  return { usePage: () => page, router: { get }, useForm: m.makeUseForm() }
+})
 vi.mock('~/client', () => ({
   urlFor: (name: string, params: { locale: string; slug?: string }) =>
     `/${params.locale}/${name}${params.slug ? `/${params.slug}` : ''}`,

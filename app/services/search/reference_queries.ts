@@ -140,4 +140,24 @@ export const REFERENCE_QUERIES: ReferenceQuery[] = [
     rank: 3,
     requiresEmbeddings: true,
   },
+  {
+    // Jeu image (ADR 0007) : un texte projeté dans l'espace des images doit
+    // retrouver les fiches dont la photo le montre. Ignorée tant que la similarité
+    // visuelle est éteinte ou que ces fiches n'ont pas d'image vectorisée (le seed
+    // n'a pas de photos : à éprouver sur de vraies fiches). Les requêtes « une
+    // fiche se retrouve par sa propre image » sont dérivées de l'index
+    // (`SearchEvaluationService#selfImageQueries`).
+    id: 'img-texte-stylo',
+    kind: 'image',
+    query: 'stylo bille',
+    expected: ['stylo-bille-bleu', 'stylo-bille-noir'],
+    rank: 3,
+  },
+  {
+    id: 'img-texte-sac',
+    kind: 'image',
+    query: 'tote bag en coton',
+    expected: ['sac-coton-bleu'],
+    rank: 2,
+  },
 ]

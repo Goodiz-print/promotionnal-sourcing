@@ -1,7 +1,7 @@
 import app from '@adonisjs/core/services/app'
 import aiConfig from '#config/ai'
 import ImageDescriptionProvider from '#services/vision/image_description_provider'
-import type { ImageDescription } from '#shared/types/image_search'
+import type { ImageDescription, ImageDescriptionRequest } from '#shared/types/image_search'
 import type { Group } from '@japa/runner/core'
 
 /**
@@ -11,10 +11,10 @@ import type { Group } from '@japa/runner/core'
 export class FakeImageDescriptionProvider extends ImageDescriptionProvider {
   /** Réponse de `describe` ; `Error` pour simuler un échec du modèle. */
   response: ImageDescription | Error = { query: 'gourde inox' }
-  calls: Array<{ image: Buffer; mimeType: string; locale: string }> = []
+  calls: ImageDescriptionRequest[] = []
 
-  async describe(image: Buffer, mimeType: string, locale: string): Promise<ImageDescription> {
-    this.calls.push({ image, mimeType, locale })
+  async describe(request: ImageDescriptionRequest): Promise<ImageDescription> {
+    this.calls.push(request)
     if (this.response instanceof Error) throw this.response
     return this.response
   }
@@ -22,7 +22,7 @@ export class FakeImageDescriptionProvider extends ImageDescriptionProvider {
 
 /**
  * Remplace `ImageDescriptionProvider` dans le conteneur le temps de chaque test
- * du groupe et active la recherche par image (fonction + clé Mistral) ; l'état
+ * du groupe et active la description d'image (fonction + clé Mistral) ; l'état
  * d'origine de la configuration est restauré ensuite.
  */
 export function useFakeImageDescription(group: Group): {

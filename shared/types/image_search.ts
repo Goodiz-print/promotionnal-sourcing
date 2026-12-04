@@ -106,7 +106,9 @@ export interface ImageSearchStart {
 }
 
 /** État de la recherche par image d'une page du catalogue (prop `imageSearch`). */
-export interface ImageSearchStateType {
+// Alias `type` et non `interface` : `inertia.render` n'accepte que des alias pour
+// les props de page (une interface n'est pas assignable à son type JSON).
+export type ImageSearchStateType = {
   /** Une session valide est attachée à l'URL : la pastille « photo » est affichée. */
   active: boolean
   mode: ImageSearchMode | null

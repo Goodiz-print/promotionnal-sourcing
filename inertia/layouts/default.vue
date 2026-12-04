@@ -8,6 +8,8 @@ import AppSidebar from '~/components/app/app_sidebar.vue'
 import AppTopbar from '~/components/app/app_topbar.vue'
 import GlobalSearchBar from '~/components/search/global_search_bar.vue'
 import SearchFilterChips from '~/components/search/search_filter_chips.vue'
+import SearchImageChip from '~/components/search/search_image_chip.vue'
+import { useImageSearchChip } from '~/composables/use_image_search'
 import { useSearchChips } from '~/composables/use_search_chips'
 import ConfirmDialogHost from '~/components/app/confirm_dialog_host.vue'
 import AdminSectionTabs from '~/components/admin/admin_section_tabs.vue'
@@ -28,6 +30,8 @@ const { collapsed, toggle } = useSidebarCollapsed()
 const { peeking, enter: startPeek, leave: stopPeek } = useSidebarPeek()
 // Pastilles des filtres actifs du catalogue, sous la barre de recherche.
 const { chips: searchChips, remove: removeSearchChip } = useSearchChips()
+// Pastille « photo » : la recherche courante du catalogue part d'une photo.
+const imageChip = useImageSearchChip()
 
 function toggleCollapsed() {
   stopPeek()
@@ -73,8 +77,20 @@ useFlashToasts()
     <div class="flex min-h-screen min-w-0 flex-col">
       <AppTopbar :menu-open="mobileMenuOpen" @toggle-menu="mobileMenuOpen = !mobileMenuOpen">
         <GlobalSearchBar />
-        <template v-if="searchChips.length > 0" #below>
-          <SearchFilterChips :chips="searchChips" @remove="removeSearchChip" />
+        <template v-if="imageChip.active.value || searchChips.length > 0" #below>
+          <div class="flex items-center gap-2">
+            <SearchImageChip
+              v-if="imageChip.active.value"
+              :thumbnail="imageChip.thumbnail.value"
+              @remove="imageChip.remove"
+            />
+            <SearchFilterChips
+              v-if="searchChips.length > 0"
+              class="min-w-0"
+              :chips="searchChips"
+              @remove="removeSearchChip"
+            />
+          </div>
         </template>
       </AppTopbar>
       <main class="flex w-full flex-1 flex-col px-4 py-6 md:px-8 md:py-8">

@@ -245,6 +245,14 @@
     "disabled": "Zoeken op afbeelding is momenteel niet beschikbaar.",
     "invalid": "Dit bestand is geen bruikbare afbeelding.",
     "failed": "We konden deze foto niet analyseren. Probeer het opnieuw of typ uw zoekopdracht.",
-    "privacy": "De server bewaart de foto niet; onze AI-dienstverlener analyseert haar."
+    "privacy": "De foto wordt niet bewaard: onze AI-dienstverlener analyseert haar, en alleen een digitale vingerafdruk (die niet naar een afbeelding kan worden teruggezet) wordt één uur bewaard om uw zoekopdracht te verfijnen.",
+    "drop": "Sleep een foto hierheen",
+    "choose": "Een foto kiezen",
+    "capture": "Een foto maken",
+    "loginPrompt": "Meld u aan om op basis van een foto te zoeken.",
+    "chip": "Foto",
+    "removeChip": "Foto uit de zoekopdracht verwijderen",
+    "similarity": "Resultaten die visueel op uw foto lijken. Typ tekst of gebruik de filters om te verfijnen.",
+    "expired": "Deze zoekopdracht op foto is verlopen. Stuur de foto opnieuw om ze opnieuw te starten."
   }
 }

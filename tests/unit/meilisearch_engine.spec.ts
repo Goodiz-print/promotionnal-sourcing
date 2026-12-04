@@ -2,6 +2,7 @@ import { test } from '@japa/runner'
 import searchConfig from '#config/search'
 import MeilisearchEngine, {
   buildEmbedders,
+  buildHybridOptions,
   buildProductFilter,
   ceilingClauses,
   buildProductSort,
@@ -9,6 +10,7 @@ import MeilisearchEngine, {
 } from '#services/search/meilisearch_engine'
 import { SearchTaskFailedException } from '#exceptions/search_errors'
 import { SEARCH_EMBEDDER, type ProductSearchDocument } from '#shared/types/search'
+import { IMAGE_EMBEDDER, type ImageEmbedderConfig } from '#shared/types/image_search'
 
 /**
  * Pilote Meilisearch (#112), sans serveur : `fetch` est remplacé par un double
@@ -651,6 +653,46 @@ test.group('Meilisearch — recherche', (group) => {
     }
   })
 
+  test('recherche par image : vecteur de l’application sur l’embedder image, sans mots-clés', async ({
+    assert,
+  }) => {
+    const stub = stubMeilisearch()
+    try {
+      await new MeilisearchEngine().search({
+        query: '',
+        semanticRatio: 1,
+        vector: [0.1, 0.2, 0.3],
+        rankingScoreThreshold: 0.6,
+        filter: { categoryId: 2 },
+        page: 1,
+        perPage: 12,
+      })
+
+      const call = stub.calls.find((entry) => entry.path.endsWith('/search'))!
+      assert.deepInclude(call.body as object, {
+        q: '',
+        filter: 'categoryId = 2',
+        vector: [0.1, 0.2, 0.3],
+        hybrid: { embedder: IMAGE_EMBEDDER, semanticRatio: 1 },
+        rankingScoreThreshold: 0.6,
+      })
+    } finally {
+      stub.restore()
+    }
+  })
+
+  test('buildHybridOptions : vecteur fourni, texte hybride, ou mots-clés seuls', ({ assert }) => {
+    assert.deepEqual(buildHybridOptions({ vector: [1, 0], semanticRatio: 0 }, false), {
+      vector: [1, 0],
+      hybrid: { embedder: IMAGE_EMBEDDER, semanticRatio: 1 },
+    })
+    assert.deepEqual(buildHybridOptions({ semanticRatio: 0.4 }, true), {
+      hybrid: { embedder: SEARCH_EMBEDDER, semanticRatio: 0.4 },
+    })
+    assert.deepEqual(buildHybridOptions({ semanticRatio: 0.4 }, false), {})
+    assert.deepEqual(buildHybridOptions({ semanticRatio: 0 }, true), {})
+  })
+
   test('distributions de facettes : facets demandés, limit 0, lecture de facetDistribution', async ({
     assert,
   }) => {
@@ -798,6 +840,50 @@ test.group('Meilisearch — embedder', (group) => {
     dimensions: 1024,
     distribution: null,
   }
+
+  const IMAGE: ImageEmbedderConfig = {
+    enabled: true,
+    model: 'multimodal-embed',
+    url: 'https://api.mistral.ai/v1/embeddings',
+    apiKey: 'secret',
+    dimensions: 1024,
+    timeoutMs: 15_000,
+    textWeight: 0.35,
+    scoreThreshold: 0,
+    distribution: null,
+  }
+
+  test('embedder image : userProvided, dimension déclarée, à côté de celui du texte', ({
+    assert,
+  }) => {
+    const embedders = buildEmbedders(HUGGING_FACE, IMAGE)!
+
+    assert.deepEqual(embedders[IMAGE_EMBEDDER], { source: 'userProvided', dimensions: 1024 })
+    assert.equal(embedders[SEARCH_EMBEDDER]?.source, 'huggingFace')
+  })
+
+  test('embedder image seul : le texte coupé ne le retire pas', ({ assert }) => {
+    const embedders = buildEmbedders({ ...HUGGING_FACE, enabled: false }, IMAGE)!
+
+    assert.deepEqual(Object.keys(embedders), [IMAGE_EMBEDDER])
+  })
+
+  test('embedder image : la distribution mesurée est déclarée, éteint il est absent', ({
+    assert,
+  }) => {
+    const measured = buildEmbedders(HUGGING_FACE, {
+      ...IMAGE,
+      distribution: { mean: 0.4, sigma: 0.1 },
+    })!
+    assert.deepEqual(measured[IMAGE_EMBEDDER], {
+      source: 'userProvided',
+      dimensions: 1024,
+      distribution: { mean: 0.4, sigma: 0.1 },
+    })
+
+    const off = buildEmbedders(HUGGING_FACE, { ...IMAGE, enabled: false })!
+    assert.notProperty(off, IMAGE_EMBEDDER)
+  })
 
   test('coupé, aucun embedder : le réglage est retiré', ({ assert }) => {
     assert.isNull(buildEmbedders({ ...HUGGING_FACE, enabled: false }))

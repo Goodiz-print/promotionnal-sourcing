@@ -31,12 +31,20 @@ export function makeUseForm(methods: Record<string, unknown> = {}) {
   return (data: Record<string, unknown>) =>
     reactive({
       ...data,
-      errors: {},
+      errors: {} as Record<string, string>,
       processing: false,
       transform() {
         return this
       },
       reset: vi.fn(),
+      setError(field: string, message: string) {
+        this.errors = { ...this.errors, [field]: message }
+        return this
+      },
+      clearErrors() {
+        this.errors = {}
+        return this
+      },
       post: vi.fn(),
       patch: vi.fn(),
       put: vi.fn(),

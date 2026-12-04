@@ -245,6 +245,14 @@
     "disabled": "Wyszukiwanie po obrazie jest obecnie niedostępne.",
     "invalid": "Ten plik nie jest obrazem, który można użyć.",
     "failed": "Nie udało się przeanalizować tego zdjęcia. Spróbuj ponownie lub wpisz zapytanie.",
-    "privacy": "Serwer nie przechowuje zdjęcia; analizuje je nasz dostawca AI."
+    "privacy": "Zdjęcie nie jest przechowywane: analizuje je nasz dostawca AI, a jedynie cyfrowy odcisk (którego nie da się zamienić z powrotem w obraz) jest przechowywany przez godzinę, aby zawęzić Twoje wyszukiwanie.",
+    "drop": "Przeciągnij zdjęcie tutaj",
+    "choose": "Wybierz zdjęcie",
+    "capture": "Zrób zdjęcie",
+    "loginPrompt": "Zaloguj się, aby wyszukiwać na podstawie zdjęcia.",
+    "chip": "Zdjęcie",
+    "removeChip": "Usuń zdjęcie z wyszukiwania",
+    "similarity": "Wyniki wizualnie podobne do Twojego zdjęcia. Wpisz tekst lub użyj filtrów, aby zawęzić wyniki.",
+    "expired": "To wyszukiwanie po zdjęciu wygasło. Wyślij zdjęcie ponownie, aby je wznowić."
   }
 }
