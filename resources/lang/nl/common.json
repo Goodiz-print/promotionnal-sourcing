@@ -58,5 +58,19 @@
   "choices": {
     "search": "Zoeken…",
     "noResults": "Geen resultaten"
+  },
+  "search": {
+    "label": "Zoek een product",
+    "placeholder": "Product, materiaal, merk, referentie…",
+    "submit": "Zoeken",
+    "clear": "Zoekopdracht wissen",
+    "open": "Zoeken openen",
+    "close": "Zoeken sluiten",
+    "loading": "Bezig met zoeken…",
+    "unavailable": "Zoeken is tijdelijk niet beschikbaar.",
+    "empty": "Geen producten voor “{term}”.",
+    "count": "{count, plural, =0 {Geen producten} one {# product} other {# producten}}",
+    "suggestions": "Voorgestelde producten",
+    "seeAll": "Alle resultaten bekijken ({count})"
   }
 }

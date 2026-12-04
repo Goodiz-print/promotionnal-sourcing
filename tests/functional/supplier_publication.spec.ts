@@ -50,6 +50,7 @@ const SEARCH: CatalogueSearchOptions = {
   madeInEurope: false,
   attributeValueIds: [],
   certificationIds: [],
+  markingTechniqueIds: [],
   originZones: [],
   stockStatuses: [],
   priceBuckets: [],

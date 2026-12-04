@@ -78,6 +78,7 @@ export default class CatalogueEnumFacetService {
       madeInEurope: filters.madeInEurope,
       attributeValueIds: filters.attributeValueIds,
       certificationIds: filters.certificationIds,
+      markingTechniqueIds: filters.markingTechniqueIds,
       originZones: counting === 'origin' ? [] : filters.originZones,
       stockStatuses: counting === 'stock' ? [] : filters.stockStatuses,
       priceRanges: bucketsToRanges(filters.priceBuckets, PRICE_BUCKETS),

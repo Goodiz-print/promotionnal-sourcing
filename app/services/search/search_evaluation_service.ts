@@ -9,6 +9,7 @@ import type {
   ReferenceQueryResult,
   SearchEvaluationReport,
 } from '#shared/types/search'
+import type { SearchTrace } from '#shared/types/search_event'
 
 /** Nombre de résultats pris en compte pour le rappel. */
 const RANK_CUTOFF = 10
@@ -88,30 +89,43 @@ export default class SearchEvaluationService {
     }
 
     const startedAt = performance.now()
-    const page = await this.search.search({
-      search: query.query,
-      categoryId: await this.categoryId(query.category),
-      madeInEurope: query.madeInEurope ?? false,
-      attributeValueIds: await this.attributeValueIds(query.attributes ?? []),
-      certificationIds: [],
-      originZones: [],
-      stockStatuses: [],
-      priceBuckets: [],
-      moqBuckets: [],
-      attributeRanges: [],
-      newOnly: false,
-      ecoOnly: false,
-      page: 1,
-      perPage: RANK_CUTOFF,
-    })
+    const trace: SearchTrace = {}
+    const page = await this.search.search(
+      {
+        search: query.query,
+        categoryId: await this.categoryId(query.category),
+        madeInEurope: query.madeInEurope ?? false,
+        attributeValueIds: await this.attributeValueIds(query.attributes ?? []),
+        certificationIds: [],
+        markingTechniqueIds: [],
+        originZones: [],
+        stockStatuses: [],
+        priceBuckets: [],
+        moqBuckets: [],
+        attributeRanges: [],
+        newOnly: false,
+        ecoOnly: false,
+        page: 1,
+        perPage: RANK_CUTOFF,
+      },
+      trace
+    )
     const latencyMs = performance.now() - startedAt
 
     // `null` : le moteur n'a pas répondu (inerte ou injoignable). Une évaluation
     // qui retomberait sur PostgreSQL ne mesurerait pas le pipeline Meilisearch.
     if (!page) throw new Error('Meilisearch unavailable: nothing to evaluate')
 
-    const returned = page.all().map((product) => product.slug)
-    return { ...base, ...SearchEvaluationService.judge(query, returned), returned, latencyMs }
+    const products = page.all()
+    const returned = products.map((product) => product.slug)
+    const scores = products.map((product) => trace.scores?.[product.id] ?? null)
+    return {
+      ...base,
+      ...SearchEvaluationService.judge(query, returned),
+      returned,
+      scores,
+      latencyMs,
+    }
   }
 
   private async categoryId(slug: string | undefined): Promise<number | null> {

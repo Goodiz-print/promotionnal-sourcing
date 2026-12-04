@@ -9,17 +9,28 @@ import { applyProductRangeFilters } from '#services/product_range_filters'
 import { newProductThreshold } from '#services/new_product_window'
 import { MOQ_BUCKETS, PRICE_BUCKETS, type ProductDirectoryFilters } from '#shared/types/product'
 import { attributeSelectionsToFilters, bucketsToRanges } from '#shared/helpers/numeric_ranges'
-import type {
-  ProductSearchFilter,
-  ProductSearchHits,
-  ProductSearchRequest,
+import {
+  DEFAULT_PRODUCT_SEARCH_SORT,
+  type ProductSearchFilter,
+  type ProductSearchHits,
+  type ProductSearchRequest,
+  type ProductSearchSort,
 } from '#shared/types/search'
 import type { SearchTrace } from '#shared/types/search_event'
+import { scoresById } from '#shared/helpers/search_evaluation'
 
 /** Paramètres d'une recherche du catalogue public. */
 export interface CatalogueSearchOptions extends ProductDirectoryFilters {
   page: number
   perPage: number
+  /** Tri des résultats ; absent = pertinence. */
+  sort?: ProductSearchSort
+}
+
+/** Premiers résultats d'une recherche, pour l'aperçu sous la barre. */
+export interface SearchPreview {
+  products: Product[]
+  total: number
 }
 
 /**
@@ -62,11 +73,11 @@ export default class ProductSearchService {
 
     const hits = await this.query(
       {
-        query,
-        semanticRatio: searchConfig.embedder.enabled ? searchConfig.semanticRatio : 0,
+        ...this.rankedRequest(query),
         filter: this.engineFilter(options),
         page: options.page,
         perPage: options.perPage,
+        sort: options.sort ?? DEFAULT_PRODUCT_SEARCH_SORT,
       },
       trace
     )
@@ -74,6 +85,37 @@ export default class ProductSearchService {
 
     const products = await this.reload(hits.ids, options)
     return new ModelPaginator(hits.total, options.perPage, options.page, ...products)
+  }
+
+  /**
+   * Premiers résultats d'un terme pour l'aperçu sous la barre de recherche : même
+   * classement que le catalogue (hybride, seuil de pertinence), sans filtre ni
+   * facette. `null` : recherche indisponible.
+   */
+  async preview(search: string, limit: number): Promise<SearchPreview | null> {
+    const query = search.trim()
+    if (!this.enabled || !query) return null
+
+    const hits = await this.query({
+      ...this.rankedRequest(query),
+      filter: {},
+      page: 1,
+      perPage: limit,
+    })
+    if (!hits) return null
+
+    return { products: await this.reload(hits.ids, null), total: hits.total }
+  }
+
+  /** Classement du catalogue : hybride si l'embedder est actif, seuil de pertinence. */
+  private rankedRequest(
+    query: string
+  ): Pick<ProductSearchRequest, 'query' | 'semanticRatio' | 'rankingScoreThreshold'> {
+    return {
+      query,
+      semanticRatio: searchConfig.embedder.enabled ? searchConfig.semanticRatio : 0,
+      rankingScoreThreshold: searchConfig.rankingScoreThreshold,
+    }
   }
 
   /**
@@ -112,6 +154,8 @@ export default class ProductSearchService {
       attributeValueIds: options.attributeValueIds,
       // Labels de conformité (écart 4, ÉTAPE 6) : ET exact.
       certificationIds: options.certificationIds,
+      // Techniques de marquage : ET exact.
+      markingTechniqueIds: options.markingTechniqueIds,
       originZones: options.originZones,
       // Statut de stock (plan L98) : OU entre les statuts cochés.
       stockStatuses: options.stockStatuses,
@@ -159,7 +203,10 @@ export default class ProductSearchService {
   ): Promise<ProductSearchHits | null> {
     try {
       const hits = await this.engine.search(request)
-      if (trace) trace.mode = request.semanticRatio > 0 ? 'semantic' : 'keyword'
+      if (trace) {
+        trace.mode = request.semanticRatio > 0 ? 'semantic' : 'keyword'
+        trace.scores = scoresById(hits)
+      }
       return hits
     } catch (error) {
       if (request.semanticRatio > 0) {
@@ -195,6 +242,12 @@ export default class ProductSearchService {
     for (const certificationId of filters?.certificationIds ?? []) {
       query.whereHas('certifications', (c) => c.where('certifications.id', certificationId))
     }
+    // Techniques de marquage : ET fiable, revérifié sur la base.
+    ;(filters?.markingTechniqueIds ?? []).forEach((techniqueId) =>
+      query.whereHas('markingPositions', (positions) =>
+        positions.whereHas('techniques', (rows) => rows.where('marking_technique_id', techniqueId))
+      )
+    )
     // Provenance (écart 9) : OU entre zones cochées ; revérifié sur la base.
     const zones = filters?.originZones ?? []
     if (zones.length > 0) query.whereIn('originZone', zones)

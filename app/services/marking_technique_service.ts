@@ -5,6 +5,7 @@ import MarkingTechnique from '#models/marking_technique'
 import MarkingTechniqueTranslation from '#models/marking_technique_translation'
 import AdminAuditService from '#services/admin_audit_service'
 import TranslationQueueService from '#services/translation_queue_service'
+import SearchSyncService from '#services/search_sync_service'
 import { MarkingTechniqueInUseException } from '#exceptions/catalogue_errors'
 import { missingSourceTranslation } from '#exceptions/translation_errors'
 import { CONTENT_LOCALES, type ContentLocale } from '#shared/types/i18n'
@@ -19,16 +20,17 @@ import type { CreateMarkingTechniqueData, UpdateMarkingTechniqueData } from '#sh
  * sont générées à partir de la langue source (`TranslationQueueService`).
  * Le `slug` est figé à la création.
  *
- * **Effets de bord** : renommer une technique de marquage change les documents
- * indexés si les libellés y figurent. `ProductIndexService` n'inclut pas
- * actuellement les noms de techniques dans l'index ; la réindexation n'est donc
- * pas déclenchée automatiquement (à revoir si l'index évolue).
+ * **Effets de bord** : les noms et synonymes des techniques alimentent la map de
+ * synonymes de l'index (pour que « serigraphie » trouve « serigraphie ecran » ou
+ * « screen printing »). Modifier ou creer une technique met en queue le
+ * rafraichissement des reglages de l'index (`SearchSyncService.queueSettings`).
  */
 @inject()
 export default class MarkingTechniqueService {
   constructor(
     private translationQueue: TranslationQueueService,
-    private audit: AdminAuditService
+    private audit: AdminAuditService,
+    private searchSync: SearchSyncService
   ) {}
 
   /**
@@ -104,8 +106,18 @@ export default class MarkingTechniqueService {
       )
       return created
     })
-    await this.translationQueue.queue('marking_technique', technique.id, data.sourceLocale)
+    await this.queueFollowUps(technique.id, data.sourceLocale)
     return technique
+  }
+
+  /**
+   * Suites d'une écriture validée : traduction automatique des langues non
+   * saisies, et rafraîchissement des réglages de l'index (les noms et synonymes
+   * de technique alimentent ses synonymes).
+   */
+  private async queueFollowUps(techniqueId: number, sourceLocale: ContentLocale): Promise<void> {
+    await this.translationQueue.queue('marking_technique', techniqueId, sourceLocale)
+    await this.searchSync.queueSettings()
   }
 
   /**
@@ -184,7 +196,7 @@ export default class MarkingTechniqueService {
         { ...context, client: trx }
       )
     })
-    await this.translationQueue.queue('marking_technique', technique.id, sourceLocale)
+    await this.queueFollowUps(technique.id, sourceLocale)
     return { technique, changed: true }
   }
 

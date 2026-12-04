@@ -5,6 +5,7 @@ import ProductCatalogueService from '#services/product_catalogue_service'
 import ProductSearchService from '#services/product_search_service'
 import CatalogueFacetBarService from '#services/catalogue_facet_bar_service'
 import CatalogueCertificationFacetService from '#services/catalogue_certification_facet_service'
+import CatalogueMarkingFacetService from '#services/catalogue_marking_facet_service'
 import CatalogueEnumFacetService from '#services/catalogue_enum_facet_service'
 import CatalogueNumericFacetService from '#services/catalogue_numeric_facet_service'
 import DocumentService from '#services/document_service'
@@ -23,18 +24,11 @@ import type { Locale } from '#shared/types/i18n'
 import { IMAGE_SEARCH_FLASH_KEY } from '#shared/types/image_search'
 import type { SearchTrace } from '#shared/types/search_event'
 import {
-  ORIGIN_ZONES,
-  PRODUCT_STOCK_STATUSES,
-  PRICE_BUCKETS,
-  MOQ_BUCKETS,
-  type NumericBucket,
-  type OriginZone,
-  type ProductStockStatus,
-  type AttributeRangeSelectionType,
-  type ProductDirectoryFilters,
-} from '#shared/types/product'
+  parsePage,
+  parseProductDirectoryFilters,
+  parseProductSearchSort,
+} from '#shared/helpers/product_search_params'
 import type { ProductRfqContextType } from '#shared/types/rfq'
-import { toArray } from '#shared/helpers/collections'
 
 const PER_PAGE = 12
 
@@ -45,6 +39,7 @@ export default class ProductsController {
     private productSearch: ProductSearchService,
     private facetBar: CatalogueFacetBarService,
     private certificationFacets: CatalogueCertificationFacetService,
+    private markingFacets: CatalogueMarkingFacetService,
     private numericFacets: CatalogueNumericFacetService,
     private enumFacets: CatalogueEnumFacetService,
     private documents: DocumentService,
@@ -63,27 +58,11 @@ export default class ProductsController {
     const locale = i18n.locale as Locale
     const qs = request.qs()
 
-    const filters: ProductDirectoryFilters = {
-      search: typeof qs.search === 'string' && qs.search.trim() ? qs.search.trim() : null,
-      categoryId: Number.parseInt(qs.categoryId, 10) || null,
-      madeInEurope: qs.madeInEurope === 'true',
-      attributeValueIds: this.parseIds(qs.attributeValueIds),
-      // Labels de conformité (écart 4, ÉTAPE 6) : facette transverse aux catégories.
-      certificationIds: this.parseIds(qs.certificationIds),
-      // Provenance à 3 états (écart 9) et filtre « Nouveautés » (écart 5).
-      originZones: this.parseOriginZones(qs.originZones),
-      // Statut de stock (plan L98) : facette transverse aux catégories.
-      stockStatuses: this.parseStockStatuses(qs.stockStatuses),
-      // Tranches numériques (plan L125) : prix et MOQ (facettes transverses, index
-      // dans la liste fermée partagée), tranches d'attributs EAV (slug + bornes).
-      priceBuckets: this.parseBuckets(qs.priceBuckets, PRICE_BUCKETS),
-      moqBuckets: this.parseBuckets(qs.moqBuckets, MOQ_BUCKETS),
-      attributeRanges: this.parseAttributeRanges(qs.attributeRanges),
-      newOnly: qs.newOnly === 'true',
-      // Filtre dérivé « Éco-responsable » (écart 4).
-      ecoOnly: qs.ecoOnly === 'true',
-    }
-    const page = Number.parseInt(qs.page, 10) || 1
+    // Lecture tolérante : une valeur inconnue ou malformée est ignorée, jamais
+    // une erreur (URL partagée ou mise en favori).
+    const filters = parseProductDirectoryFilters(qs)
+    const page = parsePage(qs.page)
+    const sort = parseProductSearchSort(qs.sort)
     // Terme issu d'une photo (recherche par image) : le contrôleur d'envoi le pose en
     // flash le temps de la redirection. Ce n'est pas un paramètre d'URL, donc non falsifiable.
     const imageSearch =
@@ -95,17 +74,12 @@ export default class ProductsController {
     // recherche l'est aussi, la page le dit au lieu de répondre « aucun résultat ».
     const trace: SearchTrace = {}
     const searched = filters.search
-      ? await this.productSearch.search({ ...filters, page, perPage: PER_PAGE }, trace)
+      ? await this.productSearch.search({ ...filters, page, perPage: PER_PAGE, sort }, trace)
       : undefined
     const searchUnavailable = searched === null
     const paginator = filters.search
       ? searched
-      : await this.service.list({
-          ...filters,
-          page,
-          perPage: PER_PAGE,
-          sort: qs.sort === 'price_asc' ? 'price_asc' : null,
-        })
+      : await this.service.list({ ...filters, page, perPage: PER_PAGE, sort })
     // Journal des recherches (#171) : mis en file, n'échoue jamais.
     await this.searchEvents.trackCatalogue({
       filters,
@@ -115,33 +89,44 @@ export default class ProductsController {
       user: auth.user ?? null,
       locale,
       fromImage: imageSearch,
+      sessionId: session.sessionId,
     })
 
     // Lectures indépendantes, exécutées en parallèle (un round-trip Meilisearch
-    // chacune pour les deux barres) :
+    // chacune pour les barres de facettes) :
     // - `categories` : catégories disponibles ;
     // - `facetBar` : barre pilotée par la catégorie sélectionnée — attributs
     //   filtrables résolus (propres + hérités) + compteurs (distributions de
     //   facettes). Sans catégorie, pas de filtres d'attributs (bar vide) ;
     // - `certificationFacet` : barre certifications, transverse aux catégories
     //   (écart 4, ÉTAPE 6), donc globale — disponible même sans catégorie.
+    // - `markingFacet` : barre techniques de marquage, transverse aux catégories,
+    //   donc globale — disponible même sans catégorie.
     // - `numericFacets` : facettes transverses prix / MOQ à buckets (plan L125),
     //   globales (comme certifications), avec compteurs par tranche.
     // - `enumFacets` : compteurs provenance / stock, pour masquer les options vides.
     // - `sponsored` : produits sponsorisés en tête de liste (cf. `docs/ads.md`),
     //   uniquement ceux qui respectent le terme cherché et tous les filtres.
-    const [categories, facetBar, certificationFacet, numericFacets, enumFacets, sponsored] =
-      await Promise.all([
-        this.service.availableCategories(),
-        this.facetBar.forCategory(filters.categoryId, locale, {
-          search: filters.search,
-          madeInEurope: filters.madeInEurope,
-        }),
-        this.certificationFacets.forCatalogue(filters, locale),
-        this.numericFacets.forCatalogue(filters),
-        this.enumFacets.forCatalogue(filters),
-        searchUnavailable ? [] : this.sponsoredProducts.forCatalogue(filters, page),
-      ])
+    const [
+      categories,
+      facetBar,
+      certificationFacet,
+      markingFacet,
+      numericFacets,
+      enumFacets,
+      sponsored,
+    ] = await Promise.all([
+      this.service.availableCategories(),
+      this.facetBar.forCategory(filters.categoryId, locale, {
+        search: filters.search,
+        madeInEurope: filters.madeInEurope,
+      }),
+      this.certificationFacets.forCatalogue(filters, locale),
+      this.markingFacets.forCatalogue(filters, locale),
+      this.numericFacets.forCatalogue(filters),
+      this.enumFacets.forCatalogue(filters),
+      searchUnavailable ? [] : this.sponsoredProducts.forCatalogue(filters, page),
+    ])
 
     return inertia.render('products/index', {
       products: {
@@ -160,6 +145,7 @@ export default class ProductsController {
       ),
       searchUnavailable,
       filters,
+      sort,
       imageSearch,
       // Bouton d'envoi de photo : fonction active, acheteur connecté et e-mail vérifié
       // (la route l'exige, sinon le clic mènerait à l'écran de vérification).
@@ -169,6 +155,7 @@ export default class ProductsController {
       ),
       facetBar,
       certificationFacet,
+      markingFacet,
       numericFacets,
       enumFacets,
     })
@@ -232,85 +219,5 @@ export default class ProductsController {
       canCreateRfq: true,
       inCartVariantIds: await this.quoteCart.cartVariantIds(auth.user, org, productId),
     }
-  }
-
-  /**
-   * Normalise le paramètre `attributeValueIds` (répété ou unique) en `number[]`.
-   */
-  private parseIds(raw: unknown): number[] {
-    const list = toArray(raw)
-    return list
-      .map((value) => Number.parseInt(String(value), 10))
-      .filter((value) => Number.isInteger(value) && value > 0)
-  }
-
-  /**
-   * Normalise le paramètre `originZones` (répété ou unique) en zones valides
-   * (écart 9) ; ignore toute valeur hors de l'enum.
-   */
-  private parseOriginZones(raw: unknown): OriginZone[] {
-    const list = toArray(raw)
-    const valid = new Set<string>(ORIGIN_ZONES)
-    return list
-      .map((value) => String(value))
-      .filter((value): value is OriginZone => valid.has(value))
-  }
-
-  /**
-   * Normalise le paramètre `stockStatuses` (répété ou unique) en statuts valides
-   * (plan L98) ; ignore toute valeur hors de l'enum.
-   */
-  private parseStockStatuses(raw: unknown): ProductStockStatus[] {
-    const list = toArray(raw)
-    const valid = new Set<string>(PRODUCT_STOCK_STATUSES)
-    return list
-      .map((value) => String(value))
-      .filter((value): value is ProductStockStatus => valid.has(value))
-  }
-
-  /**
-   * Normalise le paramètre d'une facette à buckets (`priceBuckets`/`moqBuckets`,
-   * plan L125) : des **index** dans la liste fermée partagée. Dédoublonne et ignore
-   * tout index non entier ou hors bornes — le serveur ne fait jamais confiance à la
-   * query string pour les bornes elles-mêmes (codées dans la constante partagée).
-   */
-  private parseBuckets(raw: unknown, buckets: readonly NumericBucket[]): number[] {
-    const list = toArray(raw)
-    const seen = new Set<number>()
-    for (const value of list) {
-      const index = Number.parseInt(String(value), 10)
-      if (Number.isInteger(index) && index >= 0 && index < buckets.length) seen.add(index)
-    }
-    return [...seen]
-  }
-
-  /**
-   * Normalise le paramètre `attributeRanges` (plan L125) : des chaînes
-   * `"<slug>:<min>:<max>"` (borne vide = ouverte). Ignore toute entrée malformée —
-   * slug invalide, borne non numérique, ou tranche entièrement ouverte.
-   */
-  private parseAttributeRanges(raw: unknown): AttributeRangeSelectionType[] {
-    const list = toArray(raw)
-    const result: AttributeRangeSelectionType[] = []
-    for (const entry of list) {
-      const parts = String(entry).split(':')
-      if (parts.length !== 3) continue
-      const [slug, rawMin, rawMax] = parts
-      if (!/^[a-z0-9-]+$/.test(slug)) continue
-      const minValue = this.parseBound(rawMin)
-      const maxValue = this.parseBound(rawMax)
-      // Borne invalide, ou tranche entièrement ouverte : on ignore.
-      if (minValue === undefined || maxValue === undefined) continue
-      if (minValue === null && maxValue === null) continue
-      result.push({ slug, minValue, maxValue })
-    }
-    return result
-  }
-
-  /** Une borne de tranche : vide = ouverte (`null`), nombre fini sinon ; `undefined` = invalide. */
-  private parseBound(raw: string): number | null | undefined {
-    if (raw === '') return null
-    const value = Number(raw)
-    return Number.isFinite(value) ? value : undefined
   }
 }

@@ -58,5 +58,19 @@
   "choices": {
     "search": "Sök…",
     "noResults": "Inga resultat"
+  },
+  "search": {
+    "label": "Sök en produkt",
+    "placeholder": "Produkt, material, varumärke, artikelnummer…",
+    "submit": "Sök",
+    "clear": "Rensa sökningen",
+    "open": "Öppna sökningen",
+    "close": "Stäng sökningen",
+    "loading": "Söker…",
+    "unavailable": "Sökningen är tillfälligt otillgänglig.",
+    "empty": "Inga produkter för ”{term}”.",
+    "count": "{count, plural, =0 {Inga produkter} one {# produkt} other {# produkter}}",
+    "suggestions": "Föreslagna produkter",
+    "seeAll": "Visa alla resultat ({count})"
   }
 }

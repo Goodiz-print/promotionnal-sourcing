@@ -1,9 +1,14 @@
 import env from '#start/env'
-import { resolveEmbeddingsEnabled } from '#shared/helpers/embeddings_activation'
+import {
+  isScoreDistributionMisconfigured,
+  resolveEmbeddingsEnabled,
+  resolveScoreDistribution,
+} from '#shared/helpers/embeddings_activation'
 import {
   DEFAULT_EMBEDDER_PROVIDER,
   DEFAULT_HUGGINGFACE_MODEL,
   EMBEDDER_PROVIDERS,
+  DEFAULT_RANKING_SCORE_THRESHOLD,
   SEARCH_EMBEDDING_DIMENSIONS,
   type EmbedderProvider,
 } from '#shared/types/search'
@@ -60,6 +65,11 @@ const searchConfig = {
   apiKey: env.get('MEILISEARCH_API_KEY'),
   enabled: Boolean(env.get('MEILISEARCH_HOST')),
   index: `products_${env.get('NODE_ENV')}`,
+  /** Variables de distribution incomplètes ou invalides : ignorées, avec un avertissement au démarrage. */
+  scoreDistributionMisconfigured: isScoreDistributionMisconfigured({
+    mean: env.get('SEARCH_EMBEDDER_SCORE_MEAN'),
+    sigma: env.get('SEARCH_EMBEDDER_SCORE_SIGMA'),
+  }),
   /** Taille des lots de documents envoyés à Meilisearch. */
   batchSize: 500,
   /**
@@ -73,6 +83,12 @@ const searchConfig = {
    * Point de départ de l'ADR 0002 ; à régler par `node ace search:evaluate`.
    */
   semanticRatio: env.get('SEARCH_SEMANTIC_RATIO', 0.5),
+  /**
+   * Score de pertinence minimal d'un résultat (0 à 1) : en dessous, il est écarté
+   * au lieu de compléter la liste avec des voisins sémantiques éloignés. 0 coupe
+   * le seuil. À régler par `node ace search:evaluate`.
+   */
+  rankingScoreThreshold: env.get('SEARCH_RANKING_SCORE_THRESHOLD', DEFAULT_RANKING_SCORE_THRESHOLD),
   /**
    * Embedder de Meilisearch (ADR 0002, décision 3) : c'est **Meilisearch** qui
    * calcule les vecteurs, pour les fiches à l'indexation et pour les requêtes à
@@ -99,6 +115,17 @@ const searchConfig = {
     model: embedderModel(),
     /** Dimension demandée aux API ; le modèle `huggingface` impose la sienne. */
     dimensions: SEARCH_EMBEDDING_DIMENSIONS,
+    /**
+     * Distribution des scores sémantiques bruts du modèle : Meilisearch les
+     * recale pour qu'ils se comparent aux scores par mots-clés. `null` : pas de
+     * recalage (modèle non mesuré).
+     */
+    distribution: resolveScoreDistribution({
+      provider,
+      model: embedderModel(),
+      mean: env.get('SEARCH_EMBEDDER_SCORE_MEAN'),
+      sigma: env.get('SEARCH_EMBEDDER_SCORE_SIGMA'),
+    }),
   },
 }
 

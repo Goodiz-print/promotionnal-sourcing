@@ -35,6 +35,9 @@ export interface ApiDefinition {
     show: typeof routes['products.show']
     imageSearch: typeof routes['products.image_search']
   }
+  search: {
+    preview: typeof routes['search.preview']
+  }
   ads: {
     click: typeof routes['ads.click']
   }

@@ -58,5 +58,19 @@
   "choices": {
     "search": "Pesquisar…",
     "noResults": "Nenhum resultado"
+  },
+  "search": {
+    "label": "Pesquisar um produto",
+    "placeholder": "Produto, material, marca, referência…",
+    "submit": "Pesquisar",
+    "clear": "Limpar a pesquisa",
+    "open": "Abrir a pesquisa",
+    "close": "Fechar a pesquisa",
+    "loading": "A pesquisar…",
+    "unavailable": "A pesquisa está temporariamente indisponível.",
+    "empty": "Nenhum produto para «{term}».",
+    "count": "{count, plural, =0 {Nenhum produto} one {# produto} other {# produtos}}",
+    "suggestions": "Produtos sugeridos",
+    "seeAll": "Ver todos os resultados ({count})"
   }
 }

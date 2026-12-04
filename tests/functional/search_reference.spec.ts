@@ -5,6 +5,7 @@ import ProductIndexService from '#services/product_index_service'
 import { REFERENCE_QUERIES } from '#services/search/reference_queries'
 import SearchEvaluationService from '#services/search/search_evaluation_service'
 import { useDatabase } from '#tests/utils/setup'
+import { formatScoredResults } from '#shared/helpers/search_evaluation'
 import type { SearchEvaluationReport } from '#shared/types/search'
 
 /**
@@ -46,7 +47,7 @@ test.group('Recherche — jeu de référence (Meilisearch réel)', (group) => {
       assert.equal(
         result.status,
         'passed',
-        `manque [${result.missing.join(', ')}], en trop [${result.unexpected.join(', ')}], reçu [${result.returned.join(', ')}]`
+        `manque [${result.missing.join(', ')}], en trop [${result.unexpected.join(', ')}], reçu [${formatScoredResults(result)}]`
       )
     }).skip(!active, semantic && searchConfig.enabled ? SEMANTIC_SKIP_REASON : SKIP_REASON)
   }
@@ -61,7 +62,12 @@ test.group('Recherche — jeu de référence (Meilisearch réel)', (group) => {
   }).skip(!searchConfig.enabled || searchConfig.embedder.enabled, SKIP_REASON)
 
   test('le rappel@10 des requêtes évaluées est complet', ({ assert }) => {
+    // En cas d'échec, le message donne les scores de toutes les requêtes : c'est
+    // la matière du calibrage (seuil de pertinence, distribution de l'embedder).
+    const scores = report.results
+      .map((entry) => `${entry.id} [${formatScoredResults(entry)}]`)
+      .join(' ; ')
+    assert.equal(report.failed, 0, scores)
     assert.equal(report.recallAt10, 1)
-    assert.equal(report.failed, 0)
   }).skip(!searchConfig.enabled, SKIP_REASON)
 })

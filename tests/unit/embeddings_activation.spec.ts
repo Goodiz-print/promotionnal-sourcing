@@ -1,6 +1,9 @@
 import { test } from '@japa/runner'
 import searchConfig from '#config/search'
+import { DEFAULT_HUGGINGFACE_MODEL } from '#shared/types/search'
 import {
+  isScoreDistributionMisconfigured,
+  resolveScoreDistribution,
   resolveEmbeddingsEnabled,
   type EmbeddingsActivationInput,
 } from '#shared/helpers/embeddings_activation'
@@ -58,5 +61,98 @@ test.group('Vectorisation — activation', () => {
 
   test('la suite de tests tourne avec la vectorisation coupée', ({ assert }) => {
     assert.isFalse(searchConfig.embedder.enabled)
+  })
+})
+
+test.group('Recherche — distribution des scores sémantiques', () => {
+  test('le modèle huggingface par défaut a sa distribution mesurée', ({ assert }) => {
+    assert.deepEqual(
+      resolveScoreDistribution({
+        provider: 'huggingface',
+        model: DEFAULT_HUGGINGFACE_MODEL,
+        mean: undefined,
+        sigma: undefined,
+      }),
+      { mean: 0.88, sigma: 0.06 }
+    )
+  })
+
+  test('un autre provider n’est pas recalé tant qu’il n’est pas mesuré', ({ assert }) => {
+    assert.isNull(
+      resolveScoreDistribution({
+        provider: 'mistral',
+        model: 'mistral-embed',
+        mean: undefined,
+        sigma: undefined,
+      })
+    )
+  })
+
+  test('un autre modèle huggingface n’hérite pas de la mesure du modèle par défaut', ({
+    assert,
+  }) => {
+    const other = { provider: 'huggingface', model: 'BAAI/bge-m3' }
+    assert.isNull(resolveScoreDistribution({ ...other, mean: undefined, sigma: undefined }))
+    assert.deepEqual(resolveScoreDistribution({ ...other, mean: 0.6, sigma: 0.12 }), {
+      mean: 0.6,
+      sigma: 0.12,
+    })
+  })
+
+  test('les deux variables définies l’emportent, quel que soit le provider', ({ assert }) => {
+    assert.deepEqual(
+      resolveScoreDistribution({
+        provider: 'mistral',
+        model: 'mistral-embed',
+        mean: 0.75,
+        sigma: 0.1,
+      }),
+      {
+        mean: 0.75,
+        sigma: 0.1,
+      }
+    )
+    assert.deepEqual(
+      resolveScoreDistribution({
+        provider: 'huggingface',
+        model: DEFAULT_HUGGINGFACE_MODEL,
+        mean: 0.8,
+        sigma: 0.05,
+      }),
+      { mean: 0.8, sigma: 0.05 }
+    )
+  })
+
+  test('une mesure incomplète ou un sigma nul sont ignorés', ({ assert }) => {
+    assert.isNull(
+      resolveScoreDistribution({
+        provider: 'mistral',
+        model: 'mistral-embed',
+        mean: 0.75,
+        sigma: undefined,
+      })
+    )
+    assert.isNull(
+      resolveScoreDistribution({
+        provider: 'mistral',
+        model: 'mistral-embed',
+        mean: 0.75,
+        sigma: 0,
+      })
+    )
+  })
+
+  test('variables de distribution : absentes ou complètes, rien à signaler', ({ assert }) => {
+    assert.isFalse(isScoreDistributionMisconfigured({ mean: undefined, sigma: undefined }))
+    assert.isFalse(isScoreDistributionMisconfigured({ mean: 0.75, sigma: 0.1 }))
+  })
+
+  test('variables de distribution : une seule des deux ou un sigma nul sont signalés', ({
+    assert,
+  }) => {
+    assert.isTrue(isScoreDistributionMisconfigured({ mean: 0.75, sigma: undefined }))
+    assert.isTrue(isScoreDistributionMisconfigured({ mean: undefined, sigma: 0.1 }))
+    assert.isTrue(isScoreDistributionMisconfigured({ mean: 0.75, sigma: 0 }))
+    assert.isTrue(isScoreDistributionMisconfigured({ mean: 0.75, sigma: -0.1 }))
   })
 })

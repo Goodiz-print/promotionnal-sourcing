@@ -2,8 +2,6 @@
   "index": {
     "title": "Produktkatalog",
     "subtitle": "Sök och filtrera reklamprodukter från europeiska leverantörer.",
-    "searchLabel": "Sök",
-    "searchPlaceholder": "Namn, material, färg…",
     "category": "Kategori",
     "allCategories": "Alla kategorier",
     "madeInEurope": "Tillverkad i Europa",
@@ -53,7 +51,19 @@
     "filtersTitle": "Filter",
     "reset": "Återställ",
     "quickFilters": "Snabbfilter",
-    "emptyHint": "Utvidga dina kriterier eller återställ filtren."
+    "emptyHint": "Utvidga dina kriterier eller återställ filtren.",
+    "sort": {
+      "label": "Sortera efter",
+      "relevance": "Relevans",
+      "price_asc": "Pris stigande",
+      "newest": "Nyheter",
+      "moq_asc": "Minsta antal"
+    },
+    "filtersButton": "{count, plural, =0 {Filter} other {Filter (#)}}",
+    "closeFilters": "Stäng filtren",
+    "marking": {
+      "title": "Märkningstekniker"
+    }
   },
   "show": {
     "backToCatalogue": "Tillbaka till katalogen",

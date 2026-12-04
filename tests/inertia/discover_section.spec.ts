@@ -9,6 +9,7 @@ const translations: Record<string, string> = {
   'landing.discover.buyerCta': 'Je suis acheteur',
   'landing.discover.supplierCta': 'Je suis fournisseur',
   'landing.discover.categoriesTitle': 'Catégories à découvrir',
+  'common.search.clear': 'Effacer la recherche',
 }
 
 const get = vi.fn()
@@ -45,7 +46,7 @@ describe('DiscoverSection', () => {
   it('envoie la recherche vers le catalogue avec le terme saisi', async () => {
     const wrapper = mount(DiscoverSection, { props: { categories: [] } })
 
-    await wrapper.find('input[type="search"]').setValue('  tote bag ')
+    await wrapper.find('input[role="combobox"]').setValue('  tote bag ')
     await wrapper.find('form').trigger('submit')
 
     expect(get).toHaveBeenCalledWith('/fr/products.index', { search: 'tote bag' })
@@ -57,6 +58,13 @@ describe('DiscoverSection', () => {
     await wrapper.find('form').trigger('submit')
 
     expect(get).toHaveBeenCalledWith('/fr/products.index', {})
+  })
+
+  it('garde le libellé et le bouton propres à la page d’accueil', () => {
+    const wrapper = mount(DiscoverSection, { props: { categories: [] } })
+
+    expect(wrapper.find('label').text()).toBe('Rechercher un produit')
+    expect(wrapper.find('button[type="submit"]').text()).toBe('Rechercher')
   })
 
   it("propose l'inscription acheteur et fournisseur", () => {

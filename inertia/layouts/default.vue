@@ -6,6 +6,7 @@ import { useFlashToasts } from '~/composables/use_flash_toasts'
 import type { Data } from '@generated/data'
 import AppSidebar from '~/components/app/app_sidebar.vue'
 import AppTopbar from '~/components/app/app_topbar.vue'
+import GlobalSearchBar from '~/components/search/global_search_bar.vue'
 import ConfirmDialogHost from '~/components/app/confirm_dialog_host.vue'
 import AdminSectionTabs from '~/components/admin/admin_section_tabs.vue'
 import { useSidebarCollapsed } from '~/composables/use_sidebar_collapsed'
@@ -66,7 +67,9 @@ useFlashToasts()
     </aside>
 
     <div class="flex min-h-screen min-w-0 flex-col">
-      <AppTopbar :menu-open="mobileMenuOpen" @toggle-menu="mobileMenuOpen = !mobileMenuOpen" />
+      <AppTopbar :menu-open="mobileMenuOpen" @toggle-menu="mobileMenuOpen = !mobileMenuOpen">
+        <GlobalSearchBar />
+      </AppTopbar>
       <main class="flex w-full flex-1 flex-col px-4 py-6 md:px-8 md:py-8">
         <AdminSectionTabs />
         <slot />

@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { Head, router } from '@inertiajs/vue3'
+import { ref } from 'vue'
+import { Head } from '@inertiajs/vue3'
 import { Link } from '@adonisjs/inertia/vue'
 import { PackageSearch } from 'lucide-vue-next'
 import { useI18n } from '~/i18n'
-import { urlFor } from '~/client'
 import BasePageHeader from '~/components/base/base_page_header.vue'
+import BaseDrawer from '~/components/base/base_drawer.vue'
 import BaseCard from '~/components/base/base_card.vue'
 import BaseAlert from '~/components/base/base_alert.vue'
 import BaseEmptyState from '~/components/base/base_empty_state.vue'
@@ -13,12 +14,17 @@ import ProductCard from '~/components/product_card.vue'
 import ProductCardSkeleton from '~/components/product_card_skeleton.vue'
 import QuoteCartAddButton from '~/components/quote_cart/quote_cart_add_button.vue'
 import { useVisitLoading } from '~/composables/use_visit_loading'
+import { visitCatalogue } from '~/composables/use_catalogue_visit'
+import CatalogueToolbar from '~/components/catalogue/catalogue_toolbar.vue'
 import CatalogueFilters from '~/components/catalogue_filters.vue'
 import SponsoredProducts from '~/components/ads/sponsored_products.vue'
 import type { SponsoredProductType } from '#shared/types/ads'
 import type { Paginated } from '#shared/types/pagination'
 import type { CategoryType, CategoryFacetBarType } from '#shared/types/category'
 import type { CertificationFacetBarType } from '#shared/types/certification'
+import type { MarkingFacetBarType } from '#shared/types/marking'
+import type { ProductSearchSort } from '#shared/types/search'
+import { countActiveFilters } from '#shared/helpers/catalogue_filters'
 import type {
   ProductType,
   ProductDirectoryFilters,
@@ -32,12 +38,14 @@ defineProps<{
   sponsored?: SponsoredProductType[]
   searchUnavailable: boolean
   filters: ProductDirectoryFilters
+  sort: ProductSearchSort
   // Le terme vient d'une photo (recherche par image) ; bouton actif pour l'acheteur connecté.
   imageSearch?: boolean
   imageSearchEnabled?: boolean
   categories: CategoryType[]
   facetBar: CategoryFacetBarType
   certificationFacet: CertificationFacetBarType
+  markingFacet?: MarkingFacetBarType
   numericFacets: CatalogueNumericFacetsType
   enumFacets?: CatalogueEnumFacetsType
 }>()
@@ -45,49 +53,10 @@ defineProps<{
 const { t, locale } = useI18n()
 const { loading } = useVisitLoading()
 
-function visit(filters: ProductDirectoryFilters, page = 1) {
-  router.get(
-    urlFor('products.index', { locale: locale.value }),
-    {
-      search: filters.search || undefined,
-      categoryId: filters.categoryId ?? undefined,
-      madeInEurope: filters.madeInEurope ? 'true' : undefined,
-      attributeValueIds: filters.attributeValueIds.length ? filters.attributeValueIds : undefined,
-      certificationIds: filters.certificationIds.length ? filters.certificationIds : undefined,
-      originZones: filters.originZones.length ? filters.originZones : undefined,
-      stockStatuses: filters.stockStatuses.length ? filters.stockStatuses : undefined,
-      // Tranches numériques (plan L125) : buckets par index, tranches EAV encodées
-      // `slug:min:max` (borne vide = ouverte).
-      priceBuckets: filters.priceBuckets.length ? filters.priceBuckets : undefined,
-      moqBuckets: filters.moqBuckets.length ? filters.moqBuckets : undefined,
-      attributeRanges: filters.attributeRanges.length
-        ? filters.attributeRanges.map(
-            (range) => `${range.slug}:${range.minValue ?? ''}:${range.maxValue ?? ''}`
-          )
-        : undefined,
-      newOnly: filters.newOnly ? 'true' : undefined,
-      ecoOnly: filters.ecoOnly ? 'true' : undefined,
-      page,
-    },
-    {
-      preserveState: true,
-      preserveScroll: true,
-      // `facetBar`, `certificationFacet` et `numericFacets` sont rechargés aussi :
-      // attributs filtrables, labels, buckets prix/MOQ et leurs compteurs dépendent
-      // de la catégorie et des filtres de navigation.
-      only: [
-        'products',
-        'sponsored',
-        'filters',
-        'searchUnavailable',
-        'imageSearch',
-        'facetBar',
-        'certificationFacet',
-        'numericFacets',
-        'enumFacets',
-      ],
-    }
-  )
+const filtersOpen = ref(false)
+
+function visit(filters: ProductDirectoryFilters, sort: ProductSearchSort, page = 1) {
+  visitCatalogue(locale.value, { filters, sort, page })
 }
 </script>
 
@@ -101,19 +70,29 @@ function visit(filters: ProductDirectoryFilters, page = 1) {
     />
 
     <div class="grid gap-6 lg:grid-cols-[280px_minmax(0,1fr)]">
-      <aside class="self-start lg:sticky lg:top-24 lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto">
-        <BaseCard padding="md">
-          <CatalogueFilters
-            :filters="filters"
-            :categories="categories"
-            :facet-bar="facetBar"
-            :certification-facet="certificationFacet"
-            :numeric-facets="numericFacets"
-            :enum-facets="enumFacets"
-            :image-search-enabled="imageSearchEnabled"
-            @apply="visit($event)"
-          />
-        </BaseCard>
+      <aside
+        class="self-start max-lg:contents lg:sticky lg:top-24 lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto"
+      >
+        <BaseDrawer
+          :open="filtersOpen"
+          :title="t('products.index.filtersTitle')"
+          :close-label="t('products.index.closeFilters')"
+          @close="filtersOpen = false"
+        >
+          <BaseCard padding="md">
+            <CatalogueFilters
+              :filters="filters"
+              :categories="categories"
+              :facet-bar="facetBar"
+              :certification-facet="certificationFacet"
+              :marking-facet="markingFacet"
+              :numeric-facets="numericFacets"
+              :enum-facets="enumFacets"
+              :image-search-enabled="imageSearchEnabled"
+              @apply="visit($event, sort)"
+            />
+          </BaseCard>
+        </BaseDrawer>
       </aside>
 
       <div class="flex min-w-0 flex-col gap-4">
@@ -125,11 +104,14 @@ function visit(filters: ProductDirectoryFilters, page = 1) {
           {{ t('products.imageSearch.banner', { query: filters.search }) }}
         </BaseAlert>
 
-        <div v-if="!searchUnavailable" class="flex items-center justify-between gap-3">
-          <p class="text-tabular text-body-sm text-text-secondary">
-            {{ t('products.index.resultsCount', { count: products.meta.total }) }}
-          </p>
-        </div>
+        <CatalogueToolbar
+          v-if="!searchUnavailable"
+          :total="products.meta.total"
+          :sort="sort"
+          :active-filters="countActiveFilters(filters)"
+          @sort="visit(filters, $event)"
+          @open-filters="filtersOpen = true"
+        />
 
         <section
           v-if="!loading && sponsored && sponsored.length > 0"
@@ -182,7 +164,7 @@ function visit(filters: ProductDirectoryFilters, page = 1) {
           :meta="products.meta"
           :previous-label="t('products.index.previous')"
           :next-label="t('products.index.next')"
-          @change="visit(filters, $event)"
+          @change="visit(filters, sort, $event)"
         />
       </div>
     </div>

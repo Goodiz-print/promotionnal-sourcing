@@ -77,6 +77,19 @@ test.group('Journal des recherches — catalogue', (group) => {
     assert.equal(event.locale, 'fr')
   })
 
+  test('la recherche d’un visiteur anonyme porte l’empreinte de sa session, pas son identifiant', async ({
+    client,
+    assert,
+  }) => {
+    handle.engine.hits = { ids: await ids('crayon-hb-bleu'), total: 1 }
+
+    await client.get('/fr/products').qs({ search: 'crayon' }).withInertia()
+
+    const row = await db.from('search_events').select('session_key', 'user_id').first()
+    assert.isNull(row.user_id)
+    assert.match(row.session_key, /^[0-9a-f]{64}$/)
+  })
+
   test('une recherche sémantique est tracée comme telle', async ({ client, assert }) => {
     searchConfig.embedder.enabled = true
     handle.engine.hits = { ids: await ids('crayon-hb-bleu'), total: 1 }
@@ -278,11 +291,123 @@ test.group('Journal des recherches — déduplication et RGPD', (group) => {
     assert.isTrue(await events.persist(payload({ userId: user.id })))
   })
 
-  test('un visiteur anonyme n’est pas dédoublonné', async ({ assert }) => {
+  test('un visiteur sans compte ni session n’est pas dédoublonné', async ({ assert }) => {
     const events = await service()
 
     assert.isTrue(await events.persist(payload()))
     assert.isTrue(await events.persist(payload()))
+    assert.lengthOf(await SearchEvent.all(), 2)
+  })
+
+  test('un visiteur anonyme est reconnu par l’empreinte de sa session', async ({ assert }) => {
+    const events = await service()
+
+    assert.isTrue(await events.persist(payload({ sessionKey: 'a'.repeat(64) })))
+    assert.isFalse(await events.persist(payload({ sessionKey: 'a'.repeat(64) })))
+    // Une autre session est un autre visiteur.
+    assert.isTrue(await events.persist(payload({ sessionKey: 'b'.repeat(64) })))
+    assert.lengthOf(await SearchEvent.all(), 2)
+  })
+
+  test('deux écritures simultanées du même visiteur ne font pas de doublon', async ({ assert }) => {
+    const user = await UserFactory.create()
+    const events = await service()
+
+    // Deux workers traitent la même recherche en même temps : sans verrou, chacun
+    // lirait « aucune recherche précédente » et écrirait sa ligne.
+    const written = await Promise.all(
+      [1, 2, 3, 4].map(() => events.persist(payload({ userId: user.id, query: 'crayon' })))
+    )
+
+    assert.lengthOf(written.filter(Boolean), 1)
+    assert.lengthOf(await SearchEvent.all(), 1)
+  })
+
+  test('une frappe en cours remplace le terme partiel au lieu d’ajouter une ligne', async ({
+    assert,
+  }) => {
+    const user = await UserFactory.create()
+    const events = await service()
+
+    await events.persist(payload({ userId: user.id, query: 'cra', resultsCount: 9 }))
+    await events.persist(payload({ userId: user.id, query: 'crayon', resultsCount: 4 }))
+    const written = await events.persist(
+      payload({ userId: user.id, query: 'crayon bleu', resultsCount: 0, mode: 'semantic' })
+    )
+
+    assert.isTrue(written)
+    const rows = await SearchEvent.all()
+    assert.lengthOf(rows, 1)
+    assert.equal(rows[0].query, 'crayon bleu')
+    assert.equal(rows[0].resultsCount, 0)
+    assert.isTrue(rows[0].zeroResults)
+    assert.equal(rows[0].mode, 'semantic')
+  })
+
+  test('un terme raccourci (correction) remplace aussi le précédent', async ({ assert }) => {
+    const events = await service()
+    const sessionKey = 'c'.repeat(64)
+
+    await events.persist(payload({ sessionKey, query: 'crayon bleux' }))
+    await events.persist(payload({ sessionKey, query: 'crayon bleu' }))
+
+    const rows = await SearchEvent.all()
+    assert.lengthOf(rows, 1)
+    assert.equal(rows[0].query, 'crayon bleu')
+  })
+
+  test('un terme sans rapport, ou d’autres filtres, reste une nouvelle recherche', async ({
+    assert,
+  }) => {
+    const user = await UserFactory.create()
+    const events = await service()
+
+    await events.persist(payload({ userId: user.id, query: 'cra' }))
+    await events.persist(payload({ userId: user.id, query: 'mug' }))
+    await events.persist(
+      payload({ userId: user.id, query: 'mug blanc', filters: { ecoOnly: true } })
+    )
+    await events.persist(payload({ userId: user.id, query: 'mug blanc', categoryId: null }))
+
+    const rows = await SearchEvent.query().orderBy('id')
+    assert.deepEqual(
+      rows.map((event) => event.query),
+      ['cra', 'mug blanc', 'mug blanc']
+    )
+  })
+
+  test('hors de la fenêtre, un terme qui prolonge le précédent est une nouvelle ligne', async ({
+    assert,
+  }) => {
+    const user = await UserFactory.create()
+    const events = await service()
+    await events.persist(payload({ userId: user.id, query: 'cra' }))
+    await db
+      .from('search_events')
+      .update({ created_at: DateTime.now().minus({ minutes: 5 }).toJSDate() })
+
+    await events.persist(payload({ userId: user.id, query: 'crayon' }))
+
+    assert.lengthOf(await SearchEvent.all(), 2)
+  })
+
+  test('la purge efface aussi l’empreinte de session après 90 jours', async ({ assert }) => {
+    const events = await service()
+    await events.persist(payload({ sessionKey: 'd'.repeat(64), query: 'ancien' }))
+    await events.persist(payload({ sessionKey: 'e'.repeat(64), query: 'recent' }))
+    await db
+      .from('search_events')
+      .where('query', 'ancien')
+      .update({ created_at: DateTime.now().minus({ days: 120 }).toJSDate() })
+
+    const report = await events.purge()
+
+    assert.equal(report.pseudonymised, 1)
+    const keys = await db.from('search_events').orderBy('query').select('query', 'session_key')
+    assert.deepEqual(keys, [
+      { query: 'ancien', session_key: null },
+      { query: 'recent', session_key: 'e'.repeat(64) },
+    ])
   })
 
   test('la purge détache l’utilisateur après 90 jours puis supprime après 24 mois', async ({

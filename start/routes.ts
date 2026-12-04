@@ -12,6 +12,7 @@ import {
   emailVerificationResendThrottle,
   quoteEmailVerificationResendThrottle,
   imageSearchThrottle,
+  searchPreviewThrottle,
   loginThrottle,
   passkeyLoginThrottle,
   passwordResetThrottle,
@@ -84,6 +85,12 @@ router
     // Catalogue public des produits (sans auth).
     router.get('products', [controllers.Products, 'index']).as('products.index')
     router.get('products/:slug', [controllers.Products, 'show']).as('products.show')
+
+    // Aperçu de la barre de recherche globale (lecture JSON, sans auth).
+    router
+      .get('search/preview', [controllers.SearchPreview, 'show'])
+      .as('search.preview')
+      .use(searchPreviewThrottle)
 
     // Lien de clic d'un produit sponsorisé (URL signée, sans auth).
     registerAdClickRoutes()

@@ -9,6 +9,7 @@ import {
   type SearchEventMode,
   type SearchEventPayload,
 } from '#shared/types/search_event'
+import { searchSessionKey } from '#shared/helpers/search_events'
 
 /**
  * Journal des recherches des clients (#171).
@@ -39,6 +40,8 @@ export default class SearchEventService {
     locale: string
     /** Terme généré depuis une photo (recherche par image). */
     fromImage?: boolean
+    /** Identifiant de la session du visiteur ; seule son empreinte est conservée. */
+    sessionId?: string | null
   }): Promise<void> {
     const { filters, page, mode, total, user, locale, fromImage } = options
     const { search, categoryId, ...rest } = filters
@@ -56,6 +59,7 @@ export default class SearchEventService {
       userId: user?.id ?? null,
       organizationId: user?.currentOrganizationId ?? null,
       locale,
+      sessionKey: searchSessionKey(options.sessionId),
     })
   }
 

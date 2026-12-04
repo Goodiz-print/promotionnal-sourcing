@@ -2600,6 +2600,7 @@ export class SearchEventSchema extends BaseModel {
     'organizationId',
     'query',
     'resultsCount',
+    'sessionKey',
     'source',
     'userId',
     'zeroResults',
@@ -2623,6 +2624,8 @@ export class SearchEventSchema extends BaseModel {
   declare query: string | null
   @column()
   declare resultsCount: number
+  @column()
+  declare sessionKey: string | null
   @column()
   declare source: string
   @column()

@@ -18,4 +18,13 @@ export default class SearchProvider {
       return resolver.make(searchConfig.enabled ? MeilisearchEngine : NullSearchEngine)
     })
   }
+
+  /** Un réglage ignoré en silence fausserait le classement sans que rien ne le dise. */
+  async ready() {
+    if (!searchConfig.scoreDistributionMisconfigured) return
+    const logger = await this.app.container.make('logger')
+    logger.warn(
+      'SEARCH_EMBEDDER_SCORE_MEAN et SEARCH_EMBEDDER_SCORE_SIGMA doivent être définies ensemble (sigma > 0) : valeurs ignorées'
+    )
+  }
 }
