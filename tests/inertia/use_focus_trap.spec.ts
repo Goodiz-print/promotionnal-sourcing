@@ -88,4 +88,15 @@ describe('useFocusTrap', () => {
     expect(tab(element('first')).defaultPrevented).toBe(false)
     wrapper.unmount()
   })
+
+  it('ignore un élément masqué par CSS : Tab boucle sur le dernier élément visible', async () => {
+    const { open, wrapper, element } = mountTrap()
+    open.value = true
+    await nextTick()
+    element('last').checkVisibility = () => false
+
+    expect(tab(element('first')).defaultPrevented).toBe(true)
+    expect(document.activeElement).toBe(element('first'))
+    wrapper.unmount()
+  })
 })
