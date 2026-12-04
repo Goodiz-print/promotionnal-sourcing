@@ -1,5 +1,6 @@
 import env from '#start/env'
 import {
+  isScoreDistributionMisconfigured,
   resolveEmbeddingsEnabled,
   resolveScoreDistribution,
 } from '#shared/helpers/embeddings_activation'
@@ -64,6 +65,11 @@ const searchConfig = {
   apiKey: env.get('MEILISEARCH_API_KEY'),
   enabled: Boolean(env.get('MEILISEARCH_HOST')),
   index: `products_${env.get('NODE_ENV')}`,
+  /** Variables de distribution incomplètes ou invalides : ignorées, avec un avertissement au démarrage. */
+  scoreDistributionMisconfigured: isScoreDistributionMisconfigured({
+    mean: env.get('SEARCH_EMBEDDER_SCORE_MEAN'),
+    sigma: env.get('SEARCH_EMBEDDER_SCORE_SIGMA'),
+  }),
   /** Taille des lots de documents envoyés à Meilisearch. */
   batchSize: 500,
   /**

@@ -64,3 +64,16 @@ export function resolveScoreDistribution(input: ScoreDistributionInput): ScoreDi
   const isMeasuredModel = provider === 'huggingface' && model === DEFAULT_HUGGINGFACE_MODEL
   return isMeasuredModel ? HUGGINGFACE_SCORE_DISTRIBUTION : null
 }
+
+/**
+ * Les variables de distribution sont-elles renseignées de façon inutilisable
+ * (une seule des deux, ou un sigma nul ou négatif) ? Elles sont alors ignorées
+ * par `resolveScoreDistribution` : l'exploitant doit en être averti.
+ */
+export function isScoreDistributionMisconfigured(
+  input: Pick<ScoreDistributionInput, 'mean' | 'sigma'>
+): boolean {
+  const { mean, sigma } = input
+  if (mean === undefined && sigma === undefined) return false
+  return mean === undefined || sigma === undefined || sigma <= 0
+}

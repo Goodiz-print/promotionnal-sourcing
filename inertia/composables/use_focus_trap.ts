@@ -16,6 +16,13 @@ export interface FocusTrapOptions {
   focusFirst?: boolean
 }
 
+// Un élément masqué par CSS (`hidden`, `invisible`) n'est pas atteignable au
+// clavier : compté, il ferait sortir Tab du piège. `checkVisibility` manque
+// aux vieux navigateurs et à jsdom : l'élément est alors tenu pour visible.
+function isVisible(element: HTMLElement): boolean {
+  return element.checkVisibility?.({ visibilityProperty: true }) ?? true
+}
+
 /**
  * Focus d'une fenêtre modale faite main (tiroir, plein écran) : à l'ouverture,
  * le focus entre dans `container` ; Tab et Maj+Tab y tournent en boucle ; à la
@@ -30,7 +37,8 @@ export function useFocusTrap(
   let trigger: HTMLElement | null = null
 
   function focusables(): HTMLElement[] {
-    return [...(container.value?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])]
+    const items = [...(container.value?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])]
+    return items.filter(isVisible)
   }
 
   function enter() {

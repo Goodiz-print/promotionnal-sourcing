@@ -23,7 +23,9 @@ test.group('Messages flash — requêtes de fond du temps réel', (group) => {
       .withCsrfToken()
       .withFlashMessages({ success: 'Campagne lancée' })
 
-    assert.equal(response.flashMessages().success, 'Campagne lancée')
+    // La session n'est pas réécrite : aucun cookie de session dans la réponse,
+    // le message reste où il était pour la page suivante.
+    assert.isUndefined(response.cookie('ps_session'))
   })
 
   test('une page ordinaire consomme toujours le message flash', async ({ client, assert }) => {
@@ -34,6 +36,7 @@ test.group('Messages flash — requêtes de fond du temps réel', (group) => {
       .loginAs(user)
       .withFlashMessages({ success: 'Campagne lancée' })
 
+    assert.exists(response.cookie('ps_session'))
     assert.notProperty(response.flashMessages(), 'success')
   })
 })

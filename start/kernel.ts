@@ -24,6 +24,8 @@ server.use([
 router.use([
   () => import('@adonisjs/core/bodyparser_middleware'),
   () => import('@adonisjs/session/session_middleware'),
+  // Juste après la session : les requêtes de fond ne consomment pas les messages flash.
+  () => import('#middleware/keep_flash_middleware'),
   () => import('@adonisjs/shield/shield_middleware'),
   () => import('@adonisjs/auth/initialize_auth_middleware'),
   () => import('#middleware/silent_auth_middleware'),
@@ -37,5 +39,4 @@ export const middleware = router.named({
   emailVerified: () => import('#middleware/email_verified_middleware'),
   onboarded: () => import('#middleware/onboarded_middleware'),
   platformAdmin: () => import('#middleware/platform_admin_middleware'),
-  keepFlash: () => import('#middleware/keep_flash_middleware'),
 })

@@ -2,6 +2,7 @@ import { test } from '@japa/runner'
 import searchConfig from '#config/search'
 import { DEFAULT_HUGGINGFACE_MODEL } from '#shared/types/search'
 import {
+  isScoreDistributionMisconfigured,
   resolveScoreDistribution,
   resolveEmbeddingsEnabled,
   type EmbeddingsActivationInput,
@@ -139,5 +140,19 @@ test.group('Recherche — distribution des scores sémantiques', () => {
         sigma: 0,
       })
     )
+  })
+
+  test('variables de distribution : absentes ou complètes, rien à signaler', ({ assert }) => {
+    assert.isFalse(isScoreDistributionMisconfigured({ mean: undefined, sigma: undefined }))
+    assert.isFalse(isScoreDistributionMisconfigured({ mean: 0.75, sigma: 0.1 }))
+  })
+
+  test('variables de distribution : une seule des deux ou un sigma nul sont signalés', ({
+    assert,
+  }) => {
+    assert.isTrue(isScoreDistributionMisconfigured({ mean: 0.75, sigma: undefined }))
+    assert.isTrue(isScoreDistributionMisconfigured({ mean: undefined, sigma: 0.1 }))
+    assert.isTrue(isScoreDistributionMisconfigured({ mean: 0.75, sigma: 0 }))
+    assert.isTrue(isScoreDistributionMisconfigured({ mean: 0.75, sigma: -0.1 }))
   })
 })

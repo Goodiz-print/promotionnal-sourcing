@@ -46,9 +46,7 @@ import router from '@adonisjs/core/services/router'
 import transmit from '@adonisjs/transmit/services/main'
 import type { HttpContext } from '@adonisjs/core/http'
 
-// Requêtes de fond du temps réel : elles ne doivent pas consommer le message
-// flash destiné à la prochaine page (toast perdu après une action).
-transmit.registerRoutes((route) => route.use(middleware.keepFlash()))
+transmit.registerRoutes()
 
 registerMarketingLegacyRoutes()
 
