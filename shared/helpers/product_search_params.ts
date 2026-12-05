@@ -13,6 +13,7 @@ import {
   type ProductDirectoryFilters,
   type ProductStockStatus,
 } from '../types/product.js'
+import { SEARCH_EXPANDED_FROM_PARAM } from '../types/search_interpretation.js'
 import {
   DEFAULT_PRODUCT_SEARCH_SORT,
   PRODUCT_SEARCH_SORTS,
@@ -161,5 +162,7 @@ export function parseProductDirectoryFilters(qs: QueryString): ProductDirectoryF
     moqMax: parseCeiling(qs.moqMax, true),
     leadTimeMax: parseCeiling(qs.leadTimeMax, true),
     imageSearchId: parseImageSearchId(qs[IMAGE_SEARCH_PARAM]),
+    // Phrase d'origine d'une recherche élargie : même lecture qu'un terme, et rien sans terme.
+    expandedFrom: qs.search ? parseSearchTerm(qs[SEARCH_EXPANDED_FROM_PARAM]) : null,
   }
 }

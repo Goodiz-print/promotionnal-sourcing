@@ -35,7 +35,7 @@ import {
 import type { ProductRfqContextType } from '#shared/types/rfq'
 import { catalogueQuery } from '#shared/helpers/catalogue_filters'
 import { facetFilters } from '#shared/helpers/image_search'
-import { interpretationVisitorKey } from '#shared/helpers/search_interpretation'
+import { interpretationVisitorKey, searchExpansion } from '#shared/helpers/search_interpretation'
 import { SEARCH_INTERPRET_PARAM } from '#shared/types/search_interpretation'
 
 const PER_PAGE = 12
@@ -204,6 +204,7 @@ export default class ProductsController {
       enumFacets,
       // Pastilles des filtres actifs, dans la barre de recherche.
       searchChips,
+      searchExpansion: searchExpansion(filters),
       searchFallback,
     })
   }

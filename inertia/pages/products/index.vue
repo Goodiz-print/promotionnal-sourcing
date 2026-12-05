@@ -17,6 +17,7 @@ import { useVisitLoading } from '~/composables/use_visit_loading'
 import { visitCatalogue } from '~/composables/use_catalogue_visit'
 import CatalogueToolbar from '~/components/catalogue/catalogue_toolbar.vue'
 import ImageSearchNotice from '~/components/catalogue/image_search_notice.vue'
+import SearchExpansionNotice from '~/components/catalogue/search_expansion_notice.vue'
 import SearchEmptyState from '~/components/catalogue/search_empty_state.vue'
 import NearbyProducts from '~/components/catalogue/nearby_products.vue'
 import CatalogueFilters from '~/components/catalogue_filters.vue'
@@ -29,7 +30,7 @@ import type { MarkingFacetBarType } from '#shared/types/marking'
 import type { SupplierFacetBarType } from '#shared/types/supplier'
 import type { ProductSearchSort } from '#shared/types/search'
 import type { SearchFallbackType } from '#shared/types/search_fallback'
-import type { SearchFilterChipType } from '#shared/types/search_interpretation'
+import type { SearchExpansionType, SearchFilterChipType } from '#shared/types/search_interpretation'
 import type { ImageSearchStateType } from '#shared/types/image_search'
 import { countActiveFilters } from '#shared/helpers/catalogue_filters'
 import type {
@@ -57,6 +58,8 @@ defineProps<{
   enumFacets?: CatalogueEnumFacetsType
   // Pastilles des filtres actifs : rendues par le layout, sous la barre de recherche.
   searchChips?: SearchFilterChipType[]
+  // Demande vague élargie à des noms de produits : phrase d'origine et produits cherchés.
+  searchExpansion?: SearchExpansionType | null
   // Zéro ou peu de résultats : filtres à relâcher, produits proches, catégories.
   searchFallback?: SearchFallbackType
 }>()
@@ -112,6 +115,12 @@ function visit(filters: ProductDirectoryFilters, sort: ProductSearchSort, page =
         </BaseAlert>
 
         <ImageSearchNotice v-else :state="imageSearch" :term="filters.search" />
+
+        <SearchExpansionNotice
+          v-if="!searchUnavailable"
+          :expansion="searchExpansion"
+          @revert="visit({ ...filters, search: $event, expandedFrom: null }, sort)"
+        />
 
         <CatalogueToolbar
           v-if="!searchUnavailable"

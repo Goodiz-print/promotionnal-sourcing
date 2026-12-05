@@ -40,6 +40,7 @@ const OPTIONS = {
   moqMax: null,
   leadTimeMax: null,
   imageSearchId: null,
+  expandedFrom: null,
   page: 1,
   perPage: 12,
 }

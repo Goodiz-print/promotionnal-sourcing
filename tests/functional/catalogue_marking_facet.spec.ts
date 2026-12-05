@@ -32,6 +32,7 @@ const NO_FILTERS: ProductDirectoryFilters = {
   moqMax: null,
   leadTimeMax: null,
   imageSearchId: null,
+  expandedFrom: null,
 }
 
 test.group('Barre de filtres techniques de marquage', (group) => {

@@ -260,5 +260,9 @@
     "removeChip": "Foto uit de zoekopdracht verwijderen",
     "similarity": "Resultaten die visueel op uw foto lijken. Typ tekst of gebruik de filters om te verfijnen.",
     "expired": "Deze zoekopdracht op foto is verlopen. Stuur de foto opnieuw om ze opnieuw te starten."
+  },
+  "searchExpansion": {
+    "notice": "Zoekopdracht verbreed naar: {terms}.",
+    "revert": "Terug naar “{query}”"
   }
 }

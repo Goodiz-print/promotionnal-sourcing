@@ -260,5 +260,9 @@
     "removeChip": "Quitar la foto de la búsqueda",
     "similarity": "Resultados visualmente parecidos a tu foto. Escribe texto o usa los filtros para afinar.",
     "expired": "Esta búsqueda por foto ha caducado. Vuelve a enviar la foto para relanzarla."
+  },
+  "searchExpansion": {
+    "notice": "Búsqueda ampliada a: {terms}.",
+    "revert": "Volver a «{query}»"
   }
 }

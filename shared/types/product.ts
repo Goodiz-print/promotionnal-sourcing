@@ -294,6 +294,11 @@ export type ProductDirectoryFilters = {
   // qui porte le vecteur de la photo envoyée. Ce n'est pas un filtre : il désigne
   // ce qu'on cherche, comme `search`. `null` = pas de photo.
   imageSearchId: string | null
+  /**
+   * Phrase d'origine d'une demande vague élargie à des noms de produits (lot 3 de
+   * la recherche) : ce n'est pas un filtre, seulement de quoi l'afficher et y revenir.
+   */
+  expandedFrom: string | null
 }
 
 /**

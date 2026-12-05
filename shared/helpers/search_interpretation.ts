@@ -1,6 +1,10 @@
 import { ORIGIN_ZONES, type OriginZone, type ProductDirectoryFilters } from '../types/product.js'
 import {
   SEARCH_INTERPRETATION_MIN_WORDS,
+  SEARCH_SUGGESTED_TERMS_MAX,
+  SEARCH_SUGGESTED_TERMS_SEPARATOR,
+  SEARCH_SUGGESTED_TERM_MAX_LENGTH,
+  type SearchExpansionType,
   type InterpretedFilters,
   type SearchInterpretation,
   type SearchInterpretationRequest,
@@ -64,6 +68,7 @@ export function interpretationSchema(): JsonSchema {
     certificationIds: listOf({ type: 'integer' }),
     markingTechniqueIds: listOf({ type: 'integer' }),
     ecoOnly: { type: 'boolean' },
+    suggestedTerms: listOf({ type: 'string' }),
   }
   return {
     type: 'object',
@@ -72,6 +77,16 @@ export function interpretationSchema(): JsonSchema {
     additionalProperties: false,
   }
 }
+
+/** Consigne des demandes vagues : proposer des produits quand la phrase n'en nomme aucun. */
+const SUGGESTED_TERMS_INSTRUCTIONS = [
+  '- "suggestedTerms": only when the phrase names no product at all and describes an',
+  '  occasion, an audience or a need instead ("a gift for an eco-friendly trade show",',
+  '  "something to drink at the office"): set "term" to "" and list 3 to',
+  `  ${SEARCH_SUGGESTED_TERMS_MAX} concrete promotional products that fit, each a short common product`,
+  '  name (one to three words) in the language of the phrase, most relevant first.',
+  '  When the phrase names a product, leave it empty.',
+]
 
 /** Consigne du modèle : extraire les contraintes, garder le reste comme terme. */
 export function interpretationInstructions(locale: string): string {
@@ -100,6 +115,7 @@ export function interpretationInstructions(locale: string): string {
     '  empty and keep the word in "term".',
     '- "certificationIds", "markingTechniqueIds": entries explicitly requested.',
     '- "ecoOnly": true only when an eco-friendly / sustainable product is requested.',
+    ...SUGGESTED_TERMS_INSTRUCTIONS,
     'Use only identifiers present in the vocabulary. When in doubt, do not set a filter.',
   ].join('\n')
 }
@@ -160,7 +176,44 @@ export function sanitizeInterpretation(
     markingTechniqueIds: knownIds(raw.markingTechniqueIds, vocabulary.markingTechniques),
     ecoOnly: raw.ecoOnly === true,
   }
-  return { term: residualTerm(raw.term), filters }
+  const term = residualTerm(raw.term)
+  // Une phrase qui nomme un produit se cherche telle quelle : les propositions du
+  // modèle ne servent que lorsqu'il ne reste aucun terme.
+  return { term, filters, suggestedTerms: term ? [] : suggestedTerms(raw.suggestedTerms) }
+}
+
+/**
+ * Produits proposés par le modèle pour une demande vague : textes nettoyés, sans
+ * le séparateur qui les joindra, bornés en longueur et en nombre, dédoublonnés
+ * sans tenir compte de la casse. Tout ce qui n'est pas un texte est écarté.
+ */
+export function suggestedTerms(raw: unknown): string[] {
+  const texts = Array.isArray(raw) ? raw.filter((item) => typeof item === 'string') : []
+  const cleaned = texts
+    .map((text) => normalizeSearchTerm(text.replaceAll(',', ' ')))
+    .map((text) => text.slice(0, SEARCH_SUGGESTED_TERM_MAX_LENGTH).trim())
+    .filter(Boolean)
+  const keys = cleaned.map((text) => text.toLowerCase())
+  return cleaned
+    .filter((_, index) => keys.indexOf(keys[index]) === index)
+    .slice(0, SEARCH_SUGGESTED_TERMS_MAX)
+}
+
+/** Terme cherché pour une demande vague : les produits proposés, séparés par des virgules. */
+export function expandedSearchTerm(terms: readonly string[]): string {
+  return terms.join(SEARCH_SUGGESTED_TERMS_SEPARATOR).slice(0, SEARCH_MAX_QUERY_LENGTH).trim()
+}
+
+/**
+ * Recherche élargie à afficher pour ces filtres : la phrase d'origine et les
+ * produits cherchés à sa place. `null` hors recherche élargie.
+ */
+export function searchExpansion(
+  filters: Pick<ProductDirectoryFilters, 'search' | 'expandedFrom'>
+): SearchExpansionType | null {
+  if (!filters.search || !filters.expandedFrom) return null
+  const terms = filters.search.split(',').map((term) => term.trim())
+  return { from: filters.expandedFrom, terms: terms.filter(Boolean) }
 }
 
 /** L'interprétation pose-t-elle au moins un filtre ? */
@@ -200,23 +253,42 @@ function categoryFacets(
 }
 
 /**
+ * Terme cherché après interprétation : les produits proposés (`expanded`) quand la
+ * demande était vague — la phrase saisie est alors gardée —, sinon le terme résiduel.
+ */
+function interpretedTerm(
+  typed: string | null,
+  residual: string,
+  expanded: string
+): Pick<ProductDirectoryFilters, 'search' | 'expandedFrom'> {
+  if (expanded) return { search: expanded, expandedFrom: typed }
+  return { search: residual || null, expandedFrom: null }
+}
+
+/**
  * Filtres du catalogue après interprétation : le terme devient le terme résiduel,
  * les filtres extraits s'ajoutent à ceux déjà posés (les listes sont réunies, une
  * valeur extraite remplace la valeur scalaire en place ; une catégorie différente
  * écarte les facettes d'attributs de l'ancienne). Une interprétation sans
  * aucun filtre ne change rien : le terme saisi est gardé tel quel.
+ *
+ * Demande vague (`suggestedTerms`) : les produits proposés deviennent le terme
+ * cherché, et la phrase saisie est gardée dans `expandedFrom` pour y revenir.
  */
 export function applyInterpretation(
   filters: ProductDirectoryFilters,
   interpretation: SearchInterpretation | null
 ): ProductDirectoryFilters {
-  if (!interpretation || !hasInterpretedFilters(interpretation)) return filters
+  if (!interpretation) return filters
+  const expanded = expandedSearchTerm(interpretation.suggestedTerms)
+  if (!expanded && !hasInterpretedFilters(interpretation)) return filters
+  const term = interpretedTerm(filters.search, interpretation.term, expanded)
 
   const extracted = interpretation.filters
   const facets = categoryFacets(filters, extracted.categoryId)
   return {
     ...filters,
-    search: interpretation.term || null,
+    ...term,
     attributeRanges: facets.attributeRanges,
     categoryId: extracted.categoryId ?? filters.categoryId,
     priceMax: extracted.priceMax ?? filters.priceMax,

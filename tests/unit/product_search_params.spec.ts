@@ -102,6 +102,7 @@ test.group('Paramètres du catalogue — lecture tolérante', () => {
       moqMax: null,
       leadTimeMax: null,
       imageSearchId: null,
+      expandedFrom: null,
     })
   })
 
@@ -196,5 +197,24 @@ test.group('Paramètres du catalogue — lecture tolérante', () => {
     ])
     assert.deepEqual(parsePositiveIds('2147483648'), [])
     assert.isNull(parseProductDirectoryFilters({ categoryId: '99999999999' }).categoryId)
+  })
+
+  test('expandedFrom : phrase d’origine d’une recherche élargie, seulement avec un terme', ({
+    assert,
+  }) => {
+    const parsed = parseProductDirectoryFilters({
+      search: 'tote bag, gourde',
+      expandedFrom: '  cadeau pour un salon écolo ',
+    })
+    assert.equal(parsed.expandedFrom, 'cadeau pour un salon écolo')
+    assert.isNull(parseProductDirectoryFilters({ expandedFrom: 'cadeau écolo' }).expandedFrom)
+    assert.isNull(
+      parseProductDirectoryFilters({ search: 'gourde', expandedFrom: ['a', 'b'] }).expandedFrom
+    )
+    assert.lengthOf(
+      parseProductDirectoryFilters({ search: 'gourde', expandedFrom: 'x'.repeat(900) })
+        .expandedFrom!,
+      200
+    )
   })
 })

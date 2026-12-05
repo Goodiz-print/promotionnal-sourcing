@@ -28,6 +28,7 @@ export const CATALOGUE_PARTIAL_PROPS = [
   'numericFacets',
   'enumFacets',
   'searchChips',
+  'searchExpansion',
   'searchFallback',
 ]
 

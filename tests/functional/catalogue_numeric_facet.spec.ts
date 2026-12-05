@@ -31,6 +31,7 @@ const NO_FILTERS: ProductDirectoryFilters = {
   moqMax: null,
   leadTimeMax: null,
   imageSearchId: null,
+  expandedFrom: null,
 }
 
 test.group('Barre de facettes numériques (prix/MOQ)', (group) => {

@@ -4,6 +4,7 @@ import {
   type ProductDirectoryFilters,
 } from '../types/product.js'
 import { IMAGE_SEARCH_PARAM } from '../types/image_search.js'
+import { SEARCH_EXPANDED_FROM_PARAM } from '../types/search_interpretation.js'
 import { DEFAULT_PRODUCT_SEARCH_SORT, type ProductSearchSort } from '../types/search.js'
 
 /** Interrupteurs booléens transverses du catalogue (made-in-Europe, nouveautés, éco). */
@@ -70,6 +71,7 @@ export const EMPTY_CATALOGUE_FILTERS: ProductDirectoryFilters = {
   moqMax: null,
   leadTimeMax: null,
   imageSearchId: null,
+  expandedFrom: null,
 }
 
 /** Liste non vide, ou `undefined` pour laisser le paramètre hors de l'URL. */
@@ -80,6 +82,17 @@ function listParam<T>(values: readonly T[]): T[] | undefined {
 /** `'true'` pour un interrupteur actif, sinon rien dans l'URL. */
 function flagParam(value: boolean): 'true' | undefined {
   return value ? 'true' : undefined
+}
+
+/**
+ * Paramètres qui accompagnent la recherche sans être des filtres : le jeton de la
+ * photo, et la phrase d'origine d'une recherche élargie (rien à rappeler sans terme).
+ */
+function contextParams(filters: ProductDirectoryFilters) {
+  return {
+    [IMAGE_SEARCH_PARAM]: filters.imageSearchId ?? undefined,
+    [SEARCH_EXPANDED_FROM_PARAM]: (filters.search && filters.expandedFrom) || undefined,
+  }
 }
 
 /**
@@ -112,7 +125,7 @@ export function catalogueQuery(
     priceMax: filters.priceMax ?? undefined,
     moqMax: filters.moqMax ?? undefined,
     leadTimeMax: filters.leadTimeMax ?? undefined,
-    [IMAGE_SEARCH_PARAM]: filters.imageSearchId ?? undefined,
+    ...contextParams(filters),
     sort: sort === DEFAULT_PRODUCT_SEARCH_SORT ? undefined : sort,
   }
 }

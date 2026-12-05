@@ -4,6 +4,7 @@ import type { SearchInterpretation } from '#shared/types/search_interpretation'
 
 const interpretation = (term: string): SearchInterpretation => ({
   term,
+  suggestedTerms: [],
   filters: {
     categoryId: null,
     priceMax: 2,

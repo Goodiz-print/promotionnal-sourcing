@@ -26,6 +26,7 @@ const NO_FILTERS: ProductDirectoryFilters = {
   moqMax: null,
   leadTimeMax: null,
   imageSearchId: null,
+  expandedFrom: null,
 }
 
 test.group('countActiveFilters', () => {
@@ -111,5 +112,14 @@ test.group('Filtres du catalogue — plafonds et URL', () => {
 
   test('catalogueQuery : le tri par défaut reste hors de l’URL', ({ assert }) => {
     assert.isUndefined(catalogueQuery({ ...NO_FILTERS, search: 'mug' }, 'relevance').sort)
+  })
+
+  test('catalogueQuery porte la phrase d’origine d’une recherche élargie, jamais sans terme', ({
+    assert,
+  }) => {
+    const expanded = { ...EMPTY_CATALOGUE_FILTERS, search: 'gourde, carnet', expandedFrom: 'écolo' }
+    assert.equal(catalogueQuery(expanded).expandedFrom, 'écolo')
+    assert.isUndefined(catalogueQuery({ ...expanded, search: null }).expandedFrom)
+    assert.isUndefined(catalogueQuery(EMPTY_CATALOGUE_FILTERS).expandedFrom)
   })
 })

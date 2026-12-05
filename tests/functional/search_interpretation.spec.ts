@@ -18,6 +18,7 @@ import { useDatabase } from '#tests/utils/setup'
 
 const PHRASE = 'crayon moins de 2 € fabriqué en Europe'
 const VISITOR = 'search_interpretation_ip_test'
+const VAGUE_PHRASE = 'cadeau pour un salon écolo'
 
 async function aiCalls() {
   return db.from('ai_calls').where('service', 'search_interpretation').orderBy('id')
@@ -161,6 +162,7 @@ test.group('Recherche — interprétation de la requête (service)', (group) => 
 
     assert.deepEqual(interpretation, {
       term: 'crayon',
+      suggestedTerms: [],
       filters: {
         categoryId: crayons,
         priceMax: 2,
@@ -367,6 +369,25 @@ test.group('Recherche — interprétation de la requête (service)', (group) => 
     const applied = await apply(filters)
 
     assert.deepEqual(applied, { ...filters, search: 'crayon', priceMax: 2 })
+  })
+
+  test('apply : une demande vague devient les produits proposés, la phrase est gardée', async ({
+    assert,
+  }) => {
+    fake.interpreter.response = rawInterpretation({
+      ecoOnly: true,
+      suggestedTerms: ['tote bag', 'gourde', 'carnet'],
+    })
+    const filters = { ...EMPTY_CATALOGUE_FILTERS, search: VAGUE_PHRASE }
+
+    const applied = await apply(filters)
+
+    assert.deepEqual(applied, {
+      ...filters,
+      search: 'tote bag, gourde, carnet',
+      expandedFrom: VAGUE_PHRASE,
+      ecoOnly: true,
+    })
   })
 
   test('apply rend les filtres tels quels quand rien n’est interprété', async ({ assert }) => {
@@ -596,5 +617,61 @@ test.group('Recherche — interprétation à la validation (catalogue)', (group)
     aiConfig.search.enabled = false
     const disabled = await client.get('/fr/products').withInertia()
     assert.isFalse(disabled.inertiaProps.searchInterpretation)
+  })
+
+  test('demande vague : redirection vers les produits proposés, la phrase d’origine dans l’URL', async ({
+    client,
+    assert,
+  }) => {
+    fake.interpreter.response = rawInterpretation({
+      ecoOnly: true,
+      suggestedTerms: ['tote bag', 'gourde', 'carnet'],
+    })
+
+    const response = await client
+      .get('/fr/products')
+      .qs({ search: VAGUE_PHRASE, interpret: '1' })
+      .redirects(0)
+
+    response.assertStatus(302)
+    const target = location(response)
+    assert.equal(target.searchParams.get('search'), 'tote bag, gourde, carnet')
+    assert.equal(target.searchParams.get('expandedFrom'), VAGUE_PHRASE)
+    assert.equal(target.searchParams.get('ecoOnly'), 'true')
+    assert.isFalse(target.searchParams.has('interpret'))
+  })
+
+  test('recherche élargie : la page l’annonce, le moteur cherche les produits, le journal ignore la phrase', async ({
+    client,
+    assert,
+  }) => {
+    const response = await client
+      .get('/fr/products')
+      .qs({ search: 'tote bag, gourde, carnet', expandedFrom: VAGUE_PHRASE, ecoOnly: 'true' })
+      .withInertia()
+
+    response.assertStatus(200)
+    assert.deepEqual(response.inertiaProps.searchExpansion, {
+      from: VAGUE_PHRASE,
+      terms: ['tote bag', 'gourde', 'carnet'],
+    })
+    assert.equal(response.inertiaProps.filters.expandedFrom, VAGUE_PHRASE)
+    const request = handle.engine.requests.find((candidate) => candidate.perPage === 12)!
+    assert.equal(request.query, 'tote bag, gourde, carnet')
+    // Sans appel au modèle : l'URL suffit, un rechargement ne réinterprète rien.
+    assert.lengthOf(fake.interpreter.calls, 0)
+    const events = await db.from('search_events')
+    assert.lengthOf(events, 1)
+    assert.equal(events[0].query, 'tote bag, gourde, carnet')
+    assert.notProperty(events[0].filters, 'expandedFrom')
+  })
+
+  test('sans recherche élargie, ou sans terme : aucune annonce', async ({ client, assert }) => {
+    const plain = await client.get('/fr/products').qs({ search: 'gourde' }).withInertia()
+    assert.isNull(plain.inertiaProps.searchExpansion)
+
+    const orphan = await client.get('/fr/products').qs({ expandedFrom: VAGUE_PHRASE }).withInertia()
+    assert.isNull(orphan.inertiaProps.searchExpansion)
+    assert.isNull(orphan.inertiaProps.filters.expandedFrom)
   })
 })

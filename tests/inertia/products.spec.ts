@@ -233,6 +233,7 @@ const emptyFilters = {
   moqMax: null,
   leadTimeMax: null,
   imageSearchId: null,
+  expandedFrom: null,
 }
 
 describe('products/index.vue', () => {
@@ -423,6 +424,7 @@ describe('products/index.vue', () => {
           moqMax: null,
           leadTimeMax: null,
           imageSearchId: null,
+          expandedFrom: null,
         },
         categories: [category(1, 'Crayon', 'crayon')],
         facetBar: emptyFacetBar,

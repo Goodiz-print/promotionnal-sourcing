@@ -47,8 +47,8 @@ export default class SearchEventService {
   }): Promise<void> {
     const { filters, page, mode, total, user, locale } = options
     const { search, categoryId, ...rest } = filters
-    // Le jeton de session d'image n'est pas un filtre : il n'est pas journalisé.
-    const active = this.activeFilters({ ...rest, imageSearchId: null })
+    // Jeton d'image et phrase d'origine d'une recherche élargie : pas des filtres, non journalisés.
+    const active = this.activeFilters({ ...rest, imageSearchId: null, expandedFrom: null })
     const query = this.normalizeQuery(search)
     // Une photo cherchée par son vecteur est une recherche, même sans terme.
     const searched = Boolean(query) || Boolean(options.byVector)
