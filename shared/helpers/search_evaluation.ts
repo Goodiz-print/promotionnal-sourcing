@@ -1,4 +1,4 @@
-import type { ProductSearchHits, ReferenceQueryResult } from '#shared/types/search'
+import type { ProductSearchHits, ReferenceQuery, ReferenceQueryResult } from '#shared/types/search'
 
 /** Score de pertinence par identifiant, pour retrouver celui d'un produit rechargé. */
 export function scoresById(hits: ProductSearchHits): Record<number, number> {
@@ -21,4 +21,21 @@ export function formatScoredResults(result: Pick<ReferenceQueryResult, 'returned
       return typeof score === 'number' ? `${slug} (${score.toFixed(2)})` : slug
     })
     .join(', ')
+}
+
+/** Résultat d'une requête de référence non évaluée (vecteurs indisponibles). */
+export function skippedResult(
+  query: Pick<ReferenceQuery, 'id' | 'kind' | 'query'>
+): ReferenceQueryResult {
+  return {
+    id: query.id,
+    kind: query.kind,
+    query: query.query,
+    status: 'skipped',
+    recallAt10: 0,
+    returned: [],
+    missing: [],
+    unexpected: [],
+    latencyMs: 0,
+  }
 }

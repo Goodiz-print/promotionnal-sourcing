@@ -1,6 +1,7 @@
 import app from '@adonisjs/core/services/app'
 import searchConfig from '#config/search'
 import ImageEmbeddingProvider from '#services/image_embedding/image_embedding_provider'
+import TextVectorCache from '#services/image_embedding/text_vector_cache'
 import type { Group } from '@japa/runner/core'
 
 /** Dimension des vecteurs du faux : petite, pour des assertions lisibles. */
@@ -19,6 +20,8 @@ export class FakeImageEmbeddingProvider extends ImageEmbeddingProvider {
   textVector: number[] | Error = [0, 1, 0, 0]
   imageCalls: Buffer[] = []
   textCalls: string[] = []
+  /** Délai (ms) avant la réponse de `embedText`, pour simuler un fournisseur lent. */
+  textDelayMs = 0
 
   async embedImage(image: Buffer): Promise<number[]> {
     this.imageCalls.push(image)
@@ -28,6 +31,7 @@ export class FakeImageEmbeddingProvider extends ImageEmbeddingProvider {
 
   async embedText(text: string): Promise<number[]> {
     this.textCalls.push(text)
+    if (this.textDelayMs > 0) await new Promise((resolve) => setTimeout(resolve, this.textDelayMs))
     if (this.textVector instanceof Error) throw this.textVector
     return this.textVector
   }
@@ -43,11 +47,14 @@ export function useFakeImageEmbedding(group: Group): {
 } {
   const state = { provider: new FakeImageEmbeddingProvider() }
 
-  group.each.setup(() => {
+  group.each.setup(async () => {
     const previous = { ...searchConfig.imageEmbedder }
     state.provider = new FakeImageEmbeddingProvider()
     searchConfig.imageEmbedder.enabled = true
     app.container.swap(ImageEmbeddingProvider, () => state.provider)
+    // Cache des vecteurs de texte : singleton du conteneur, vidé entre deux tests.
+    const cache = await app.container.make(TextVectorCache)
+    cache.clear()
     return () => {
       Object.assign(searchConfig.imageEmbedder, previous)
       app.container.restore(ImageEmbeddingProvider)

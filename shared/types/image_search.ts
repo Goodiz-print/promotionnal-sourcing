@@ -132,6 +132,11 @@ export interface ImageEmbedderConfig {
   apiKey: string | undefined
   dimensions: number
   timeoutMs: number
+  /**
+   * Délai accordé à la vectorisation du **texte** qui affine une photo : elle est
+   * faite à chaque page du catalogue, un fournisseur lent ne doit pas la figer.
+   */
+  textTimeoutMs: number
   /** Poids du texte quand il affine une photo. */
   textWeight: number
   /** Score minimal d'un résultat de similarité (0 = pas de seuil). */
@@ -145,4 +150,43 @@ export interface ImageEmbeddingSyncResult {
   embedded: number
   removed: number
   unchanged: number
+  /** Images qui n'ont pas pu être vectorisées (fichier illisible, fournisseur en échec). */
+  failed: number
 }
+
+/** Appelé après chaque lot du rattrapage : produits à réindexer et bilan cumulé. */
+export type EmbeddingBatchHandler = (
+  changedProductIds: number[],
+  total: ImageEmbeddingSyncResult
+) => Promise<void> | void
+
+/** Ce qu'une session garde d'une photo : son vecteur (jamais la photo) et les filtres déduits. */
+export interface ImageSearchSessionInput {
+  userId: number
+  /** `null` : similarité éteinte ou en échec, la photo est cherchée par mots-clés. */
+  embedding: number[] | null
+  model: string | null
+  filters: ImageDeducedFilters
+}
+
+/** Recherche par image attachée à une page du catalogue. */
+export interface ImageSearchContext {
+  state: ImageSearchStateType
+  /** Vecteur de la photo en mode `similarity`, sinon `null`. */
+  vector: number[] | null
+}
+
+/** Durée de vie d'un vecteur de texte en cache (affinage d'une photo). */
+export const IMAGE_TEXT_VECTOR_CACHE_TTL_MS = 60 * 60 * 1000
+
+/** Nombre de vecteurs de texte gardés en cache (les plus anciens sont évincés). */
+export const IMAGE_TEXT_VECTOR_CACHE_SIZE = 500
+
+/** Entrée du cache des vecteurs de texte. */
+export interface TextVectorCacheEntry {
+  vector: number[]
+  expiresAt: number
+}
+
+/** Rang toléré d'une fiche cherchée par sa propre image (deux fiches peuvent partager une photo). */
+export const IMAGE_SELF_QUERY_RANK = 3

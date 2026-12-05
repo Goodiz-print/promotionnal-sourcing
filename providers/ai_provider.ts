@@ -5,6 +5,7 @@ import searchConfig from '#config/search'
 import ImageEmbeddingProvider from '#services/image_embedding/image_embedding_provider'
 import MistralImageEmbeddingProvider from '#services/image_embedding/mistral_image_embedding_provider'
 import NullImageEmbeddingProvider from '#services/image_embedding/null_image_embedding_provider'
+import TextVectorCache from '#services/image_embedding/text_vector_cache'
 import TranslationProvider from '#services/translation/translation_provider'
 import MistralTranslationProvider from '#services/translation/mistral_translation_provider'
 import ClaudeTranslationProvider from '#services/translation/claude_translation_provider'
@@ -69,6 +70,8 @@ export default class AiProvider {
           : NullImageEmbeddingProvider
       )
     })
+    // Cache des vecteurs de texte qui affinent une photo : un seul par instance.
+    this.app.container.singleton(TextVectorCache, () => new TextVectorCache())
     // Recherche en langage naturel : un modèle extrait les filtres de la phrase.
     this.app.container.singleton(SearchQueryInterpreter, (resolver) => {
       return resolver.make(SEARCH_INTERPRETER_DRIVERS[aiConfig.provider])

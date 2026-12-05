@@ -10,7 +10,8 @@ import CatalogueEnumFacetService from '#services/catalogue_enum_facet_service'
 import CatalogueNumericFacetService from '#services/catalogue_numeric_facet_service'
 import DocumentService from '#services/document_service'
 import OrganizationContextService from '#services/organization_context_service'
-import ImageSearchService, { type ImageSearchContext } from '#services/image_search_service'
+import ImageSearchService from '#services/image_search_service'
+import type { ImageSearchContext } from '#shared/types/image_search'
 import QuoteCartService from '#services/quote_cart_service'
 import SearchEventService from '#services/search_event_service'
 import SearchFallbackService from '#services/search/search_fallback_service'
@@ -32,6 +33,7 @@ import {
 } from '#shared/helpers/product_search_params'
 import type { ProductRfqContextType } from '#shared/types/rfq'
 import { catalogueQuery } from '#shared/helpers/catalogue_filters'
+import { facetFilters } from '#shared/helpers/image_search'
 import { interpretationVisitorKey } from '#shared/helpers/search_interpretation'
 import { SEARCH_INTERPRET_PARAM } from '#shared/types/search_interpretation'
 
@@ -131,6 +133,9 @@ export default class ProductsController {
     //   uniquement ceux qui respectent le terme cherché et tous les filtres.
     const shown = paginator?.all() ?? []
     const searchChips = await this.reference.chips(filters, locale)
+    // Compteurs de facettes : par similarité, le terme saisi est fondu dans le
+    // vecteur — le compter par mots-clés décrirait d'autres résultats que la grille.
+    const counted = facetFilters(filters, image.vector !== null)
     const [
       categories,
       facetBar,
@@ -143,13 +148,13 @@ export default class ProductsController {
     ] = await Promise.all([
       this.service.availableCategories(),
       this.facetBar.forCategory(filters.categoryId, locale, {
-        search: filters.search,
+        search: counted.search,
         madeInEurope: filters.madeInEurope,
       }),
-      this.certificationFacets.forCatalogue(filters, locale),
-      this.markingFacets.forCatalogue(filters, locale),
-      this.numericFacets.forCatalogue(filters),
-      this.enumFacets.forCatalogue(filters),
+      this.certificationFacets.forCatalogue(counted, locale),
+      this.markingFacets.forCatalogue(counted, locale),
+      this.numericFacets.forCatalogue(counted),
+      this.enumFacets.forCatalogue(counted),
       searchUnavailable ? [] : this.sponsoredProducts.forCatalogue(filters, page),
       // Zéro ou peu de résultats : filtres à relâcher, produits proches, catégories.
       this.fallback.forCatalogue({

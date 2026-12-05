@@ -47,7 +47,8 @@ Les scores bruts d'un embedder d'image ont leur propre distribution, différente
 ## Conséquences
 
 - Du code que l'ADR 0002 avait voulu éviter revient, **borné à l'image** : un fournisseur, un job, une table, une commande de rattrapage. Pas de cache des vecteurs de requête : la session en tient lieu.
-- Chaque frappe qui affine une photo coûte un appel `embedText` (après la pause de frappe de 300 ms).
+- Un terme qui affine une photo coûte un appel `embedText` (après la pause de frappe de 300 ms), puis il est servi par un cache en mémoire ; l'appel a un délai court, au-delà la photo seule est cherchée.
+- Couper la similarité retire l'embedder `image` de l'index à la prochaine application des réglages ; une session dont le vecteur vient d'un autre modèle est ignorée.
 - Activer ou couper la similarité, ou changer de modèle : `search:embed-images` puis `search:reindex` (les réglages de l'index déclarent l'embedder `image`).
 - Données personnelles : la photo est transmise au prestataire d'IA et n'est pas conservée ; son vecteur (non réversible en image) est gardé une heure, purgé chaque nuit. La mention de confidentialité de l'écran le dit.
 

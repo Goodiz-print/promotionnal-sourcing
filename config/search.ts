@@ -86,6 +86,8 @@ const imageEmbedder: ImageEmbedderConfig = {
   dimensions: IMAGE_EMBEDDING_DIMENSIONS,
   // Appel fait pendant la requête HTTP de l'acheteur : délai court.
   timeoutMs: 15_000,
+  // Affinage par texte, à chaque page du catalogue : délai bien plus court.
+  textTimeoutMs: 3_000,
   textWeight: env.get('SEARCH_IMAGE_TEXT_WEIGHT', DEFAULT_IMAGE_TEXT_WEIGHT),
   // Pas de seuil tant que la distribution des scores n'est pas mesurée
   // (`node ace search:evaluate` affiche les scores des requêtes image).

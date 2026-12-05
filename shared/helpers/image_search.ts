@@ -142,3 +142,15 @@ export function imageSearchAccess(visitor: {
   if (!visitor.authenticated) return 'login'
   return visitor.verified ? 'enabled' : 'off'
 }
+
+/**
+ * Filtres qui cadrent les compteurs de facettes. Par similarité d'image, le
+ * terme saisi n'est pas une recherche par mots-clés (il est fondu dans le
+ * vecteur de requête) : il est retiré, les compteurs portent sur les filtres seuls.
+ */
+export function facetFilters<T extends { search: string | null }>(
+  filters: T,
+  byVector: boolean
+): T {
+  return byVector ? { ...filters, search: null } : filters
+}

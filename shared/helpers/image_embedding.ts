@@ -41,5 +41,19 @@ export function addSyncResults(
     embedded: a.embedded + b.embedded,
     removed: a.removed + b.removed,
     unchanged: a.unchanged + b.unchanged,
+    failed: a.failed + b.failed,
   }
+}
+
+/** Bilan vide d'une vectorisation. */
+export const NO_EMBEDDING_SYNC: ImageEmbeddingSyncResult = {
+  embedded: 0,
+  removed: 0,
+  unchanged: 0,
+  failed: 0,
+}
+
+/** Clé de cache du vecteur d'un texte : modèle, et texte normalisé (casse, espaces). */
+export function textVectorCacheKey(model: string, text: string): string {
+  return `${model}:${text.trim().replace(/\s+/g, ' ').toLowerCase()}`
 }

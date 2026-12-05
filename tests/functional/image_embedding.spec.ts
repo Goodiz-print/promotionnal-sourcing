@@ -86,7 +86,7 @@ test.group('Embeddings d’image du catalogue', (group) => {
 
     const result = await syncProduct(owner.id)
 
-    assert.deepEqual(result, { embedded: 2, removed: 0, unchanged: 0 })
+    assert.deepEqual(result, { embedded: 2, removed: 0, unchanged: 0, failed: 0 })
     const rows = await ProductImageEmbedding.query().orderBy('productImageId')
     assert.sameMembers(
       rows.map((row) => row.productImageId),
@@ -108,7 +108,7 @@ test.group('Embeddings d’image du catalogue', (group) => {
 
     const again = await embeddings.syncProduct(owner.id)
 
-    assert.deepEqual(again, { embedded: 0, removed: 0, unchanged: 1 })
+    assert.deepEqual(again, { embedded: 0, removed: 0, unchanged: 1, failed: 0 })
     assert.lengthOf(fake.provider.imageCalls, 1)
   })
 
@@ -139,7 +139,7 @@ test.group('Embeddings d’image du catalogue', (group) => {
 
     const result = await embeddings.syncProduct(owner.id)
 
-    assert.deepEqual(result, { embedded: 1, removed: 0, unchanged: 0 })
+    assert.deepEqual(result, { embedded: 1, removed: 0, unchanged: 0, failed: 0 })
     const row = await ProductImageEmbedding.firstOrFail()
     assert.equal(row.model, 'fake-multimodal-embed-v2')
   })
@@ -157,7 +157,7 @@ test.group('Embeddings d’image du catalogue', (group) => {
 
     // La suppression de l'image emporte son vecteur (clé étrangère) ; le
     // changement de rôle est rattrapé par la synchronisation.
-    assert.deepEqual(result, { embedded: 0, removed: 1, unchanged: 0 })
+    assert.deepEqual(result, { embedded: 0, removed: 1, unchanged: 0, failed: 0 })
     assert.lengthOf(await ProductImageEmbedding.all(), 0)
   })
 
@@ -172,11 +172,37 @@ test.group('Embeddings d’image du catalogue', (group) => {
 
     const result = await syncProduct(owner.id)
 
-    assert.deepEqual(result, { embedded: 0, removed: 0, unchanged: 0 })
+    assert.deepEqual(result, { embedded: 0, removed: 0, unchanged: 0, failed: 0 })
     assert.lengthOf(fake.provider.imageCalls, 0)
   })
 
-  test('vecteur de dimension inattendue ou échec du fournisseur : rien n’est enregistré', async ({
+  test('une image en échec est comptée et ne bloque ni les autres ni le retrait des périmés', async ({
+    assert,
+  }) => {
+    const owner = await product()
+    const stale = await imageOf(owner, 'view', 0)
+    const embeddings = await service()
+    await embeddings.syncProduct(owner.id)
+    await stale.image.merge({ role: 'lifestyle' }).save()
+    // Fichier illisible sur Cellar pour la première image, valide pour la seconde.
+    const corrupt = await imageOf(owner, 'primary', 1)
+    storage.driver.objects.set(corrupt.object.key, {
+      content: Buffer.from('pas une image'),
+      mimeType: 'image/png',
+    })
+    const valid = await imageOf(owner, 'view', 2)
+
+    const result = await embeddings.syncProduct(owner.id)
+
+    assert.deepEqual(result, { embedded: 1, removed: 1, unchanged: 0, failed: 1 })
+    const rows = await ProductImageEmbedding.all()
+    assert.deepEqual(
+      rows.map((row) => row.productImageId),
+      [valid.image.id]
+    )
+  })
+
+  test('vecteur de dimension inattendue ou échec du fournisseur : compté en échec, rien d’enregistré', async ({
     assert,
   }) => {
     const owner = await product()
@@ -184,11 +210,70 @@ test.group('Embeddings d’image du catalogue', (group) => {
     const embeddings = await service()
 
     fake.provider.imageVector = [1, 0]
-    await assert.rejects(() => embeddings.syncProduct(owner.id), /unexpected embedding dimension/)
+    const wrongSize = await embeddings.syncProduct(owner.id)
+    assert.equal(wrongSize.failed, 1)
     fake.provider.imageVector = new Error('429')
-    await assert.rejects(() => embeddings.syncProduct(owner.id), '429')
+    const refused = await embeddings.syncProduct(owner.id)
+    assert.equal(refused.failed, 1)
 
     assert.lengthOf(await ProductImageEmbedding.all(), 0)
+    // Le fournisseur rétabli, le passage suivant rattrape l'image.
+    fake.provider.imageVector = VECTOR
+    const recovered = await embeddings.syncProduct(owner.id)
+    assert.equal(recovered.embedded, 1)
+  })
+
+  test('backfill : un produit en échec n’arrête pas les suivants', async ({ assert }) => {
+    const first = await product()
+    const second = await product('stylo-bille-bleu')
+    const corrupt = await imageOf(first, 'primary')
+    storage.driver.objects.set(corrupt.object.key, {
+      content: Buffer.from('pas une image'),
+      mimeType: 'image/png',
+    })
+    await imageOf(second, 'primary')
+    const [low, high] = [first.id, second.id].sort((a, b) => a - b)
+    const batches: number[][] = []
+
+    const embeddings = await service()
+    const total = await embeddings.backfill((changed) => {
+      batches.push(changed)
+    })
+
+    assert.deepEqual(total, { embedded: 1, removed: 0, unchanged: 0, failed: 1 })
+    assert.deepEqual(batches, [[second.id]])
+    assert.isBelow(low, high)
+  })
+
+  test('job : une image en échec n’empêche pas d’indexer les autres', async ({ assert }) => {
+    const { default: EmbedProductImagesJob } = await import('#jobs/embed_product_images_job')
+    const owner = await product()
+    const corrupt = await imageOf(owner, 'primary', 0)
+    storage.driver.objects.set(corrupt.object.key, {
+      content: Buffer.from('pas une image'),
+      mimeType: 'image/png',
+    })
+    await imageOf(owner, 'view', 1)
+
+    // La file exécute le job sur-le-champ et retient son échec (il sera rejoué) :
+    // l'image valide est vectorisée et indexée malgré l'autre.
+    await EmbedProductImagesJob.dispatch({ productId: owner.id })
+
+    assert.lengthOf(await ProductImageEmbedding.all(), 1)
+    assert.deepEqual(handle.engine.upserted.at(-1)?.[0]._vectors, { image: [VECTOR] })
+  })
+
+  test('search:embed-images : des images en échec donnent un code de sortie 1', async ({
+    assert,
+  }) => {
+    const owner = await product()
+    await imageOf(owner, 'primary')
+    fake.provider.imageVector = new Error('429')
+
+    const command = await ace.create(SearchEmbedImages, [])
+    await command.exec()
+
+    assert.equal(command.exitCode, 1)
   })
 
   test('similarité éteinte : rien n’est vectorisé ni lu', async ({ assert }) => {
@@ -202,10 +287,16 @@ test.group('Embeddings d’image du catalogue', (group) => {
       embedded: 0,
       removed: 0,
       unchanged: 0,
+      failed: 0,
     })
     const none = await embeddings.vectorsFor([owner.id])
     assert.equal(none.size, 0)
-    assert.deepEqual(await embeddings.backfill(), { embedded: 0, removed: 0, unchanged: 0 })
+    assert.deepEqual(await embeddings.backfill(), {
+      embedded: 0,
+      removed: 0,
+      unchanged: 0,
+      failed: 0,
+    })
     assert.lengthOf(fake.provider.imageCalls, 1)
   })
 
@@ -252,7 +343,7 @@ test.group('Embeddings d’image du catalogue', (group) => {
       batches.push(changed)
     })
 
-    assert.deepEqual(total, { embedded: 1, removed: 0, unchanged: 1 })
+    assert.deepEqual(total, { embedded: 1, removed: 0, unchanged: 1, failed: 0 })
     assert.deepEqual(batches, [[second.id]])
     assert.deepEqual(
       await embeddings.productIdsAfter(0, 10),
@@ -413,7 +504,7 @@ test.group('Embeddings d’image du catalogue', (group) => {
     const self = await evaluation.selfImageQueries()
     assert.deepEqual(
       self.map((query) => [query.id, query.imageOf, query.expected, query.rank]),
-      [['img-self-stylo-bille-bleu', 'stylo-bille-bleu', ['stylo-bille-bleu'], 1]]
+      [['img-self-stylo-bille-bleu', 'stylo-bille-bleu', ['stylo-bille-bleu'], 3]]
     )
 
     const report = await evaluation.evaluate([
@@ -431,6 +522,27 @@ test.group('Embeddings d’image du catalogue', (group) => {
     // Par l'image : le vecteur stocké ; par le texte : celui du fournisseur.
     assert.deepEqual(handle.engine.vectorRequests[0].vector, VECTOR)
     assert.deepEqual(handle.engine.vectorRequests[1].vector, [0, 1, 0, 0])
+  })
+
+  test('évaluation : un texte que le fournisseur ne vectorise pas est ignoré, le rapport sort', async ({
+    assert,
+  }) => {
+    const pen = await product('stylo-bille-bleu')
+    await imageOf(pen, 'primary')
+    await syncProduct(pen.id)
+    handle.engine.respond = () => ({ ids: [pen.id], total: 1, scores: [0.97] })
+    fake.provider.textVector = new Error('timeout')
+    const evaluation = await app.container.make(SearchEvaluationService)
+
+    const report = await evaluation.evaluate([
+      { id: 'img-texte', kind: 'image', query: 'stylo bille', expected: ['stylo-bille-bleu'] },
+      ...(await evaluation.selfImageQueries()),
+    ])
+
+    assert.deepEqual(
+      report.results.map((result) => result.status),
+      ['skipped', 'passed']
+    )
   })
 
   test('évaluation, similarité éteinte : les requêtes image sont ignorées', async ({ assert }) => {

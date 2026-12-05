@@ -449,6 +449,105 @@ test.group('Recherche par image — catalogue avec une session', (group) => {
     assert.deepEqual(handle.engine.vectorRequests[0].vector, [1, 0, 0, 0])
   })
 
+  test('le vecteur du texte est mis en cache : une seule vectorisation pour le même terme', async ({
+    client,
+    assert,
+  }) => {
+    const user = await buyer()
+    const session = await sessionFor(user)
+    const visit = (query: object) =>
+      client
+        .get('/fr/products')
+        .qs({ image: session.id, ...query })
+        .withInertia()
+        .loginAs(user)
+
+    await visit({ search: 'bleu' })
+    await visit({ search: '  BLEU ', page: 2 })
+    await visit({ search: 'rouge' })
+
+    assert.deepEqual(embedding.provider.textCalls, ['bleu', 'rouge'])
+    assert.lengthOf(handle.engine.vectorRequests, 3)
+  })
+
+  test('fournisseur lent sur le texte : délai court, la photo seule, rien en cache', async ({
+    client,
+    assert,
+  }) => {
+    searchConfig.imageEmbedder.textTimeoutMs = 20
+    embedding.provider.textDelayMs = 200
+    const user = await buyer()
+    const session = await sessionFor(user)
+
+    await client
+      .get('/fr/products')
+      .qs({ image: session.id, search: 'bleu' })
+      .withInertia()
+      .loginAs(user)
+    embedding.provider.textDelayMs = 0
+    await client
+      .get('/fr/products')
+      .qs({ image: session.id, search: 'bleu' })
+      .withInertia()
+      .loginAs(user)
+
+    assert.deepEqual(handle.engine.vectorRequests[0].vector, [1, 0, 0, 0])
+    // L'échec n'a pas été mis en cache : le second passage revectorise et combine.
+    assert.lengthOf(embedding.provider.textCalls, 2)
+    assert.notDeepEqual(handle.engine.vectorRequests[1].vector, [1, 0, 0, 0])
+  })
+
+  test('vecteur d’un autre modèle que le modèle courant : la session est ignorée', async ({
+    client,
+    assert,
+  }) => {
+    const user = await buyer()
+    const session = await sessionFor(user)
+    embedding.provider.model = 'fake-multimodal-embed-v2'
+
+    const response = await client
+      .get('/fr/products')
+      .qs({ image: session.id })
+      .withInertia()
+      .loginAs(user)
+
+    response.assertInertiaPropsContains({
+      imageSearch: { active: false, mode: null, expired: true },
+    })
+    assert.lengthOf(handle.engine.vectorRequests, 0)
+  })
+
+  test('par similarité, les compteurs de facettes ne sont pas cadrés par le terme saisi', async ({
+    client,
+    assert,
+  }) => {
+    const user = await buyer()
+    const session = await sessionFor(user)
+
+    await client
+      .get('/fr/products')
+      .qs({ image: session.id, search: 'cadeau client' })
+      .withInertia()
+      .loginAs(user)
+
+    assert.isNotEmpty(handle.engine.facetRequests)
+    assert.isTrue(handle.engine.facetRequests.every((request) => request.query === ''))
+  })
+
+  test('sans photo, les compteurs de facettes restent cadrés par le terme', async ({
+    client,
+    assert,
+  }) => {
+    await client
+      .get('/fr/products')
+      .qs({ search: 'crayon' })
+      .withInertia()
+      .loginAs(await buyer())
+
+    assert.isNotEmpty(handle.engine.facetRequests)
+    assert.isTrue(handle.engine.facetRequests.every((request) => request.query === 'crayon'))
+  })
+
   test('le jeton d’un autre compte, périmé, inconnu ou anonyme est ignoré', async ({
     client,
     assert,

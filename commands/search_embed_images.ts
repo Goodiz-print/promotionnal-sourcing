@@ -34,6 +34,10 @@ export default class SearchEmbedImages extends BaseCommand {
     this.logger.success(
       `${total.embedded} vectorisée(s), ${total.unchanged} inchangée(s), ${total.removed} retirée(s).`
     )
+    if (total.failed > 0) {
+      this.logger.error(`${total.failed} image(s) en échec (voir les logs) : relancer la commande.`)
+      this.exitCode = 1
+    }
     if (!index.enabled) {
       this.logger.warning('MEILISEARCH_HOST est absent : les vecteurs ne sont pas dans l’index.')
     }

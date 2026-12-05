@@ -1,6 +1,7 @@
 import { test } from '@japa/runner'
 import {
   NO_IMAGE_FILTERS,
+  facetFilters,
   imageDescriptionInstructions,
   imageDescriptionSchema,
   imageSearchAccess,
@@ -148,5 +149,11 @@ test.group('Helpers recherche par image', () => {
     assert.equal(imageSearchAccess({ ...visitor, authenticated: false, verified: false }), 'login')
     assert.equal(imageSearchAccess({ ...visitor, verified: false }), 'off')
     assert.equal(imageSearchAccess({ ...visitor, available: false }), 'off')
+  })
+
+  test('facetFilters : par similarité, le terme ne cadre pas les compteurs', ({ assert }) => {
+    const filters = { search: 'cadeau client', categoryId: 3 }
+    assert.deepEqual(facetFilters(filters, true), { search: null, categoryId: 3 })
+    assert.equal(facetFilters(filters, false), filters)
   })
 })

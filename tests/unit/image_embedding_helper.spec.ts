@@ -1,6 +1,8 @@
 import { test } from '@japa/runner'
 import {
+  NO_EMBEDDING_SYNC,
   addSyncResults,
+  textVectorCacheKey,
   embeddingFromResponse,
   groupVectorsByProduct,
   imageEmbeddingInput,
@@ -45,10 +47,20 @@ test.group('Helpers embeddings d’image', () => {
   test('addSyncResults : somme champ par champ', ({ assert }) => {
     assert.deepEqual(
       addSyncResults(
-        { embedded: 1, removed: 2, unchanged: 3 },
-        { embedded: 10, removed: 20, unchanged: 30 }
+        { embedded: 1, removed: 2, unchanged: 3, failed: 4 },
+        { embedded: 10, removed: 20, unchanged: 30, failed: 40 }
       ),
-      { embedded: 11, removed: 22, unchanged: 33 }
+      { embedded: 11, removed: 22, unchanged: 33, failed: 44 }
     )
+  })
+
+  test('NO_EMBEDDING_SYNC : bilan vide, élément neutre de la somme', ({ assert }) => {
+    const result = { embedded: 1, removed: 2, unchanged: 3, failed: 4 }
+    assert.deepEqual(addSyncResults(NO_EMBEDDING_SYNC, result), result)
+  })
+
+  test('textVectorCacheKey : modèle et texte normalisé (casse, espaces)', ({ assert }) => {
+    assert.equal(textVectorCacheKey('m1', '  Gourde   BLEUE '), 'm1:gourde bleue')
+    assert.notEqual(textVectorCacheKey('m1', 'gourde'), textVectorCacheKey('m2', 'gourde'))
   })
 })

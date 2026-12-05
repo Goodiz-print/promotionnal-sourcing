@@ -502,19 +502,19 @@ Sur une page qui porte `image=<uuid>`, le texte saisi dans la barre et les facet
 - **filtres** : appliqués par le moteur puis revérifiés sur PostgreSQL, comme pour toute recherche ;
 - le jeton fait partie des filtres du catalogue (`ProductDirectoryFilters.imageSearchId`, paramètre `image`) : filtres, tri, pagination et frappe le conservent. « Réinitialiser » et le retrait de la pastille l'enlèvent.
 
-Chaque pause de frappe sur une photo coûte un appel `embedText`. Les pistes « zéro résultat » du lot 2 (calculées sur le terme) ne sont pas proposées en mode `similarity`.
+Le vecteur d'un terme est mis en cache par instance (`TextVectorCache`, par modèle et terme normalisé, 1 h, 500 entrées) : pagination, facettes et rechargements ne rappellent pas le fournisseur. L'appel a un délai court (`textTimeoutMs`, 3 s) ; dépassé ou en échec, la photo seule est cherchée et rien n'est mis en cache. En mode `similarity`, les compteurs de facettes sont cadrés par les filtres seuls (`facetFilters`) : le terme, fondu dans le vecteur, n'est pas compté par mots-clés. Les pistes « zéro résultat » du lot 2 (calculées sur le terme) ne sont pas proposées en mode `similarity`.
 
 ### Sessions (`image_search_sessions`)
 
-`id` (UUID, le jeton), `user_id`, `embedding` (`real[]`, `NULL` en mode `keywords`), `model`, `filters` (`jsonb`), `expires_at`. Le jeton n'est honoré que pour **l'utilisateur qui l'a créé** et pendant une heure (`IMAGE_SEARCH_SESSION_TTL_MINUTES`) : un lien copié ne donne rien à un autre compte ni à un visiteur anonyme — la page le signale (`imageSearch.expired`) et sert la recherche sans la photo. Purge chaque nuit à 3 h 55 (`PurgeImageSearchSessionsJob`) ; la suppression du compte supprime ses sessions.
+`id` (UUID, le jeton), `user_id`, `embedding` (`real[]`, `NULL` en mode `keywords`), `model`, `filters` (`jsonb`), `expires_at`. Le jeton n'est honoré que pour **l'utilisateur qui l'a créé** et pendant une heure (`IMAGE_SEARCH_SESSION_TTL_MINUTES`) : un lien copié ne donne rien à un autre compte ni à un visiteur anonyme — la page le signale (`imageSearch.expired`) et sert la recherche sans la photo. Il en va de même d'une session dont le vecteur vient d'un **autre modèle** que le modèle courant (changement de `MISTRAL_IMAGE_EMBED_MODEL`) : il n'est pas dans l'espace des vecteurs du catalogue. Purge chaque nuit à 3 h 55 (`PurgeImageSearchSessionsJob`) ; la suppression du compte supprime ses sessions.
 
 ### Vecteurs du catalogue
 
 - **Fournisseur** : `ImageEmbeddingProvider` (classe abstraite, `app/services/image_embedding/`), liée dans `providers/ai_provider.ts` à `MistralImageEmbeddingProvider` (`IMAGE_EMBEDDING_ENABLED=true`) ou `NullImageEmbeddingProvider` (défaut).
 - **Table** `product_image_embeddings` : `product_image_id` (unique), `model`, `checksum` (empreinte du fichier, `storage_objects.checksum`), `embedding`.
 - **Images indexées** : rôles `primary` et `view`, fichier prêt sur Cellar. Pas `lifestyle`, `marked`, ni une image sans rôle ou sans fichier chez nous.
-- **Déclenchement** : `ProductChanged` → `SearchSyncService#queueImageEmbeddings` → `EmbedProductImagesJob` → `ImageEmbeddingService#syncProduct`. Un vecteur n'est recalculé que si l'empreinte ou le modèle a changé ; ceux des images retirées ou qui ont changé de rôle sont supprimés. Si quelque chose a changé, le produit est réindexé.
-- **Index** : `ProductIndexService` ajoute `_vectors.image` à chaque document — un vecteur par image, ou `null`. Second embedder `image`, source `userProvided`, dans `productIndexSettings` (`buildEmbedders`).
+- **Déclenchement** : `ProductChanged` → `SearchSyncService#queueImageEmbeddings` → `EmbedProductImagesJob` → `ImageEmbeddingService#syncProduct`. Un vecteur n'est recalculé que si l'empreinte ou le modèle a changé ; ceux des images retirées ou qui ont changé de rôle sont supprimés. Si quelque chose a changé, le produit est réindexé. Une image qui échoue (fichier illisible, fournisseur en erreur) est comptée (`failed`) sans bloquer les autres images ni les autres produits : le job est rejoué, et `search:embed-images` sort avec le code 1.
+- **Index** : `ProductIndexService` ajoute `_vectors.image` à chaque document — un vecteur par image, ou `null`. Second embedder `image`, source `userProvided`, dans `productIndexSettings` (`buildEmbedders`). Meilisearch fusionne les embedders reçus avec ceux en place : à chaque application des réglages, un embedder coupé depuis (texte ou image) est retiré nommément (`withRemovedEmbedders`, d'après les embedders lus sur l'index).
 - **Rattrapage** : `node ace search:embed-images` (sûr à relancer), puis `node ace search:reindex` à la première activation pour que l'index déclare l'embedder.
 
 ### Configuration
@@ -535,7 +535,7 @@ Chaque pause de frappe sur une photo coûte un appel `embedText`. Les pistes « 
 
 - **Bouton appareil photo** dans la barre (variantes barre du haut et plein écran mobile) : il ouvre un panneau — zone de dépôt, « Choisir une photo », « Prendre une photo » sur mobile (`capture="environment"`). Déposer une image sur la barre lance aussi l'envoi. Pas de coller.
 - **Accès** (prop partagée `imageSearchAccess`) : `off` (fonction indisponible ou e-mail non vérifié : pas de bouton), `login` (visiteur anonyme : le bouton invite à se connecter), `enabled`.
-- **Pastille « photo »** sous la barre, avec une miniature fabriquée dans le navigateur et gardée en `sessionStorage` : elle ne vient jamais du serveur, qui n'a pas la photo. La retirer enlève `image` de l'URL.
+- **Pastille « photo »** sous la barre, avec une miniature fabriquée dans le navigateur et gardée en `sessionStorage` : elle ne vient jamais du serveur, qui n'a pas la photo. Les miniatures sont rangées **par jeton** (5 au plus) : la pastille montre celle du jeton de l'URL, ou une icône générique ; rien n'est écrit avant que l'envoi ait abouti. La retirer enlève `image` de l'URL.
 - **Bandeau** du catalogue selon le mode (prop `imageSearch` : `active`, `mode`, `expired`).
 
 ### Journal et données personnelles
@@ -544,7 +544,7 @@ Une recherche attachée à une photo est journalisée avec la source `catalogue_
 
 ### Jeu de requêtes image
 
-`search:evaluate` rejoue, en plus du jeu texte, des requêtes de famille `image` : celles du jeu versionné (un texte projeté dans l'espace des images, `img-texte-*`) et, dérivées de l'index, une requête par fiche qui a une image vectorisée — elle doit se retrouver **elle-même** en tête (`img-self-<slug>`). Leurs scores sont affichés : c'est la mesure de la distribution de l'embedder `image`. Elles sont ignorées tant que la similarité est éteinte ou que les fiches attendues n'ont pas d'image vectorisée (le seed n'a pas de photos).
+`search:evaluate` rejoue, en plus du jeu texte, des requêtes de famille `image` : celles du jeu versionné (un texte projeté dans l'espace des images, `img-texte-*`) et, dérivées de l'index, une requête par fiche qui a une image vectorisée — elle doit se retrouver **elle-même** dans les 3 premières (`img-self-<slug>` ; pas forcément en tête, deux fiches pouvant partager une photo). Un texte que le fournisseur ne vectorise pas est ignoré, le rapport sort quand même. Leurs scores sont affichés : c'est la mesure de la distribution de l'embedder `image`. Elles sont ignorées tant que la similarité est éteinte ou que les fiches attendues n'ont pas d'image vectorisée (le seed n'a pas de photos).
 
 ## Tests
 

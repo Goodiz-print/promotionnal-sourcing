@@ -5,17 +5,8 @@ import ImageSearchSession from '#models/image_search_session'
 import { parseImageFilters } from '#shared/helpers/image_search'
 import {
   IMAGE_SEARCH_SESSION_TTL_MINUTES,
-  type ImageDeducedFilters,
+  type ImageSearchSessionInput,
 } from '#shared/types/image_search'
-
-/** Ce qu'une session garde d'une photo : son vecteur (jamais la photo) et les filtres déduits. */
-export interface ImageSearchSessionInput {
-  userId: number
-  /** `null` : similarité éteinte ou en échec, la photo est cherchée par mots-clés. */
-  embedding: number[] | null
-  model: string | null
-  filters: ImageDeducedFilters
-}
 
 /**
  * Sessions de recherche par image (`image_search_sessions`) : création, lecture

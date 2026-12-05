@@ -1,5 +1,6 @@
 import { inject } from '@adonisjs/core'
 import db from '@adonisjs/lucid/services/db'
+import logger from '@adonisjs/core/services/logger'
 import searchConfig from '#config/search'
 import ProductImage from '#models/product_image'
 import ProductImageEmbedding from '#models/product_image_embedding'
@@ -10,14 +11,16 @@ import StorageService from '#services/storage/storage_service'
 import { ImageEmbeddingFailedError } from '#exceptions/image_search_errors'
 import { sequentially } from '#shared/helpers/async'
 import { isVector } from '#shared/helpers/vectors'
-import { addSyncResults, groupVectorsByProduct } from '#shared/helpers/image_embedding'
-import { IMAGE_EMBEDDING_ROLES, type ImageEmbeddingSyncResult } from '#shared/types/image_search'
-
-/** Appelé après chaque lot du rattrapage : produits à réindexer et bilan cumulé. */
-export type EmbeddingBatchHandler = (
-  changedProductIds: number[],
-  total: ImageEmbeddingSyncResult
-) => Promise<void> | void
+import {
+  NO_EMBEDDING_SYNC,
+  addSyncResults,
+  groupVectorsByProduct,
+} from '#shared/helpers/image_embedding'
+import {
+  IMAGE_EMBEDDING_ROLES,
+  type EmbeddingBatchHandler,
+  type ImageEmbeddingSyncResult,
+} from '#shared/types/image_search'
 
 /** Nombre de produits traités par lot du rattrapage. */
 const BACKFILL_BATCH_SIZE = 100
@@ -30,7 +33,9 @@ const BACKFILL_BATCH_SIZE = 100
  * **Idempotent** : l'état voulu est recalculé depuis la base à chaque passage.
  * Un vecteur n'est recalculé que si l'empreinte du fichier
  * (`storage_objects.checksum`) ou le modèle a changé ; ceux des images retirées,
- * ou qui ont changé de rôle, sont supprimés.
+ * ou qui ont changé de rôle, sont supprimés. Une image qui échoue (fichier
+ * illisible, fournisseur en erreur) est comptée dans `failed` et retentée au
+ * passage suivant, sans bloquer les autres.
  */
 @inject()
 export default class ImageEmbeddingService {
@@ -46,7 +51,7 @@ export default class ImageEmbeddingService {
 
   /** Aligne les vecteurs des images d'un produit. No-op si la similarité est éteinte. */
   async syncProduct(productId: number): Promise<ImageEmbeddingSyncResult> {
-    if (!this.enabled) return { embedded: 0, removed: 0, unchanged: 0 }
+    if (!this.enabled) return NO_EMBEDDING_SYNC
 
     const images = await ProductImage.query().where('productId', productId)
     const eligible = await this.eligible(images)
@@ -60,12 +65,16 @@ export default class ImageEmbeddingService {
       this.isOutdated(current.get(imageId), object)
     )
 
-    await sequentially(outdated, ([imageId, object]) => this.embed(imageId, object))
+    // Une image illisible ou refusée par le fournisseur ne bloque ni les autres
+    // images, ni le retrait des vecteurs périmés : elle est comptée en échec.
+    const done = await sequentially(outdated, ([imageId, object]) => this.tryEmbed(imageId, object))
     await Promise.all(stale.map((row) => row.delete()))
+    const embedded = done.filter(Boolean).length
     return {
-      embedded: outdated.length,
+      embedded,
       removed: stale.length,
       unchanged: eligible.size - outdated.length,
+      failed: outdated.length - embedded,
     }
   }
 
@@ -110,7 +119,7 @@ export default class ImageEmbeddingService {
    * réindexer) et l'avancement. Renvoie le bilan cumulé.
    */
   backfill(onBatch?: EmbeddingBatchHandler): Promise<ImageEmbeddingSyncResult> {
-    return this.backfillFrom(0, { embedded: 0, removed: 0, unchanged: 0 }, onBatch)
+    return this.backfillFrom(0, NO_EMBEDDING_SYNC, onBatch)
   }
 
   /** Un lot après `afterId`, puis le suivant (récursif : la profondeur est le nombre de lots). */
@@ -153,6 +162,17 @@ export default class ImageEmbeddingService {
 
   private isOutdated(row: ProductImageEmbedding | undefined, object: StorageObject): boolean {
     return !row || row.checksum !== object.checksum || row.model !== this.provider.model
+  }
+
+  /** `true` si l'image a été vectorisée ; un échec est loggé, jamais propagé. */
+  private async tryEmbed(productImageId: number, object: StorageObject): Promise<boolean> {
+    try {
+      await this.embed(productImageId, object)
+      return true
+    } catch (error) {
+      logger.warn({ err: error, productImageId }, 'product image could not be embedded')
+      return false
+    }
   }
 
   /** Vectorise le fichier et enregistre (ou remplace) le vecteur de l'image. */

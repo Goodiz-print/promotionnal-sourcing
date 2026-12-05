@@ -82,6 +82,20 @@ function buildImageEmbedder(image: ImageEmbedderConfig): NonNullable<Embedders> 
   }
 }
 
+/**
+ * Embedders à envoyer à un index qui en porte déjà (`existing`, leurs noms).
+ * Meilisearch **fusionne** les embedders reçus avec ceux en place : un embedder
+ * coupé depuis la dernière application des réglages doit être nommé avec `null`,
+ * sinon il resterait configuré — l'API d'embeddings continuerait d'être appelée,
+ * ou l'embedder `image` continuerait d'exiger `_vectors.image` de chaque document.
+ * Un index neuf (`existing` vide) reçoit `wanted` tel quel.
+ */
+export function withRemovedEmbedders(wanted: Embedders, existing: readonly string[]): Embedders {
+  if (!wanted) return null
+  const removed = existing.filter((name) => !(name in wanted))
+  return { ...Object.fromEntries(removed.map((name) => [name, null])), ...wanted }
+}
+
 /** Embedder de texte (`default`), calculé par Meilisearch ; `null` s'il est coupé. */
 function buildTextEmbedder(embedder: typeof searchConfig.embedder): Embedders {
   if (!embedder.enabled) return null
@@ -594,9 +608,13 @@ export default class MeilisearchEngine extends SearchEngine {
       this.facets?.filterableSlugs() ?? [],
       this.synonyms?.groups() ?? [],
     ])
-    const settings = await this.client
-      .index(uid)
-      .updateSettings(productIndexSettings({ facetSlugs, synonyms: buildSynonymMap(groups) }))
+    const wanted = productIndexSettings({ facetSlugs, synonyms: buildSynonymMap(groups) })
+    // Un embedder coupé depuis la dernière application doit être retiré nommément.
+    const existing = Object.keys((await this.client.index(uid).getEmbedders()) ?? {})
+    const settings = await this.client.index(uid).updateSettings({
+      ...wanted,
+      embedders: withRemovedEmbedders(wanted.embedders ?? null, existing),
+    })
     this.assertSucceeded(await this.client.tasks.waitForTask(settings.taskUid, this.waitOptions))
   }
 

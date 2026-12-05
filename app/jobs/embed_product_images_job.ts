@@ -2,6 +2,7 @@ import { Job } from '@adonisjs/queue'
 import type { JobOptions } from '@adonisjs/queue/types'
 import logger from '@adonisjs/core/services/logger'
 import app from '@adonisjs/core/services/app'
+import { ImageEmbeddingFailedError } from '#exceptions/image_search_errors'
 
 interface EmbedProductImagesPayload {
   productId: number
@@ -40,6 +41,9 @@ export default class EmbedProductImagesJob extends Job<EmbedProductImagesPayload
     const index = await app.container.make(ProductIndexService)
     if (changed && index.enabled) await index.sync([productId])
     logger.info({ productId, ...result }, 'product images embedded')
+    // Échec peut-être passager (fournisseur limité en débit) : le job est rejoué.
+    // Les images déjà vectorisées ne sont pas recalculées.
+    if (result.failed > 0) throw new ImageEmbeddingFailedError(`${result.failed} image(s) failed`)
   }
 
   async failed(error: Error) {

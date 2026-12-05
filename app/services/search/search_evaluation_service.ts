@@ -1,4 +1,5 @@
 import { inject } from '@adonisjs/core'
+import logger from '@adonisjs/core/services/logger'
 import searchConfig from '#config/search'
 import AttributeValue from '#models/attribute_value'
 import Category from '#models/category'
@@ -7,6 +8,8 @@ import ImageEmbeddingProvider from '#services/image_embedding/image_embedding_pr
 import ImageEmbeddingService from '#services/image_embedding_service'
 import ProductSearchService, { type CatalogueSearchOptions } from '#services/product_search_service'
 import { sequentially } from '#shared/helpers/async'
+import { skippedResult } from '#shared/helpers/search_evaluation'
+import { IMAGE_SELF_QUERY_RANK } from '#shared/types/image_search'
 import { EMPTY_CATALOGUE_FILTERS } from '#shared/helpers/catalogue_filters'
 import type { ModelPaginatorContract } from '@adonisjs/lucid/types/model'
 import { REFERENCE_QUERIES } from '#services/search/reference_queries'
@@ -19,21 +22,6 @@ import type { SearchTrace } from '#shared/types/search_event'
 
 /** Nombre de résultats pris en compte pour le rappel. */
 const RANK_CUTOFF = 10
-
-/** Résultat d'une requête non évaluée (vecteurs indisponibles). */
-function skipped(query: ReferenceQuery): ReferenceQueryResult {
-  return {
-    id: query.id,
-    kind: query.kind,
-    query: query.query,
-    status: 'skipped',
-    recallAt10: 0,
-    returned: [],
-    missing: [],
-    unexpected: [],
-    latencyMs: 0,
-  }
-}
 
 /**
  * Rejoue le jeu de requêtes de référence (ADR 0002, décision 8) à travers le
@@ -103,7 +91,7 @@ export default class SearchEvaluationService {
 
   private async run(query: ReferenceQuery): Promise<ReferenceQueryResult> {
     if (query.kind === 'image') return this.runImage(query)
-    if (query.requiresEmbeddings && !searchConfig.embedder.enabled) return skipped(query)
+    if (query.requiresEmbeddings && !searchConfig.embedder.enabled) return skippedResult(query)
 
     const options = await this.options(query)
     return this.measure(query, (trace) => this.search.search(options, trace))
@@ -117,7 +105,7 @@ export default class SearchEvaluationService {
    */
   private async runImage(query: ReferenceQuery): Promise<ReferenceQueryResult> {
     const vector = await this.imageQueryVector(query)
-    if (!vector) return skipped(query)
+    if (!vector) return skippedResult(query)
 
     const options = await this.options({ ...query, query: '' })
     return this.measure(query, (trace) => this.search.similar(options, vector, trace))
@@ -131,7 +119,7 @@ export default class SearchEvaluationService {
     const products = await Product.query().whereIn('slug', slugs).select('id', 'slug')
     const vectors = await this.imageEmbeddings.vectorsFor(products.map((product) => product.id))
     if (vectors.size === 0) return null
-    if (!query.imageOf) return this.imageProvider.embedText(query.query)
+    if (!query.imageOf) return this.textVector(query.query)
 
     const source = products.find((product) => product.slug === query.imageOf)
     return vectors.get(source?.id ?? 0)?.[0] ?? null
@@ -139,8 +127,8 @@ export default class SearchEvaluationService {
 
   /**
    * Requêtes image **dérivées de l'index** : chaque fiche qui a une image
-   * vectorisée doit se retrouver elle-même en tête quand on cherche par cette
-   * image. Leurs scores donnent la distribution de l'embedder `image`.
+   * vectorisée doit se retrouver elle-même parmi les premières quand on cherche
+   * par cette image (pas forcément en tête : deux fiches peuvent partager une photo). Leurs scores donnent la distribution de l'embedder `image`.
    */
   async selfImageQueries(limit: number = RANK_CUTOFF): Promise<ReferenceQuery[]> {
     if (!this.imageEmbeddings.enabled) return []
@@ -153,8 +141,18 @@ export default class SearchEvaluationService {
       query: `image:${product.slug}`,
       imageOf: product.slug,
       expected: [product.slug],
-      rank: 1,
+      rank: IMAGE_SELF_QUERY_RANK,
     }))
+  }
+
+  /** Texte projeté dans l'espace des images ; `null` (requête ignorée) si le fournisseur échoue. */
+  private async textVector(text: string): Promise<number[] | null> {
+    try {
+      return await this.imageProvider.embedText(text)
+    } catch (error) {
+      logger.warn({ err: error }, 'search evaluation: text could not be embedded, query skipped')
+      return null
+    }
   }
 
   /** Lance la recherche, la chronomètre et juge ce qu'elle a renvoyé. */
