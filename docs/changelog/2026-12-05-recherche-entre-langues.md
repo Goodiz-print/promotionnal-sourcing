@@ -9,6 +9,7 @@ Mesure sur un Meilisearch réel : le modèle d'embeddings multilingue seul ne ra
 ## Ce qui change
 
 - **Texte vectorisé** (`ProductIndexService.embeddingText`) : le nom source est suivi des noms traduits dans les langues du site (`embeddingNames`, `shared/helpers/search_document.ts`). Prend effet à la prochaine indexation de chaque fiche ; `node ace search:reindex` pour tout le catalogue.
+- **Publication par un administrateur** (`AdminProductActionService#publish`) : la fiche est mise en file de traduction. Une fiche enregistrée dépubliée n'était pas traduite, et le restait après sa publication.
 - **Import de flux** : chaque fiche publiée importée met en file la traduction de son **nom seul** vers les langues du site (`TranslationQueueService#queueNames`). Une fiche désactivée n'est pas traduite.
 - **`TranslationService`** : nouveau champ optionnel `fields` de `TranslationTarget` (et de la charge de `TranslateEntityJob`) pour ne traduire que certains champs. Une langue déjà traduite en entier n'est pas refacturée pour son nom seul.
 - **Configuration** : `HF_EMBED_MODEL` est déclarée dans `start/env.ts`. Rien de nouveau à poser : la traduction dépend toujours de `AI_TRANSLATION_ENABLED` (faux par défaut) et d'une clé Claude ou Mistral.

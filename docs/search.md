@@ -383,6 +383,19 @@ Après ces changements, les 46 requêtes texte du jeu passent. Limites mesurées
 - **Demande très vague** (« pour boire son café au bureau ») : la bonne fiche arrive quatrième, derrière des fiches sans rapport aux scores presque égaux. C'est l'objet de l'interprétation par IA (lot 2 de la barre).
 - Les noms traduits du seed sont écrits à la main : la mesure est une borne haute, pas une mesure sur le catalogue réel. Douze fiches ne disent rien non plus de la précision à grande échelle.
 
+### Quand la traduction part
+
+La traduction est mise en file à **chaque création ou modification** d'une fiche publiée, jamais à la main :
+
+| Chemin                                                                                    | Champs traduits              | Langues                          |
+| ----------------------------------------------------------------------------------------- | ---------------------------- | -------------------------------- |
+| Saisie fournisseur, création et modification (`SupplierProductService`)                   | tous les champs traduisibles | les 31 autres langues de contenu |
+| Publication par un administrateur (`AdminProductActionService#publish`)                   | tous les champs traduisibles | les 31 autres langues de contenu |
+| Import de flux, création et mise à jour (`SupplierCatalogueImporter`)                     | le nom seul                  | les 8 autres langues du site     |
+| Rattachement d'une fiche fournisseur, donc publication de son catalogue (`queueSupplier`) | tous les champs traduisibles | les 31 autres langues de contenu |
+
+Une fiche dépubliée n'est pas traduite ; elle l'est quand elle est publiée. Un champ source inchangé ne déclenche aucun appel au modèle (clé d'idempotence par langue), une traduction saisie à la main n'est jamais écrasée, et chaque traduction écrite réindexe la fiche (`ProductChanged`). Tout cela est sans effet tant que `AI_TRANSLATION_ENABLED` est à `false` (défaut).
+
 ## Connu, non traité (étapes suivantes de #112)
 
 - **Embedder à valider en conditions réelles** : voir l'avertissement de « Vectorisation » (support du modèle, débit d'indexation, mémoire de l'instance).

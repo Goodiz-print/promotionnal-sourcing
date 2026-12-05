@@ -15,6 +15,7 @@ import ModerationDecisionRecord from '#models/moderation_decision'
 import Product from '#models/product'
 import ProductChanged from '#events/product_changed'
 import SearchSyncService from '#services/search_sync_service'
+import TranslationQueueService from '#services/translation_queue_service'
 import { useDatabase } from '#tests/utils/setup'
 import { TRANSLATION_LOCALES } from '#shared/types/i18n'
 import type User from '#models/user'
@@ -699,6 +700,37 @@ test.group('Administration produits - actions: publication (#164)', (group) => {
       .where('action', 'product.published')
       .where('targetId', product.id)
     assert.exists(log)
+  })
+
+  test('publier un produit met en file sa traduction, depuis sa langue source', async ({
+    client,
+    assert,
+  }) => {
+    const admin = await UserFactory.apply('platformAdmin').create()
+    const product = await ProductFactory.with('supplier')
+      .with('category')
+      .merge({ isActive: false, sourceLocale: 'de' })
+      .create()
+    const queued: unknown[][] = []
+    app.container.swap(TranslationQueueService, () => {
+      return {
+        async queue(...args: unknown[]) {
+          queued.push(args)
+          return true
+        },
+      } as unknown as TranslationQueueService
+    })
+
+    try {
+      const published = await productAction(client, admin, product.id, 'publish')
+      published.assertStatus(302)
+      // Déjà publié : refusé, donc rien de plus en file.
+      await productAction(client, admin, product.id, 'publish')
+    } finally {
+      app.container.restore(TranslationQueueService)
+    }
+
+    assert.deepEqual(queued, [['product', product.id, 'de']])
   })
 
   test('publish sur un produit archive est refuse, is_active reste false, pas d audit published', async ({
