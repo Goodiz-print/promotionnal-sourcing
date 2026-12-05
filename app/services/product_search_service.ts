@@ -307,6 +307,8 @@ export default class ProductSearchService {
       certificationIds: options.certificationIds,
       // Techniques de marquage : ET exact.
       markingTechniqueIds: options.markingTechniqueIds,
+      // Fournisseurs : OU entre les fiches cochées.
+      supplierIds: options.supplierIds,
       originZones: options.originZones,
       // Statut de stock (plan L98) : OU entre les statuts cochés.
       stockStatuses: options.stockStatuses,
@@ -403,6 +405,9 @@ export default class ProductSearchService {
         positions.whereHas('techniques', (rows) => rows.where('marking_technique_id', techniqueId))
       )
     )
+    // Fournisseurs : OU entre les fiches cochées ; revérifié sur la base.
+    const supplierIds = filters?.supplierIds ?? []
+    if (supplierIds.length > 0) query.whereIn('supplierId', supplierIds)
     // Provenance (écart 9) : OU entre zones cochées ; revérifié sur la base.
     const zones = filters?.originZones ?? []
     if (zones.length > 0) query.whereIn('originZone', zones)

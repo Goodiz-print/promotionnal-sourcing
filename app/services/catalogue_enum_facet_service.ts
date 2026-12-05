@@ -80,6 +80,7 @@ export default class CatalogueEnumFacetService {
       attributeValueIds: filters.attributeValueIds,
       certificationIds: filters.certificationIds,
       markingTechniqueIds: filters.markingTechniqueIds,
+      supplierIds: filters.supplierIds,
       originZones: counting === 'origin' ? [] : filters.originZones,
       stockStatuses: counting === 'stock' ? [] : filters.stockStatuses,
       priceRanges: bucketsToRanges(filters.priceBuckets, PRICE_BUCKETS),

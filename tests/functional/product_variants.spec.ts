@@ -268,6 +268,14 @@ test.group('Produits — variantes et paliers de prix', (group) => {
     assert.isBelow(slugs.indexOf('alpha-moyen'), slugs.indexOf('zeta-cher'))
     // Produits sans palier : après ceux qui en ont.
     assert.isBelow(slugs.indexOf('zeta-cher'), slugs.indexOf('crayon-hb-rouge'))
+
+    const descending = await client.get('/fr/products?sort=price_desc').withInertia()
+    const reversed = descending.inertiaProps.products.data.map((p: { slug: string }) => p.slug)
+
+    assert.isBelow(reversed.indexOf('zeta-cher'), reversed.indexOf('alpha-moyen'))
+    assert.isBelow(reversed.indexOf('alpha-moyen'), reversed.indexOf('beta-pas-cher'))
+    // Produits sans palier : toujours après ceux qui en ont.
+    assert.isBelow(reversed.indexOf('beta-pas-cher'), reversed.indexOf('crayon-hb-rouge'))
   })
 
   test('le SKU est unique par produit en base', async ({ assert }) => {

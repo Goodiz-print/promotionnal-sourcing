@@ -51,6 +51,7 @@ const SEARCH: CatalogueSearchOptions = {
   attributeValueIds: [],
   certificationIds: [],
   markingTechniqueIds: [],
+  supplierIds: [],
   originZones: [],
   stockStatuses: [],
   priceBuckets: [],

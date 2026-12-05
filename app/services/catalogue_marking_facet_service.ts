@@ -95,6 +95,7 @@ export default class CatalogueMarkingFacetService {
       madeInEurope: filters.madeInEurope,
       attributeValueIds: filters.attributeValueIds,
       certificationIds: filters.certificationIds,
+      supplierIds: filters.supplierIds,
       originZones: filters.originZones,
       // Statut de stock (plan L98) : cadre aussi la distribution des techniques.
       stockStatuses: filters.stockStatuses,

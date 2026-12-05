@@ -133,6 +133,7 @@ export default class CatalogueNumericFacetService {
       attributeValueIds: filters.attributeValueIds,
       certificationIds: filters.certificationIds,
       markingTechniqueIds: filters.markingTechniqueIds,
+      supplierIds: filters.supplierIds,
       originZones: filters.originZones,
       stockStatuses: filters.stockStatuses,
       releasedAfter: threshold ? Math.trunc(threshold.toSeconds()) : null,

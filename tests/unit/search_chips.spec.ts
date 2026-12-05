@@ -16,6 +16,7 @@ const LABELS: SearchFilterLabels = {
   attributeValues: { 10: 'Céramique' },
   certifications: { 30: 'OEKO-TEX' },
   markingTechniques: { 40: 'Gravure laser' },
+  suppliers: { 50: 'Atelier du Nord' },
 }
 
 const FILTERS: ProductDirectoryFilters = {
@@ -29,6 +30,7 @@ const FILTERS: ProductDirectoryFilters = {
   attributeValueIds: [10, 11],
   certificationIds: [30],
   markingTechniqueIds: [40],
+  supplierIds: [50, 51],
   ecoOnly: true,
 }
 
@@ -53,6 +55,9 @@ test.group('Pastilles de filtres — helpers', () => {
         ['attributeValue', 'attributeValueIds', '11', null, null],
         ['certification', 'certificationIds', '30', 'OEKO-TEX', null],
         ['markingTechnique', 'markingTechniqueIds', '40', 'Gravure laser', null],
+        ['supplier', 'supplierIds', '50', 'Atelier du Nord', null],
+        // Fiche masquée : pas de nom, la pastille reste retirable.
+        ['supplier', 'supplierIds', '51', null, null],
         ['eco', 'ecoOnly', null, null, null],
       ]
     )
@@ -103,6 +108,7 @@ test.group('Pastilles de filtres — helpers', () => {
       withoutChip(FILTERS, chipOf('markingTechnique', chips, '40')).markingTechniqueIds,
       []
     )
+    assert.deepEqual(withoutChip(FILTERS, chipOf('supplier', chips, '50')).supplierIds, [51])
     // L'original n'est pas muté.
     assert.equal(FILTERS.priceMax, 2)
   })

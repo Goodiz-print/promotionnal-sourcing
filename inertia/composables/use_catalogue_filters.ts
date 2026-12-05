@@ -16,6 +16,7 @@ export function cloneCatalogueFilters(filters: ProductDirectoryFilters): Product
     attributeValueIds: [...filters.attributeValueIds],
     certificationIds: [...filters.certificationIds],
     markingTechniqueIds: [...filters.markingTechniqueIds],
+    supplierIds: [...filters.supplierIds],
     originZones: [...filters.originZones],
     stockStatuses: [...filters.stockStatuses],
     priceBuckets: [...filters.priceBuckets],
@@ -97,6 +98,13 @@ export function useCatalogueFilters(
     apply()
   }
 
+  function toggleSupplier(supplierId: number, checked: boolean) {
+    state.supplierIds = checked
+      ? [...state.supplierIds, supplierId]
+      : state.supplierIds.filter((id) => id !== supplierId)
+    apply()
+  }
+
   // Buckets prix / MOQ (plan L125) : liste d'index cochés dans la liste fermée partagée.
   function toggleBucket(key: 'priceBuckets' | 'moqBuckets', index: number, checked: boolean) {
     state[key] = checked ? [...state[key], index] : state[key].filter((value) => value !== index)
@@ -135,6 +143,7 @@ export function useCatalogueFilters(
     toggleValue,
     toggleCertification,
     toggleMarkingTechnique,
+    toggleSupplier,
     toggleBucket,
     toggleAttributeRange,
     reset,

@@ -106,6 +106,21 @@ test.group('Barre de recherche globale', (group) => {
     assert.equal(new URL(page.url()).searchParams.get('sort'), 'price_asc')
   })
 
+  test('le tri « Prix décroissant » est transmis au moteur et survit au rechargement', async ({
+    visit,
+    assert,
+  }) => {
+    const page = await visit('/fr/products?search=crayon')
+
+    await page.getByLabel('Trier par').selectOption({ label: 'Prix décroissant' })
+    await page.waitForURL((url) => url.searchParams.get('sort') === 'price_desc')
+    assert.equal(handle.engine.requests.at(-1)?.sort, 'price_desc')
+
+    await page.reload()
+    await waitForHydration(page)
+    assert.equal(await page.getByLabel('Trier par').inputValue(), 'price_desc')
+  })
+
   test('mobile : recherche plein écran puis filtres en tiroir', async ({
     visit,
     assert,

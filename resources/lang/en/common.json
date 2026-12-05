@@ -82,6 +82,7 @@
       "attributeValue": "Feature",
       "certification": "Certification",
       "markingTechnique": "Marking",
+      "supplier": "Supplier",
       "eco": "Eco-friendly",
       "origin": {
         "france": "Made in France",

@@ -101,6 +101,7 @@ export const SEARCH_CHIP_KINDS = [
   'attributeValue',
   'certification',
   'markingTechnique',
+  'supplier',
   'eco',
 ] as const
 
@@ -122,6 +123,8 @@ export interface SearchFilterLabels {
   attributeValues: Record<number, string>
   certifications: Record<number, string>
   markingTechniques: Record<number, string>
+  /** Fiches fournisseur publiées seulement : une fiche masquée n'a pas de libellé. */
+  suppliers: Record<number, string>
 }
 
 /** Une interprétation en cache et son échéance (horodatage en millisecondes). */
@@ -136,10 +139,16 @@ export interface SearchLabelScope {
   attributeSlug?: string
 }
 
+/** Fiches fournisseur à nommer : celles-ci (`ids`), sinon les `limit` premières par nom. */
+export interface SupplierLabelScope {
+  ids?: number[]
+  limit?: number
+}
+
 /** Filtres qui référencent des entités du référentiel (leurs libellés font les pastilles). */
 export type LabelledFilters = Pick<
   ProductDirectoryFilters,
-  'categoryId' | 'attributeValueIds' | 'certificationIds' | 'markingTechniqueIds'
+  'categoryId' | 'attributeValueIds' | 'certificationIds' | 'markingTechniqueIds' | 'supplierIds'
 >
 
 /** Suivi d'un appel au modèle d'interprétation : tokens à remplir, signal d'interruption. */

@@ -31,14 +31,14 @@ Le projet est porté par une seule personne, avec un budget d'infrastructure de 
 
 **Meilisearch sert la recherche (mots-clés + vecteurs, filtres exacts) et calcule lui-même les vecteurs. PostgreSQL reste la source de vérité des fiches.**
 
-| Rôle                                             | Où                                                                            |
-| ------------------------------------------------ | ----------------------------------------------------------------------------- |
-| Source de vérité (fiches, traductions, facettes) | PostgreSQL                                                                    |
-| Texte à vectoriser (`embeddingText`)             | Application (`ProductIndexService`), poussé dans chaque document              |
-| Calcul des embeddings (fiches et requêtes)       | Meilisearch, embedder `rest` appelant l'API d'embeddings (Mistral par défaut) |
-| Conservation des vecteurs                        | Meilisearch seul (aucune copie PostgreSQL)                                    |
-| Index de recherche, hybride, filtres, facettes   | Meilisearch                                                                   |
-| Règles de visibilité finales                     | PostgreSQL (rechargement des résultats)                                       |
+| Rôle                                             | Où                                                                                  |
+| ------------------------------------------------ | ----------------------------------------------------------------------------------- |
+| Source de vérité (fiches, traductions, facettes) | PostgreSQL                                                                          |
+| Texte à vectoriser (`embeddingText`)             | Application (`ProductIndexService`), poussé dans chaque document                    |
+| Calcul des embeddings (fiches et requêtes)       | Meilisearch, embedder `huggingFace` par défaut, ou `rest` vers une API (décision 3) |
+| Conservation des vecteurs                        | Meilisearch seul (aucune copie PostgreSQL)                                          |
+| Index de recherche, hybride, filtres, facettes   | Meilisearch                                                                         |
+| Règles de visibilité finales                     | PostgreSQL (rechargement des résultats)                                             |
 
 ### 1. PostgreSQL reste la source de vérité
 
@@ -136,7 +136,7 @@ Décision reportée à la PR 3 : titres traduits à l'import dans les 32 langues
 | --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Rester sur PostgreSQL seul (ADR 0001) en corrigeant le pipeline | Décision du client, et il faudrait construire soi-même la fusion mots-clés + vecteurs (RRF), la tolérance aux fautes (`pg_trgm`), le scan itératif HNSW, et contourner l'absence de dictionnaires sur la base managée. Meilisearch fournit les trois nativement ; c'est ce qui paie la seconde source de données.                                           |
 | Vecteurs calculés par l'application (embedder `userProvided`)   | Solution retenue d'abord : `EmbeddingService`, job d'embedding, copie en `products.embedding`, backfill, cache des vecteurs de requête, tout cela à maintenir pour une personne seule. Son avantage — réindexer sans recalculer — ne vaut pas ce code à ce volume. À reconsidérer si la fréquence des réindexations ou le volume change cette arithmétique. |
-| Imposer `mistral-embed` dans l'architecture                     | Le modèle le mieux placé change vite ; l'embedder est un paramètre de configuration. Le choix se fait par la mesure, Mistral restant le défaut.                                                                                                                                                                                                             |
+| Imposer `mistral-embed` dans l'architecture                     | Le modèle le mieux placé change vite ; l'embedder est un paramètre de configuration. Le choix se fait par la mesure ; le défaut est l'embedder `huggingface` (décision 3).                                                                                                                                                                                  |
 | Écrire dans Meilisearch depuis la requête HTTP                  | Couple la disponibilité d'une écriture catalogue à celle du moteur ; un échec laisserait la base et l'index divergents sans reprise.                                                                                                                                                                                                                        |
 | Faire confiance à l'index pour la visibilité                    | Un retard de synchronisation exposerait un produit rejeté ou archivé.                                                                                                                                                                                                                                                                                       |
 | Un document par traduction                                      | Multiplie les documents par le nombre de langues, duplique vecteurs et facettes, complique la déduplication. Un document par produit avec des sous-clés par locale suffit, le modèle étant multilingue.                                                                                                                                                     |
@@ -176,3 +176,9 @@ Décision reportée à la PR 3 : titres traduits à l'import dans les 32 langues
 - Rappel@10 sur le jeu de référence inférieur à celui de la recherche PostgreSQL actuelle sur les mêmes requêtes.
 - Coût d'exploitation de Meilisearch (instance + temps) qui fait sortir du budget de l'ADR 0003, ou qui dépasse le gain de RAM sur PostgreSQL.
 - Écarts répétés entre l'index et la base que la réindexation ne suffit pas à résorber.
+
+## Addendum du 2026-12-05 — vecteurs conservés
+
+L'issue #304 proposait de démarrer en production sans vecteurs (mots-clés seuls, `AI_EMBEDDINGS_ENABLED=false`). **Décision du titulaire du projet : non retenue.** La recherche hybride reste la cible en production ; le recalage des scores sémantiques (`distribution`), le seuil de pertinence et la similarité d'image (ADR 0007) en dépendent.
+
+Restent à faire, inchangés par cette décision : mesurer la latence et calibrer `SEARCH_SEMANTIC_RATIO` et les seuils sur le catalogue réel (`node ace search:evaluate`), et valider l'embedder `huggingface` sur l'instance de production.

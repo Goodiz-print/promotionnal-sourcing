@@ -257,6 +257,9 @@ export type ProductDirectoryFilters = {
   // Techniques de marquage : facette transverse, combinée en ET fiable (le
   // produit doit proposer *toutes* les techniques cochées). Vide = pas de filtre.
   markingTechniqueIds: number[]
+  // Fournisseurs : facette transverse. Un produit n'a qu'un fournisseur, donc les
+  // fournisseurs cochés se combinent en OU. Vide = pas de filtre fournisseur.
+  supplierIds: number[]
   // Provenance à 3 états (écart 9) : les zones cochées se combinent en OU
   // (France OU Europe). Vide = pas de filtre de provenance.
   originZones: OriginZone[]

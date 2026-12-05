@@ -56,6 +56,7 @@
       "label": "Ordenar por",
       "relevance": "Relevancia",
       "price_asc": "Precio ascendente",
+      "price_desc": "Precio descendente",
       "newest": "Novedades",
       "moq_asc": "Cantidad mínima"
     },
@@ -63,6 +64,11 @@
     "closeFilters": "Cerrar los filtros",
     "marking": {
       "title": "Técnicas de marcaje"
+    },
+    "supplier": {
+      "title": "Proveedor",
+      "search": "Buscar un proveedor",
+      "empty": "Ningún proveedor coincide."
     }
   },
   "show": {

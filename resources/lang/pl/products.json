@@ -56,6 +56,7 @@
       "label": "Sortuj według",
       "relevance": "Trafność",
       "price_asc": "Cena rosnąco",
+      "price_desc": "Cena malejąco",
       "newest": "Nowości",
       "moq_asc": "Minimalna ilość"
     },
@@ -63,6 +64,11 @@
     "closeFilters": "Zamknij filtry",
     "marking": {
       "title": "Techniki znakowania"
+    },
+    "supplier": {
+      "title": "Dostawca",
+      "search": "Szukaj dostawcy",
+      "empty": "Brak pasujących dostawców."
     }
   },
   "show": {
