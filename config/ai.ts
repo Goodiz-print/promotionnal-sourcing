@@ -1,5 +1,6 @@
 import env from '#start/env'
 import { resolveLlmProvider } from '#shared/helpers/llm'
+import { resolveTranslationEnabled } from '#shared/helpers/translation_activation'
 import type { LlmApiKeys, LlmModels, LlmProvider } from '#shared/types/ai'
 import { SEARCH_INTERPRETATION_TIMEOUT_MS } from '#shared/types/search_interpretation'
 
@@ -61,7 +62,8 @@ const aiConfig = {
    * de modèle, ou bumper la version du prompt, force la retraduction.
    */
   translation: {
-    enabled: env.get('AI_TRANSLATION_ENABLED', false),
+    // Active par défaut, sauf en test (CI) : `resolveTranslationEnabled`.
+    enabled: resolveTranslationEnabled(env.get('AI_TRANSLATION_ENABLED'), env.get('NODE_ENV')),
     model: MODELS[provider].translation,
     promptVersion: 1,
     // Plafond de sortie d'un appel : les 31 langues cibles d'une fiche tiennent dans

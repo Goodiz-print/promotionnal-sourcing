@@ -218,13 +218,14 @@ test.group('Import de catalogue fournisseur', (group) => {
     assert.isFalse(product.isActive)
   })
 
-  test('met en file la traduction du nom de chaque fiche publiée, dans sa langue source', async ({
+  test('met en file la traduction de chaque fiche publiée, dans sa langue source', async ({
     assert,
   }) => {
     const queued: { productId: number; sourceLocale: string }[] = []
     app.container.swap(TranslationQueueService, () => {
       return {
-        async queueNames(productId: number, sourceLocale: string) {
+        async queue(entity: string, productId: number, sourceLocale: string) {
+          assert.equal(entity, 'product')
           queued.push({ productId, sourceLocale })
           return true
         },

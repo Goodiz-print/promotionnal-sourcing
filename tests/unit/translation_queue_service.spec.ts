@@ -1,7 +1,7 @@
 import { test } from '@japa/runner'
 import TranslateEntityJob from '#jobs/translate_entity_job'
 import TranslationQueueService from '#services/translation_queue_service'
-import { SUPPORTED_LOCALES } from '#shared/types/i18n'
+import { TRANSLATION_LOCALES } from '#shared/types/i18n'
 
 type Payload = Parameters<typeof TranslateEntityJob.dispatch>[0]
 
@@ -16,7 +16,7 @@ function stubDispatch(group: { each: { setup: Function } }, dispatch: (payload: 
   })
 }
 
-test.group('TranslationQueueService — queueNames', (group) => {
+test.group('TranslationQueueService — queue', (group) => {
   const payloads: Payload[] = []
   stubDispatch(group, (payload) => {
     payloads.push(payload)
@@ -25,32 +25,26 @@ test.group('TranslationQueueService — queueNames', (group) => {
     payloads.length = 0
   })
 
-  test('traduit le nom seul vers les langues du site, sauf la langue source', async ({
-    assert,
-  }) => {
-    const queued = await new TranslationQueueService().queueNames(12, 'de')
+  test('traduit tous les champs vers les autres langues de contenu', async ({ assert }) => {
+    const queued = await new TranslationQueueService().queue('product', 12, 'de')
 
     assert.isTrue(queued)
     assert.lengthOf(payloads, 1)
-    assert.deepInclude(payloads[0], {
-      entity: 'product',
-      entityId: 12,
-      sourceLocale: 'de',
-      fields: ['name'],
-    })
+    assert.deepInclude(payloads[0], { entity: 'product', entityId: 12, sourceLocale: 'de' })
+    assert.isUndefined(payloads[0].fields)
     assert.sameMembers(
       payloads[0].targetLocales,
-      SUPPORTED_LOCALES.filter((locale) => locale !== 'de')
+      TRANSLATION_LOCALES.filter((locale) => locale !== 'de')
     )
   })
 })
 
-test.group('TranslationQueueService — queueNames, file indisponible', (group) => {
+test.group('TranslationQueueService — queue, file indisponible', (group) => {
   stubDispatch(group, () => {
     throw new Error('queue down')
   })
 
   test('un échec de la file est absorbé et signalé par `false`', async ({ assert }) => {
-    assert.isFalse(await new TranslationQueueService().queueNames(12, 'fr'))
+    assert.isFalse(await new TranslationQueueService().queue('product', 12, 'fr'))
   })
 })

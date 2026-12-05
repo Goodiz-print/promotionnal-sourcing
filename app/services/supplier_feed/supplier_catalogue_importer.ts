@@ -298,11 +298,21 @@ export default class SupplierCatalogueImporter {
 
     await this.storage.dispatchDeletions(result.tombstones)
     await emitter.emit(ProductChanged, new ProductChanged(result.productId))
-    // Nom traduit dans les langues du site : sans lui, une fiche importée ne se
-    // trouve que dans sa langue (`docs/search.md`). Jamais pour une fiche
-    // désactivée ; idempotent, donc sans surcoût quand le nom n'a pas changé.
-    if (result.isActive) await this.translations.queueNames(result.productId, options.locale)
+    await this.queueTranslation(result, options.locale)
     return result.created
+  }
+
+  /**
+   * Fiche traduite comme une saisie fournisseur (tous les champs, toutes les langues
+   * de contenu), par un job : sans cela, une fiche importée ne se trouve que dans
+   * sa langue (`docs/search.md`). Jamais pour une fiche désactivée ; idempotent,
+   * donc sans appel au modèle quand le texte source n'a pas changé.
+   */
+  private async queueTranslation(
+    result: SupplierProductWrite,
+    locale: SupplierImportOptions['locale']
+  ) {
+    if (result.isActive) await this.translations.queue('product', result.productId, locale)
   }
 
   /**

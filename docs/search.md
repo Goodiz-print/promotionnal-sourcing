@@ -371,9 +371,9 @@ Ce qui échoue sans traduction : le mot isolé d'une langue à l'autre (« Regen
 **Décision** : le nom de chaque fiche est traduit dans les neuf langues du site, y compris pour les fiches importées, et ces noms entrent dans le texte vectorisé. Le modèle reste `multilingual-e5-base` (`bge-m3` gagne trois requêtes pour plus du double de mémoire ; à réévaluer sur le catalogue réel).
 
 - **Saisie fournisseur** : inchangé, nom et description vers les 31 autres langues de contenu (`TranslationQueueService#queue`).
-- **Import de flux** : `SupplierCatalogueImporter` met en file, pour chaque fiche publiée, la traduction du **nom seul** vers les langues du site (`TranslationQueueService#queueNames`, `fields: ['name']`). Un appel IA court par fiche ; rejoué sans appel tant que le nom ne change pas ; une langue déjà traduite en entier n'est pas refacturée (`TranslationService` accepte la clé d'idempotence du nom seul ou celle de tous les champs).
-- **Interrupteur** : `AI_TRANSLATION_ENABLED` (faux par défaut) et une clé Claude ou Mistral. Éteint, rien n'est traduit et la recherche entre langues retombe sur le modèle seul.
-- **Existant** : `node ace translation:backfill` traduit nom et description des fiches visibles (31 langues). Il n'existe pas de rattrapage « nom seul » : à ajouter si le coût du rattrapage complet est un frein.
+- **Import de flux** : `SupplierCatalogueImporter` met en file, pour chaque fiche publiée, la traduction de **tous ses champs** vers les langues de contenu, comme une saisie fournisseur (au départ le nom seul ; étendu le 5 décembre 2026).
+- **Interrupteur** : traduction active par défaut sauf en test et en CI (`AI_TRANSLATION_ENABLED=false` pour la couper), et une clé Claude ou Mistral. Éteinte ou sans clé, rien n'est traduit et la recherche entre langues retombe sur le modèle seul.
+- **Rattrapage** : `node ace translation:backfill` traduit les fiches visibles déjà en base (31 langues), puis `node ace search:reindex`.
 - `SEARCH_SEMANTIC_RATIO` reste à 0,5 : 0,4 à 0,6 donnent le même résultat sur le jeu, 0,7 et plus perdent quatre requêtes par mots-clés.
 
 Après ces changements, les 46 requêtes texte du jeu passent. Limites mesurées, laissées hors du jeu :
@@ -391,10 +391,10 @@ La traduction est mise en file à **chaque création ou modification** d'une fic
 | ----------------------------------------------------------------------------------------- | ---------------------------- | -------------------------------- |
 | Saisie fournisseur, création et modification (`SupplierProductService`)                   | tous les champs traduisibles | les 31 autres langues de contenu |
 | Publication par un administrateur (`AdminProductActionService#publish`)                   | tous les champs traduisibles | les 31 autres langues de contenu |
-| Import de flux, création et mise à jour (`SupplierCatalogueImporter`)                     | le nom seul                  | les 8 autres langues du site     |
+| Import de flux, création et mise à jour (`SupplierCatalogueImporter`)                     | tous les champs traduisibles | les 31 autres langues de contenu |
 | Rattachement d'une fiche fournisseur, donc publication de son catalogue (`queueSupplier`) | tous les champs traduisibles | les 31 autres langues de contenu |
 
-Une fiche dépubliée n'est pas traduite ; elle l'est quand elle est publiée. Un champ source inchangé ne déclenche aucun appel au modèle (clé d'idempotence par langue), une traduction saisie à la main n'est jamais écrasée, et chaque traduction écrite réindexe la fiche (`ProductChanged`). Tout cela est sans effet tant que `AI_TRANSLATION_ENABLED` est à `false` (défaut).
+Une fiche dépubliée n'est pas traduite ; elle l'est quand elle est publiée. Un champ source inchangé ne déclenche aucun appel au modèle (clé d'idempotence par langue), une traduction saisie à la main n'est jamais écrasée, et chaque traduction écrite réindexe la fiche (`ProductChanged`). Tout passe par le job `TranslateEntityJob` (worker), jamais dans la requête ni dans la boucle d'import. La traduction est **active par défaut**, sauf en test (`NODE_ENV=test`, donc en CI) : `resolveTranslationEnabled` ; `AI_TRANSLATION_ENABLED=false` la coupe, et sans clé du fournisseur d'IA le job ne fait rien.
 
 ## Connu, non traité (étapes suivantes de #112)
 
