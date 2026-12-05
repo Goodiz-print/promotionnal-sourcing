@@ -480,7 +480,11 @@ export default class MeilisearchEngine extends SearchEngine {
   }
 
   async replaceAll(batches: AsyncIterable<ProductSearchDocument[]>): Promise<number> {
-    await this.ensureIndex()
+    // L'index actif doit seulement exister pour l'échange : ses réglages ne sont
+    // pas réappliqués ici. Un embedder `userProvided` qu'on vient d'allumer serait
+    // refusé par Meilisearch tant que les documents en place n'ont pas de
+    // `_vectors.image` — or c'est justement cette reconstruction qui les apporte.
+    await this.ensureIndexExists(searchConfig.index)
     const staging = `${searchConfig.index}_next`
 
     // Un index temporaire laissé par un passage interrompu repart de zéro.
@@ -604,6 +608,12 @@ export default class MeilisearchEngine extends SearchEngine {
    * effet s'ils n'ont pas changé). Absent : on le crée, clé primaire `id`.
    */
   private async createIndexWithSettings(uid: string): Promise<void> {
+    await this.ensureIndexExists(uid)
+    await this.applySettings(uid)
+  }
+
+  /** Crée l'index (clé primaire `id`) s'il est absent, sans toucher à ses réglages. */
+  private async ensureIndexExists(uid: string): Promise<void> {
     try {
       await this.client.getIndex(uid)
     } catch (error) {
@@ -611,7 +621,6 @@ export default class MeilisearchEngine extends SearchEngine {
       const created = await this.client.createIndex(uid, { primaryKey: 'id' })
       this.assertSucceeded(await this.client.tasks.waitForTask(created.taskUid, this.waitOptions))
     }
-    await this.applySettings(uid)
   }
 
   /**

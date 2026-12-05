@@ -230,6 +230,9 @@ pnpm test:browser                              # toute la suite
 node ace test browser --files=tests/browser/auth/login_logout.spec.ts
 node ace test browser --headed --slow=250      # fenêtre visible, actions ralenties
 node ace test browser --devtools
+# photo + texte avec le vrai modèle d'image et un vrai Meilisearch (ignoré sinon)
+MEILISEARCH_HOST=http://localhost:7700 MEILISEARCH_API_KEY=… IMAGE_EMBEDDING_ENABLED=true IMAGE_EMBEDDING_MODEL_TEST=1 \
+  node ace test browser --files=tests/browser/search/image_search_local_model.spec.ts
 ```
 
 `--files` filtre par **fichier** (plusieurs : séparés par des virgules) ; un

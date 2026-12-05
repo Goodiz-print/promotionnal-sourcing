@@ -281,6 +281,10 @@ test.group('Meilisearch — pilote', (group) => {
       assert.deepEqual(stub.calls.find((call) => call.path === '/swap-indexes')!.body, [
         { indexes: [searchConfig.index, staging], rename: false },
       ])
+      // Les réglages vont à l'index temporaire seul : réappliqués à l'index actif,
+      // un embedder `image` tout juste allumé serait refusé (documents sans vecteur).
+      assert.include(order, `PATCH /indexes/${staging}/settings`)
+      assert.notInclude(order, `PATCH /indexes/${searchConfig.index}/settings`)
       // L'index temporaire est supprimé à la fin, succès ou non.
       assert.equal(order[order.length - 1], `DELETE /indexes/${staging}`)
     } finally {
