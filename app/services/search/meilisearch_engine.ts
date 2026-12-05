@@ -249,7 +249,10 @@ export function productIndexSettings(input: ProductIndexSettingsInput = {}): Set
     // d'un champ numérique porte une entrée par valeur distincte. Le défaut (100)
     // tronquerait le comptage des buckets dès que le catalogue dépasse 100 prix (ou
     // MOQ) distincts ; on relève le plafond pour que les compteurs restent exacts.
-    faceting: { maxValuesPerFacet: 1000 },
+    // Fournisseurs : valeurs triées par nombre de produits, pour que le plafond
+    // ne garde jamais que les plus fournis (le défaut, alphabétique, garderait
+    // les premiers identifiants).
+    faceting: { maxValuesPerFacet: 1000, sortFacetValuesBy: { [SUPPLIER_FACET_FIELD]: 'count' } },
     embedders: buildEmbedders(searchConfig.embedder),
   }
 }

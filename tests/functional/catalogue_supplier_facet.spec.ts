@@ -4,6 +4,7 @@ import { DateTime } from 'luxon'
 import Organization from '#models/organization'
 import Product from '#models/product'
 import Supplier from '#models/supplier'
+import { ModerationDecisionFactory } from '#database/factories/moderation_decision_factory'
 import { SupplierFactory } from '#database/factories/supplier_factory'
 import CatalogueSupplierFacetService from '#services/catalogue_supplier_facet_service'
 import SearchReferenceService from '#services/search/search_reference_service'
@@ -176,6 +177,19 @@ test.group('Référentiel de recherche — noms des fournisseurs', (group) => {
 
     assert.deepEqual(names, { [euro.id]: 'EuroGoods' })
     assert.deepEqual(await service.supplierNames('fr', { ids: [] }), {})
+  })
+
+  test('supplierNames : fiche d’une organisation rejetée non nommée', async ({ assert }) => {
+    const [euro, nordic] = await Promise.all([supplier('eurogoods'), supplier('nordic-promo')])
+    await ModerationDecisionFactory.apply('rejected')
+      .apply('organization')
+      .merge({ targetId: nordic.organizationId! })
+      .create()
+
+    const service = await reference()
+    const names = await service.supplierNames('fr', { ids: [euro.id, nordic.id] })
+
+    assert.deepEqual(names, { [euro.id]: 'EuroGoods' })
   })
 
   test('labels et chips : le fournisseur filtré a sa pastille libellée', async ({ assert }) => {

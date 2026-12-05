@@ -1032,6 +1032,11 @@ test.group('Meilisearch — embedder', (group) => {
       'leadTimeDays',
       'attributes.color',
     ])
+    // Fournisseurs triés par nombre de produits : le plafond garde les plus fournis.
+    assert.deepEqual(settings.faceting, {
+      maxValuesPerFacet: 1000,
+      sortFacetValuesBy: { supplierId: 'count' },
+    })
   })
 
   test('réglages : les synonymes du référentiel sont appliqués, vides par défaut', ({ assert }) => {

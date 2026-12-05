@@ -9,6 +9,7 @@ import {
   parseProductSearchSort,
   parseSearchTerm,
   MAX_ENTITY_ID,
+  MAX_FILTER_IDS,
   parseCeiling,
   toCeiling,
 } from '#shared/helpers/product_search_params'
@@ -28,6 +29,15 @@ test.group('Paramètres du catalogue — lecture tolérante', () => {
     assert.deepEqual(parsePositiveIds('7'), [7])
     assert.deepEqual(parsePositiveIds(['3', 'x', '-2', '0', '9']), [3, 9])
     assert.deepEqual(parsePositiveIds(undefined), [])
+  })
+
+  test('identifiants : liste bornée, les suivants sont ignorés', ({ assert }) => {
+    const many = Array.from({ length: MAX_FILTER_IDS + 5 }, (_, index) => String(index + 1))
+
+    const ids = parsePositiveIds(many)
+
+    assert.lengthOf(ids, MAX_FILTER_IDS)
+    assert.equal(ids.at(-1), MAX_FILTER_IDS)
   })
 
   test('enum : toute valeur hors de la liste fermée est ignorée', ({ assert }) => {

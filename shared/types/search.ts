@@ -316,8 +316,11 @@ export const MARKING_TECHNIQUE_FACET_FIELD = 'markingTechniqueIds'
 /** Champ de l'index qui porte le fournisseur d'un produit (facette « Fournisseur »). */
 export const SUPPLIER_FACET_FIELD = 'supplierId'
 
-/** Nombre de fournisseurs proposés par la facette (les plus fournis d'abord). */
-export const SUPPLIER_FACET_LIMIT = 20
+/** Nombre de fournisseurs envoyés à la facette (les plus fournis d'abord). */
+export const SUPPLIER_FACET_LIMIT = 100
+
+/** Fournisseurs affichés d'emblée ; les autres se trouvent par le champ de recherche. */
+export const SUPPLIER_FACET_VISIBLE = 8
 
 /** Champ d'index de la catégorie : filtrable, et facettable pour les catégories suggérées. */
 export const CATEGORY_FACET_FIELD = 'categoryId'

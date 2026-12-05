@@ -66,7 +66,9 @@
       "title": "Técnicas de marcação"
     },
     "supplier": {
-      "title": "Fornecedor"
+      "title": "Fornecedor",
+      "search": "Procurar um fornecedor",
+      "empty": "Nenhum fornecedor corresponde."
     }
   },
   "show": {

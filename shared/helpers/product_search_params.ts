@@ -44,13 +44,21 @@ export function parseSearchTerm(raw: unknown): string | null {
 export const MAX_ENTITY_ID = 2_147_483_647
 
 /**
+ * Nombre d'identifiants lus par filtre de liste. Aucun écran n'en pose autant :
+ * au-delà, les suivants sont ignorés, pour borner la taille des requêtes qu'une
+ * URL forgée peut provoquer.
+ */
+export const MAX_FILTER_IDS = 100
+
+/**
  * Paramètre répété ou unique d'identifiants → entiers strictement positifs, dans
- * les bornes d'une clé primaire (`MAX_ENTITY_ID`).
+ * les bornes d'une clé primaire (`MAX_ENTITY_ID`), `MAX_FILTER_IDS` au plus.
  */
 export function parsePositiveIds(raw: unknown): number[] {
   return toArray(raw)
     .map((value) => Number.parseInt(String(value), 10))
     .filter((value) => Number.isInteger(value) && value > 0 && value <= MAX_ENTITY_ID)
+    .slice(0, MAX_FILTER_IDS)
 }
 
 /** Paramètre répété ou unique → valeurs appartenant à l'enum fermé `allowed`. */

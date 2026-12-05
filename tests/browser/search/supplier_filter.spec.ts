@@ -1,6 +1,7 @@
 import { test } from '@japa/runner'
 import Product from '#models/product'
 import Supplier from '#models/supplier'
+import { SupplierFactory } from '#database/factories/supplier_factory'
 import { useBrowserApp } from '#tests/browser/utils/browser_setup'
 import { waitForHydration } from '#tests/browser/utils/hydration'
 import { SUPPLIER_FACET_FIELD } from '#shared/types/search'
@@ -61,5 +62,35 @@ test.group('Catalogue — filtre fournisseur', (group) => {
       .getByText(`${all.length} produits`)
       .waitFor({ state: 'visible' })
     assert.isFalse(await checkbox.isChecked())
+  })
+
+  test('liste longue : un fournisseur hors des premiers se trouve par la recherche', async ({
+    visit,
+    assert,
+  }) => {
+    const nordic = await Supplier.findByOrFail('slug', 'nordic-promo')
+    // Huit fiches publiées plus fournies que les fournisseurs du seed.
+    const organizationId = nordic.organizationId!
+    const crowd = await SupplierFactory.merge(
+      Array.from({ length: 8 }, (_, index) => ({ organizationId, slug: `grossiste-${index + 1}` }))
+    ).createMany(8)
+    const distribution = handle.engine.distribution as Record<string, Record<string, number>>
+    crowd.forEach((supplier) => (distribution[SUPPLIER_FACET_FIELD][supplier.id] = 500))
+    const page = await visit('/fr/products')
+
+    await page.getByRole('button', { name: 'Fournisseur', exact: true }).click()
+    const facet = page.getByRole('group', { name: 'Fournisseur' })
+    await facet.getByLabel('grossiste-1').waitFor({ state: 'visible' })
+    assert.equal(await facet.getByLabel('Nordic Promo').count(), 0)
+
+    await facet.getByLabel('Rechercher un fournisseur').fill('nordic')
+    await facet.getByLabel('Nordic Promo').check()
+    await page.waitForURL((url) => url.search.includes('supplierIds'))
+
+    // Persistance : coché, il reste affiché après rechargement, sans refaire la recherche.
+    await page.reload()
+    await waitForHydration(page)
+    const checkbox = page.getByRole('group', { name: 'Fournisseur' }).getByLabel('Nordic Promo')
+    assert.isTrue(await checkbox.isChecked())
   })
 })

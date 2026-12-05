@@ -62,8 +62,9 @@ function idListChips(
  * Pastilles des filtres actifs montrées dans la barre de recherche : catégorie,
  * plafonds (prix, MOQ, délai), provenance, valeurs d'attribut, certifications,
  * techniques de marquage, fournisseurs, éco-responsable — les filtres qu'une
- * requête en langage naturel peut poser, et le fournisseur coché à la main. Un identifiant sans libellé (entité supprimée) garde sa
- * pastille, pour rester retirable.
+ * requête en langage naturel peut poser, et le fournisseur coché à la main. Un
+ * identifiant sans libellé (entité supprimée) garde sa pastille, pour rester
+ * retirable.
  */
 export function buildFilterChips(
   filters: ProductDirectoryFilters,

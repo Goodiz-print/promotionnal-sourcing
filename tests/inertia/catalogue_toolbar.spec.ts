@@ -15,6 +15,8 @@ const translations: Record<string, string> = {
   'products.index.closeFilters': 'Fermer les filtres',
   'products.index.marking.title': 'Techniques de marquage',
   'products.index.supplier.title': 'Fournisseur',
+  'products.index.supplier.search': 'Rechercher un fournisseur',
+  'products.index.supplier.empty': 'Aucun fournisseur ne correspond.',
 }
 
 vi.mock('@inertiajs/vue3', async () => {
@@ -191,6 +193,42 @@ describe('SupplierFacet', () => {
     await checkbox.setValue(false)
 
     expect(wrapper.emitted('toggle')).toEqual([[2, false]])
+  })
+
+  it('liste longue : les premiers d’emblée, la recherche trouve les autres par leur nom', async () => {
+    const suppliers = Array.from({ length: 12 }, (_, index) =>
+      supplier(index + 1, index === 11 ? 'Éco Textile' : `Fournisseur ${index + 1}`, 20 - index)
+    )
+    const wrapper = mount(SupplierFacet, {
+      props: { facet: { suppliers, hasCounts: true }, selectedIds: [] },
+    })
+
+    expect(wrapper.findAll('input[type="checkbox"]')).toHaveLength(8)
+    expect(wrapper.find('#supplier-12').exists()).toBe(false)
+
+    const search = wrapper.get('#supplier-facet-search')
+    expect(wrapper.get('label[for="supplier-facet-search"]').text()).toBe(
+      'Rechercher un fournisseur'
+    )
+    await search.setValue('eco')
+    expect(wrapper.findAll('input[type="checkbox"]')).toHaveLength(1)
+    expect(wrapper.find('#supplier-12').exists()).toBe(true)
+
+    await search.setValue('introuvable')
+    expect(wrapper.get('[data-testid="supplier-facet-empty"]').text()).toBe(
+      'Aucun fournisseur ne correspond.'
+    )
+  })
+
+  it('liste courte : pas de champ de recherche', () => {
+    const wrapper = mount(SupplierFacet, {
+      props: {
+        facet: { suppliers: [supplier(1, 'EuroGoods', 4)], hasCounts: true },
+        selectedIds: [],
+      },
+    })
+
+    expect(wrapper.find('#supplier-facet-search').exists()).toBe(false)
   })
 
   it('sans compteur, affiche tous les fournisseurs ; sans fournisseur, ne rend rien', () => {

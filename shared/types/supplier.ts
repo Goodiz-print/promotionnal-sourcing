@@ -166,6 +166,13 @@ export type SupplierFacetType = {
   count: number | null
 }
 
+/** Ce que l'écran montre de la facette : sélection, recherche saisie, nombre affiché d'emblée. */
+export interface SupplierFacetView {
+  selectedIds: readonly number[]
+  query: string
+  limit: number
+}
+
 /** Facette « Fournisseur » du catalogue, transverse aux catégories. */
 export type SupplierFacetBarType = {
   suppliers: SupplierFacetType[]

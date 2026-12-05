@@ -14,7 +14,9 @@ Deux éléments prévus par l'issue #50 et absents de la refonte de la recherche
 
 - Paramètre d'URL `supplierIds` (répété). Les fournisseurs cochés se combinent en **OU** ; le filtre reste en ET avec les autres. Valeur illisible ignorée ; identifiant inconnu : aucun produit, sans erreur.
 - Moteur : clause `supplierId IN […]` (`supplierClauses`, `buildProductFilter`). Base : `whereIn('supplierId', …)` dans `ProductCatalogueService` (navigation sans terme) et dans le rechargement de `ProductSearchService`.
-- Facette `supplierFacet` (prop de `products/index`), servie par `CatalogueSupplierFacetService` : les 20 fournisseurs les plus fournis pour les filtres en cours (compteurs du moteur sur `supplierId`), plus ceux déjà cochés. Moteur indisponible : les 20 premiers par nom, sans compteur.
+- Facette `supplierFacet` (prop de `products/index`), servie par `CatalogueSupplierFacetService` : les 100 fournisseurs les plus fournis pour les filtres en cours (compteurs du moteur sur `supplierId`), plus ceux déjà cochés. L'écran en affiche 8 d'emblée ; au-delà, un champ « Rechercher un fournisseur » filtre la liste par nom. Moteur indisponible : les 100 premiers par nom, sans compteur.
+- Réglage d'index `faceting.sortFacetValuesBy.supplierId = count` : le plafond de 1000 valeurs par facette garde les fournisseurs les plus fournis. À appliquer par `node ace search:reindex`.
+- Listes d'identifiants de l'URL (`supplierIds`, `attributeValueIds`, `certificationIds`, `markingTechniqueIds`) : 100 valeurs lues au plus (`MAX_FILTER_IDS`), les suivantes sont ignorées.
 - Seules les fiches publiées (organisation ni archivée ni rejetée) sont nommées : `SearchReferenceService.supplierNames`. Champs exposés : identifiant, nom public, compteur.
 - Pastille retirable par fournisseur dans la barre de recherche (`kind: 'supplier'`), proposée aussi au relâchement en zéro résultat.
 - Composant `inertia/components/catalogue/supplier_facet.vue` ; libellés `products.index.supplier.title` et `common.search.chips.supplier` dans les 9 langues.

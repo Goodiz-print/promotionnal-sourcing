@@ -1,4 +1,5 @@
-import type { SupplierFacetType } from '../types/supplier.js'
+import { foldForSearch } from './option_filter.js'
+import type { SupplierFacetType, SupplierFacetView } from '../types/supplier.js'
 
 /**
  * Fournisseurs à proposer dans la facette : les `limit` qui ont le plus de
@@ -33,4 +34,27 @@ export function buildSupplierFacets(
       count: counts ? (counts[id] ?? 0) : null,
     }))
     .toSorted((a, b) => (b.count ?? 0) - (a.count ?? 0) || a.name.localeCompare(b.name))
+}
+
+/**
+ * Fournisseurs à afficher dans la facette. Avec des compteurs, ceux sans produit
+ * sont écartés, sauf s'ils sont cochés (pour pouvoir les décocher). Sans
+ * recherche : les `limit` premiers, plus ceux cochés. Avec une recherche : tous
+ * ceux dont le nom la contient, sans tenir compte des accents ni de la casse.
+ * `searchable` : la liste dépasse `limit`, le champ de recherche a un intérêt.
+ */
+export function visibleSupplierFacets(
+  suppliers: readonly SupplierFacetType[],
+  view: SupplierFacetView
+): { suppliers: SupplierFacetType[]; searchable: boolean } {
+  const selected = new Set(view.selectedIds)
+  const candidates = suppliers.filter(
+    ({ id, count }) => count === null || count > 0 || selected.has(id)
+  )
+  const needle = foldForSearch(view.query)
+  const shown =
+    needle === ''
+      ? candidates.filter(({ id }, index) => index < view.limit || selected.has(id))
+      : candidates.filter(({ name }) => foldForSearch(name).includes(needle))
+  return { suppliers: shown, searchable: candidates.length > view.limit }
 }
