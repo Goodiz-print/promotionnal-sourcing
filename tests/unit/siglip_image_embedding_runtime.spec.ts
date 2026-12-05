@@ -25,6 +25,13 @@ test.group('SiglipImageEmbeddingRuntime (vrai modèle)', (group) => {
   const runtime = new SiglipImageEmbeddingRuntime()
   group.each.timeout(10 * 60_000)
 
+  test('pixelCount lit les dimensions dans l’en-tête, sans charger le modèle', async ({
+    assert,
+  }) => {
+    assert.equal(await runtime.pixelCount(await solid({ r: 0, g: 0, b: 0 })), 224 * 224)
+    await assert.rejects(() => runtime.pixelCount(Buffer.from('pas une image')))
+  })
+
   test('image et texte ont la dimension déclarée', async ({ assert }) => {
     const image = await runtime.embedImage(await solid({ r: 220, g: 20, b: 20 }))
     const text = await runtime.embedText(localImageQueryText('Rouge'))

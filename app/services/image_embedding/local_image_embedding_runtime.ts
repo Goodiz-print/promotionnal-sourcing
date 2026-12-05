@@ -8,6 +8,12 @@
  * `LocalImageEmbeddingProvider` normalise et vérifie ce qu'il rend.
  */
 export default abstract class LocalImageEmbeddingRuntime {
+  /**
+   * Nombre de pixels déclaré par l'image, lu dans son en-tête **sans la décoder** :
+   * le fournisseur refuse une image démesurée avant qu'elle n'occupe la mémoire.
+   */
+  abstract pixelCount(image: Buffer): Promise<number>
+
   /** Vecteur brut d'une image (JPEG, PNG ou WebP). */
   abstract embedImage(image: Buffer): Promise<number[]>
 

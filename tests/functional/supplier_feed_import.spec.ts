@@ -23,6 +23,7 @@ import {
   UnknownSupplierConnectorException,
 } from '#exceptions/supplier_feed_errors'
 import { CertificationFactory } from '#database/factories/certification_factory'
+import { ProductTranslationFactory } from '#database/factories/product_translation_factory'
 import TranslationQueueService from '#services/translation_queue_service'
 import { useDatabase } from '#tests/utils/setup'
 import { useFakeStorage } from '#tests/utils/storage'
@@ -237,10 +238,29 @@ test.group('Import de catalogue fournisseur', (group) => {
       const product = await Product.findByOrFail('externalId', 'EXT-1')
       assert.deepEqual(queued, [{ productId: product.id, sourceLocale: 'de' }])
 
-      // Une fiche désactivée n'est pas traduite par un nouvel import.
-      await product.merge({ isActive: false }).save()
+      // Jamais traduite (job en échec, traduction coupée) : un nouvel import la remet en file.
       await runImport(new InMemorySupplierConnector([MARKED]), { ...OPTIONS, locale: 'de' })
-      assert.lengthOf(queued, 1)
+      assert.lengthOf(queued, 2)
+
+      // Déjà traduite et texte inchangé : rien en file, la queue n'est pas encombrée.
+      await ProductTranslationFactory.merge({
+        productId: product.id,
+        locale: 'fr',
+        isAuto: true,
+      }).create()
+      await runImport(new InMemorySupplierConnector([MARKED]), { ...OPTIONS, locale: 'de' })
+      assert.lengthOf(queued, 2)
+
+      // Texte source modifié : la fiche est à retraduire.
+      const renamed = { ...MARKED, name: `${MARKED.name} XL` }
+      await runImport(new InMemorySupplierConnector([renamed]), { ...OPTIONS, locale: 'de' })
+      assert.lengthOf(queued, 3)
+
+      // Une fiche désactivée n'est pas traduite, même modifiée.
+      await product.merge({ isActive: false }).save()
+      const again = { ...MARKED, name: `${MARKED.name} XXL` }
+      await runImport(new InMemorySupplierConnector([again]), { ...OPTIONS, locale: 'de' })
+      assert.lengthOf(queued, 3)
     } finally {
       app.container.restore(TranslationQueueService)
     }

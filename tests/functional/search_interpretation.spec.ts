@@ -641,7 +641,7 @@ test.group('Recherche — interprétation à la validation (catalogue)', (group)
     assert.isFalse(target.searchParams.has('interpret'))
   })
 
-  test('recherche élargie : la page l’annonce, le moteur cherche les produits, le journal ignore la phrase', async ({
+  test('recherche élargie : la page l’annonce, le moteur cherche les produits, le journal garde la phrase', async ({
     client,
     assert,
   }) => {
@@ -663,7 +663,8 @@ test.group('Recherche — interprétation à la validation (catalogue)', (group)
     const events = await db.from('search_events')
     assert.lengthOf(events, 1)
     assert.equal(events[0].query, 'tote bag, gourde, carnet')
-    assert.notProperty(events[0].filters, 'expandedFrom')
+    // La phrase tapée est gardée à côté des filtres, sans compter comme un filtre.
+    assert.deepEqual(events[0].filters, { ecoOnly: true, expandedFrom: VAGUE_PHRASE })
   })
 
   test('sans recherche élargie, ou sans terme : aucune annonce', async ({ client, assert }) => {

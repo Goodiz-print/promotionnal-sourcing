@@ -26,6 +26,14 @@ export const SEARCH_EVENT_MODES = ['semantic', 'keyword', 'unavailable', 'browse
 
 export type SearchEventMode = (typeof SEARCH_EVENT_MODES)[number]
 
+/**
+ * Clé de `filters` qui garde la phrase d'origine d'une demande vague élargie à
+ * des produits (`docs/search.md`) : ce que l'acheteur a tapé, alors que `query`
+ * porte les produits cherchés à sa place. Ce n'est pas un filtre : le rapport de
+ * demande ne la compte pas parmi les filtres utilisés.
+ */
+export const SEARCH_EVENT_EXPANDED_FROM_KEY = 'expandedFrom'
+
 /** Valeurs des filtres actifs (hors terme et catégorie, qui ont leur colonne). */
 export type SearchEventFilters = Record<string, unknown>
 

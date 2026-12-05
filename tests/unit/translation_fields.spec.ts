@@ -1,5 +1,5 @@
 import { test } from '@japa/runner'
-import { filledFields, pickFields } from '#shared/helpers/translation_fields'
+import { filledFields, sourceTextChanged } from '#shared/helpers/translation_fields'
 
 test.group('translation fields', () => {
   test('filledFields ne garde que les champs texte renseignés', ({ assert }) => {
@@ -10,16 +10,21 @@ test.group('translation fields', () => {
     })
   })
 
-  test('pickFields restreint aux champs demandés', ({ assert }) => {
-    const fields = { name: 'Stylo', description: 'Encre bleue' }
+  test('sourceTextChanged : vrai pour une fiche nouvelle ou un texte modifié', ({ assert }) => {
+    const text = { name: 'Stylo', description: 'Encre bleue', keywords: ['stylo'] }
 
-    assert.deepEqual(pickFields(fields, ['name']), { name: 'Stylo' })
-    assert.deepEqual(pickFields(fields, ['label']), {})
+    assert.isTrue(sourceTextChanged(null, text))
+    assert.isTrue(sourceTextChanged(text, { ...text, name: 'Stylo bille' }))
+    assert.isTrue(sourceTextChanged(text, { ...text, description: null }))
+    assert.isTrue(sourceTextChanged(text, { ...text, keywords: ['stylo', 'bille'] }))
   })
 
-  test('pickFields rend tous les champs sans restriction', ({ assert }) => {
-    const fields = { name: 'Stylo', description: 'Encre bleue' }
+  test('sourceTextChanged : faux quand rien ne change, mots-clés absents ou vides compris', ({
+    assert,
+  }) => {
+    const text = { name: 'Stylo', description: 'Encre bleue', keywords: null }
 
-    assert.deepEqual(pickFields(fields, undefined), fields)
+    assert.isFalse(sourceTextChanged(text, { ...text }))
+    assert.isFalse(sourceTextChanged(text, { ...text, keywords: [] }))
   })
 })

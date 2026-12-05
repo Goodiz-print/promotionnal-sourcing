@@ -14,14 +14,24 @@ export function filledFields(
   )
 }
 
+/** Texte source d'une fiche, tel qu'il est écrit dans sa langue d'origine. */
+export interface SourceText {
+  name: string | null
+  description: string | null
+  keywords: readonly string[] | null
+}
+
 /**
- * Restreint des champs source à ceux demandés (`only`), dans l'ordre d'origine.
- * Sans restriction, les champs sont rendus tels quels.
+ * Le texte source d'une fiche a-t-il changé entre deux écritures ? Sert à ne
+ * mettre une fiche importée en file de traduction que lorsqu'il y a quelque
+ * chose à retraduire. Sans texte précédent (fiche nouvelle) : oui.
  */
-export function pickFields(
-  fields: Record<string, string>,
-  only: readonly string[] | undefined
-): Record<string, string> {
-  if (!only) return fields
-  return Object.fromEntries(Object.entries(fields).filter(([field]) => only.includes(field)))
+export function sourceTextChanged(previous: SourceText | null, next: SourceText): boolean {
+  if (!previous) return true
+  const keywords = (text: SourceText) => JSON.stringify(text.keywords ?? [])
+  return (
+    previous.name !== next.name ||
+    previous.description !== next.description ||
+    keywords(previous) !== keywords(next)
+  )
 }

@@ -10,9 +10,9 @@ Mesure sur un Meilisearch réel : le modèle d'embeddings multilingue seul ne ra
 
 - **Texte vectorisé** (`ProductIndexService.embeddingText`) : le nom source est suivi des noms traduits dans les langues du site (`embeddingNames`, `shared/helpers/search_document.ts`). Prend effet à la prochaine indexation de chaque fiche ; `node ace search:reindex` pour tout le catalogue.
 - **Publication par un administrateur** (`AdminProductActionService#publish`) : la fiche est mise en file de traduction. Une fiche enregistrée dépubliée n'était pas traduite, et le restait après sa publication.
-- **Import de flux** : chaque fiche publiée importée met en file sa traduction complète (tous les champs traduisibles, toutes les langues de contenu), comme une saisie fournisseur, par le job `TranslateEntityJob`. Une fiche désactivée n'est pas traduite.
+- **Import de flux** : une fiche publiée importée est mise en file de traduction complète (tous les champs traduisibles, toutes les langues de contenu), comme une saisie fournisseur, par le job `TranslateEntityJob` — seulement si son texte source est nouveau ou a changé, ou si elle n'a encore aucune traduction automatique. Une fiche désactivée n'est pas traduite.
 - **Activation** : la traduction automatique est active par défaut, sauf en test et en CI (`resolveTranslationEnabled`, `shared/helpers/translation_activation.ts`). `AI_TRANSLATION_ENABLED=false` la coupe ; sans clé du fournisseur d'IA, le job ne fait rien.
-- **`TranslationService`** : nouveau champ optionnel `fields` de `TranslationTarget` (et de la charge de `TranslateEntityJob`) pour ne traduire que certains champs. Une langue déjà traduite en entier n'est pas refacturée pour son nom seul.
+- **`TranslationService`** : les champs à traduire sont lus par `filledFields` (`shared/helpers/translation_fields.ts`) ; comportement inchangé.
 - **Configuration** : `HF_EMBED_MODEL` est déclarée dans `start/env.ts`.
 - **Jeu de référence** : 48 requêtes (16 avant), dont 24 entre langues dans les neuf langues du site, des nuances et des demandes vagues. Le seed de démonstration passe à 12 fiches, dont 5 rédigées dans une seule langue (fr, en, de, es, it), toutes nommées dans les neuf langues.
 

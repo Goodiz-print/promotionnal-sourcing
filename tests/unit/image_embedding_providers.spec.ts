@@ -118,12 +118,17 @@ test.group('LocalImageEmbeddingProvider', (group) => {
   })
 
   /** Faux modèle : rend les vecteurs donnés et note les textes reçus. */
-  function runtime(vector: number[] | Error, texts: string[] = []): LocalImageEmbeddingRuntime {
+  function runtime(
+    vector: number[] | Error,
+    texts: string[] = [],
+    pixels = 224 * 224
+  ): LocalImageEmbeddingRuntime {
     const answer = async () => {
       if (vector instanceof Error) throw vector
       return vector
     }
     return {
+      pixelCount: async () => pixels,
       embedImage: answer,
       embedText: async (text: string) => {
         texts.push(text)
@@ -158,6 +163,17 @@ test.group('LocalImageEmbeddingProvider', (group) => {
 
     await assert.rejects(() => provider.embedImage(Buffer.from('x')), /model download failed/)
     await assert.rejects(() => provider.embedText('stylo'), ImageEmbeddingFailedError)
+  })
+
+  test('une image démesurée ou illisible est refusée avant le modèle', async ({ assert }) => {
+    const huge = new LocalImageEmbeddingProvider(runtime([3, 4], [], 50_000_001))
+    const unreadable = new LocalImageEmbeddingProvider(runtime([3, 4], [], 0))
+
+    await assert.rejects(() => huge.embedImage(Buffer.from('x')), /image too large/)
+    await assert.rejects(() => unreadable.embedImage(Buffer.from('x')), ImageEmbeddingFailedError)
+    // À la limite exacte : acceptée.
+    const limit = new LocalImageEmbeddingProvider(runtime([3, 4], [], 50_000_000))
+    assert.deepEqual(await limit.embedImage(Buffer.from('x')), [0.6, 0.8])
   })
 
   test('un vecteur de mauvaise dimension ou non fini est refusé', async ({ assert }) => {

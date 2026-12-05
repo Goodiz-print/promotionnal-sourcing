@@ -56,6 +56,21 @@ export const DEFAULT_IMAGE_EMBEDDING_PROVIDER: ImageEmbeddingProviderName = 'loc
  */
 export const DEFAULT_LOCAL_IMAGE_EMBED_MODEL = 'onnx-community/siglip2-base-patch16-224-ONNX'
 
+/**
+ * Révision (commit Hugging Face) du modèle local par défaut. Épinglée : si le
+ * dépôt change, les vecteurs calculés ensuite ne seraient plus comparables à ceux
+ * déjà stockés, sans aucune erreur. Changer de révision, c'est changer de modèle :
+ * `search:embed-images` puis `search:reindex`.
+ */
+export const DEFAULT_LOCAL_IMAGE_EMBED_REVISION = 'ba1f3b0843f24bc5417d38e19c37b287d719b2f4'
+
+/**
+ * Nombre maximal de pixels d'une image confiée au modèle local (50 mégapixels :
+ * au-delà des photos de téléphone courantes). Un fichier de quelques Mo peut
+ * déclarer des dimensions énormes et saturer la mémoire au décodage.
+ */
+export const LOCAL_IMAGE_MAX_PIXELS = 50_000_000
+
 /** Dimension des vecteurs du modèle local par défaut. */
 export const LOCAL_IMAGE_EMBEDDING_DIMENSIONS = 768
 
@@ -163,6 +178,8 @@ export interface ImageEmbedderConfig {
   enabled: boolean
   provider: ImageEmbeddingProviderName
   model: string
+  /** Révision épinglée du modèle local ; sans effet avec `mistral`. */
+  revision: string
   /** Dossier de cache du modèle local ; sans effet avec `mistral`. */
   cacheDir: string
   url: string

@@ -5,6 +5,7 @@ import {
   textVectorCacheKey,
   embeddingFromResponse,
   groupVectorsByProduct,
+  exceedsPixelLimit,
   imageEmbeddingInput,
   localImageQueryText,
 } from '#shared/helpers/image_embedding'
@@ -63,6 +64,15 @@ test.group('Helpers embeddings d’image', () => {
   test('textVectorCacheKey : modèle et texte normalisé (casse, espaces)', ({ assert }) => {
     assert.equal(textVectorCacheKey('m1', '  Gourde   BLEUE '), 'm1:gourde bleue')
     assert.notEqual(textVectorCacheKey('m1', 'gourde'), textVectorCacheKey('m2', 'gourde'))
+  })
+
+  test('exceedsPixelLimit : au-delà de la limite, ou compte invalide', ({ assert }) => {
+    assert.isFalse(exceedsPixelLimit(1, 100))
+    assert.isFalse(exceedsPixelLimit(100, 100))
+    assert.isTrue(exceedsPixelLimit(101, 100))
+    assert.isTrue(exceedsPixelLimit(0, 100))
+    assert.isTrue(exceedsPixelLimit(Number.NaN, 100))
+    assert.isTrue(exceedsPixelLimit(Number.POSITIVE_INFINITY, 100))
   })
 
   test('localImageQueryText : minuscules et espaces resserrés', ({ assert }) => {

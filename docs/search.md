@@ -371,7 +371,7 @@ Ce qui échoue sans traduction : le mot isolé d'une langue à l'autre (« Regen
 **Décision** : le nom de chaque fiche est traduit dans les neuf langues du site, y compris pour les fiches importées, et ces noms entrent dans le texte vectorisé. Le modèle reste `multilingual-e5-base` (`bge-m3` gagne trois requêtes pour plus du double de mémoire ; à réévaluer sur le catalogue réel).
 
 - **Saisie fournisseur** : inchangé, nom et description vers les 31 autres langues de contenu (`TranslationQueueService#queue`).
-- **Import de flux** : `SupplierCatalogueImporter` met en file, pour chaque fiche publiée, la traduction de **tous ses champs** vers les langues de contenu, comme une saisie fournisseur (au départ le nom seul ; étendu le 5 décembre 2026).
+- **Import de flux** : `SupplierCatalogueImporter` met en file la traduction de **tous les champs** d'une fiche publiée vers les langues de contenu, comme une saisie fournisseur, seulement quand son texte source est nouveau ou a changé (`sourceTextChanged`), ou qu'elle n'a encore aucune traduction automatique. Un flux de fiches inchangées ne met rien en file.
 - **Interrupteur** : traduction active par défaut sauf en test et en CI (`AI_TRANSLATION_ENABLED=false` pour la couper), et une clé Claude ou Mistral. Éteinte ou sans clé, rien n'est traduit et la recherche entre langues retombe sur le modèle seul.
 - **Rattrapage** : `node ace translation:backfill` traduit les fiches visibles déjà en base (31 langues), puis `node ace search:reindex`.
 - `SEARCH_SEMANTIC_RATIO` reste à 0,5 : 0,4 à 0,6 donnent le même résultat sur le jeu, 0,7 et plus perdent quatre requêtes par mots-clés.
@@ -387,12 +387,12 @@ Après ces changements, les 46 requêtes texte du jeu passent. Limites mesurées
 
 La traduction est mise en file à **chaque création ou modification** d'une fiche publiée, jamais à la main :
 
-| Chemin                                                                                    | Champs traduits              | Langues                          |
-| ----------------------------------------------------------------------------------------- | ---------------------------- | -------------------------------- |
-| Saisie fournisseur, création et modification (`SupplierProductService`)                   | tous les champs traduisibles | les 31 autres langues de contenu |
-| Publication par un administrateur (`AdminProductActionService#publish`)                   | tous les champs traduisibles | les 31 autres langues de contenu |
-| Import de flux, création et mise à jour (`SupplierCatalogueImporter`)                     | tous les champs traduisibles | les 31 autres langues de contenu |
-| Rattachement d'une fiche fournisseur, donc publication de son catalogue (`queueSupplier`) | tous les champs traduisibles | les 31 autres langues de contenu |
+| Chemin                                                                                                           | Champs traduits              | Langues                          |
+| ---------------------------------------------------------------------------------------------------------------- | ---------------------------- | -------------------------------- |
+| Saisie fournisseur, création et modification (`SupplierProductService`)                                          | tous les champs traduisibles | les 31 autres langues de contenu |
+| Publication par un administrateur (`AdminProductActionService#publish`)                                          | tous les champs traduisibles | les 31 autres langues de contenu |
+| Import de flux (`SupplierCatalogueImporter`), si le texte source a changé ou si la fiche n'a jamais été traduite | tous les champs traduisibles | les 31 autres langues de contenu |
+| Rattachement d'une fiche fournisseur, donc publication de son catalogue (`queueSupplier`)                        | tous les champs traduisibles | les 31 autres langues de contenu |
 
 Une fiche dépubliée n'est pas traduite ; elle l'est quand elle est publiée. Un champ source inchangé ne déclenche aucun appel au modèle (clé d'idempotence par langue), une traduction saisie à la main n'est jamais écrasée, et chaque traduction écrite réindexe la fiche (`ProductChanged`). Tout passe par le job `TranslateEntityJob` (worker), jamais dans la requête ni dans la boucle d'import. La traduction est **active par défaut**, sauf en test (`NODE_ENV=test`, donc en CI) : `resolveTranslationEnabled` ; `AI_TRANSLATION_ENABLED=false` la coupe, et sans clé du fournisseur d'IA le job ne fait rien.
 
@@ -464,7 +464,7 @@ Le lot 2 ajoute la compréhension d'une phrase, des pistes quand la recherche ne
 Une phrase qui ne nomme aucun produit (« un cadeau pour un salon écolo », « de quoi boire au bureau ») ressemble mal à une fiche : l'embedding seul la classe au hasard. La même interprétation, sans appel supplémentaire, rend alors un champ `suggestedTerms` : 3 à 5 noms de produits concrets, dans la langue de la phrase.
 
 - **Règle** (`sanitizeInterpretation`, `suggestedTerms`) : les propositions ne sont gardées que si le terme résiduel est vide — une phrase qui nomme un produit se cherche telle quelle. Textes nettoyés, dédoublonnés, 40 caractères et 5 propositions au plus.
-- **Recherche** (`applyInterpretation`) : les propositions jointes par des virgules deviennent le terme cherché (`search=tote bag, gourde, carnet`), les filtres extraits s'appliquent comme d'habitude, et la phrase saisie est gardée dans le paramètre d'URL `expandedFrom` (champ `expandedFrom` de `ProductDirectoryFilters` : il suit toutes les visites du catalogue, n'est ni un filtre du moteur ni une entrée du journal des recherches).
+- **Recherche** (`applyInterpretation`) : les propositions jointes par des virgules deviennent le terme cherché (`search=tote bag, gourde, carnet`), les filtres extraits s'appliquent comme d'habitude, et la phrase saisie est gardée dans le paramètre d'URL `expandedFrom` (champ `expandedFrom` de `ProductDirectoryFilters` : il suit toutes les visites du catalogue et n'est pas un filtre du moteur). Le journal des recherches garde la phrase tapée sous la clé `expandedFrom` de `filters`, à côté de `query` qui porte les produits cherchés ; le rapport de demande ne la compte pas parmi les filtres utilisés.
 - **Écran** : prop `searchExpansion` (`{ from, terms }`, `null` sinon) et bandeau `SearchExpansionNotice` — « Recherche élargie à : tote bag, gourde, carnet. » avec un bouton « Revenir à « … » » qui cherche la phrase d'origine telle quelle (sans réinterprétation, filtres conservés). Saisir un autre terme retire `expandedFrom` (`catalogueUrlWithSearch`).
 - **Mesure du 5 décembre 2026** (Meilisearch réel, 12 fiches de démo, propositions écrites à la main à la place du modèle) : « de quoi boire au bureau » place le mug 6e, « mug, gourde, bouteille isotherme » place gourde inox, gourde sport et mug aux trois premières places ; « un petit cadeau pour la rentrée » ne remonte qu'un carnet, « stylo, carnet, crayon » remonte les six fiches d'écriture en tête. La qualité des propositions d'un vrai modèle n'a pas été mesurée (pas de clé d'API dans l'environnement de développement).
 - **Activation** : derrière `AI_SEARCH_INTERPRETATION_ENABLED` (éteint par défaut), même délai, même limite de débit et même cache que l'interprétation ; la phrase est envoyée au fournisseur d'IA, la mention de confidentialité reste à faire avant activation.
@@ -580,6 +580,7 @@ Le vecteur d'un terme est mis en cache par instance (`TextVectorCache`, par mod�
 | `IMAGE_EMBEDDING_ENABLED`               | active la similarité (défaut : éteinte). Avec le pilote `mistral`, sans modèle ou sans `MISTRAL_API_KEY`, l'application refuse de démarrer. |
 | `IMAGE_EMBEDDING_PROVIDER`              | `local` (défaut : modèle exécuté dans l'application, aucune clé) ou `mistral`                                                               |
 | `LOCAL_IMAGE_EMBED_MODEL`               | dépôt Hugging Face du modèle local (défaut : `onnx-community/siglip2-base-patch16-224-ONNX`, 768 dimensions)                                |
+| `LOCAL_IMAGE_EMBED_REVISION`            | révision (commit Hugging Face) épinglée du modèle local ; à poser avec tout autre modèle que le défaut                                      |
 | `IMAGE_EMBEDDING_CACHE_DIR`             | dossier où les poids sont téléchargés une fois (défaut : `tmp/models`)                                                                      |
 | `MISTRAL_IMAGE_EMBED_MODEL`             | identifiant du modèle — **aucune valeur par défaut**                                                                                        |
 | `MISTRAL_IMAGE_EMBED_URL`               | endpoint d'embeddings (défaut : API Mistral) ; permet un déploiement privé du modèle                                                        |
@@ -598,6 +599,8 @@ Le pilote `LocalImageEmbeddingProvider` exécute un modèle ouvert image + texte
 - **Texte en minuscules** (`localImageQueryText`) : le modèle a été entraîné sur du texte en minuscules ; sans cela, un nom allemand avec majuscule rate sa cible (mesuré : 14 requêtes sur 14 après mise en minuscules).
 - **Précision** : tour texte quantifiée (`q8`), tour image en `fp32` (c'est la combinaison mesurée ; les autres précisions n'ont pas été comparées sur un catalogue réel).
 - **Mesuré le 5 décembre 2026** (4 cœurs, CPU) : environ 155 ms par image, 20 ms par texte, 1,4 Go de mémoire résidente une fois le modèle chargé, 660 Mo de poids sur disque ; la dépendance ajoute environ 430 Mo à l'image Docker.
+- **Révision épinglée** (`LOCAL_IMAGE_EMBED_REVISION`, défaut : le commit Hugging Face mesuré ici) : si le dépôt du modèle change, les vecteurs ne bougent pas. Changer de révision, c'est changer de modèle (`search:embed-images` puis `search:reindex`).
+- **Image démesurée refusée** : le nombre de pixels est lu dans l'en-tête, sans décoder ; au-delà de 50 mégapixels (`LOCAL_IMAGE_MAX_PIXELS`) ou si l'en-tête est illisible, pas de vecteur (repli sur les mots-clés).
 - **Poids** : téléchargés depuis `huggingface.co` au premier usage dans `IMAGE_EMBEDDING_CACHE_DIR`. Ce dossier doit survivre aux redémarrages (ou être rempli à la construction de l'image), sinon chaque instance retélécharge 660 Mo.
 
 **Limites connues, à lever avant d'activer en production** :

@@ -143,6 +143,7 @@ export default await Env.create(new URL('../', import.meta.url), {
   IMAGE_EMBEDDING_ENABLED: Env.schema.boolean.optional(),
   IMAGE_EMBEDDING_PROVIDER: Env.schema.enum.optional(['local', 'mistral'] as const),
   LOCAL_IMAGE_EMBED_MODEL: Env.schema.string.optional(),
+  LOCAL_IMAGE_EMBED_REVISION: Env.schema.string.optional(),
   IMAGE_EMBEDDING_CACHE_DIR: Env.schema.string.optional(),
   MISTRAL_IMAGE_EMBED_MODEL: Env.schema.string.optional(),
   MISTRAL_IMAGE_EMBED_URL: Env.schema.string.optional(),

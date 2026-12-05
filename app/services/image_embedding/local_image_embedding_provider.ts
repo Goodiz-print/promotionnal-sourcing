@@ -3,8 +3,9 @@ import searchConfig from '#config/search'
 import { ImageEmbeddingFailedError } from '#exceptions/image_search_errors'
 import ImageEmbeddingProvider from '#services/image_embedding/image_embedding_provider'
 import LocalImageEmbeddingRuntime from '#services/image_embedding/local_image_embedding_runtime'
-import { localImageQueryText } from '#shared/helpers/image_embedding'
+import { exceedsPixelLimit, localImageQueryText } from '#shared/helpers/image_embedding'
 import { isVector, normalizeVector } from '#shared/helpers/vectors'
+import { LOCAL_IMAGE_MAX_PIXELS } from '#shared/types/image_search'
 
 /**
  * Embeddings d'image calculés **dans l'application** par un modèle ouvert
@@ -25,7 +26,12 @@ export default class LocalImageEmbeddingProvider extends ImageEmbeddingProvider 
   }
 
   embedImage(image: Buffer): Promise<number[]> {
-    return this.checked(() => this.runtime.embedImage(image))
+    return this.checked(async () => {
+      // En-tête seulement : une image démesurée est refusée avant d'être décodée.
+      const pixels = await this.runtime.pixelCount(image)
+      if (exceedsPixelLimit(pixels, LOCAL_IMAGE_MAX_PIXELS)) throw new Error('image too large')
+      return this.runtime.embedImage(image)
+    })
   }
 
   embedText(text: string): Promise<number[]> {

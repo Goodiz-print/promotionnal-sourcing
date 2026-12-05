@@ -4,6 +4,7 @@ import type User from '#models/user'
 import type { ProductDirectoryFilters } from '#shared/types/product'
 import type { SupplierDirectoryFilters } from '#shared/types/supplier'
 import {
+  SEARCH_EVENT_EXPANDED_FROM_KEY,
   SEARCH_EVENT_QUERY_MAX_LENGTH,
   type SearchEventFilters,
   type SearchEventMode,
@@ -47,7 +48,7 @@ export default class SearchEventService {
   }): Promise<void> {
     const { filters, page, mode, total, user, locale } = options
     const { search, categoryId, ...rest } = filters
-    // Jeton d'image et phrase d'origine d'une recherche élargie : pas des filtres, non journalisés.
+    // Ni le jeton d'image ni la phrase d'origine d'une recherche élargie ne sont des filtres.
     const active = this.activeFilters({ ...rest, imageSearchId: null, expandedFrom: null })
     const query = this.normalizeQuery(search)
     // Une photo cherchée par son vecteur est une recherche, même sans terme.
@@ -58,7 +59,7 @@ export default class SearchEventService {
     await this.track({
       source: options.fromImage && searched ? 'catalogue_image' : 'catalogue',
       query,
-      filters: active,
+      filters: this.withTypedPhrase(active, filters),
       categoryId,
       mode: searched ? mode : 'browse',
       resultsCount: total,
@@ -130,6 +131,19 @@ export default class SearchEventService {
   }
 
   /** Ne garde que les filtres posés : tableaux non vides, booléens vrais, valeurs non nulles. */
+  /**
+   * Demande vague élargie à des produits : la phrase tapée par l'acheteur est
+   * gardée à côté des filtres (`query` porte les produits cherchés à sa place).
+   * Étape d'assemblage de l'événement, elle dépend de `normalizeQuery`.
+   */
+  private withTypedPhrase(
+    active: SearchEventFilters,
+    filters: Pick<ProductDirectoryFilters, 'search' | 'expandedFrom'>
+  ): SearchEventFilters {
+    const typed = filters.search ? this.normalizeQuery(filters.expandedFrom) : null
+    return typed ? { ...active, [SEARCH_EVENT_EXPANDED_FROM_KEY]: typed } : active
+  }
+
   private activeFilters(filters: object): SearchEventFilters {
     const active: SearchEventFilters = {}
     for (const [key, value] of Object.entries(filters)) {

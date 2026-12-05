@@ -6,7 +6,7 @@ import ProductChanged from '#events/product_changed'
 import aiConfig from '#config/ai'
 import { MissingTranslationSourceError, TranslationTruncatedError } from '#exceptions/ai_errors'
 import { idempotencyKey, textHash } from '#shared/helpers/idempotency'
-import { filledFields, pickFields } from '#shared/helpers/translation_fields'
+import { filledFields } from '#shared/helpers/translation_fields'
 import TranslationProvider from '#services/translation/translation_provider'
 import AiCallService from '#services/ai_call_service'
 import {
@@ -51,11 +51,7 @@ export default class TranslationService {
       .first()
     if (!source) throw new MissingTranslationSourceError(entity, entityId, sourceLocale)
 
-    // Tous les champs traduisibles renseignés, puis ceux demandés (`target.fields`,
-    // le nom seul d'une fiche importée). Les deux servent : une langue déjà
-    // traduite en entier n'est pas refacturée pour son nom seul.
-    const allFields = filledFields(source, fields)
-    const sourceFields = pickFields(allFields, target.fields)
+    const sourceFields = filledFields(source, fields)
     if (Object.keys(sourceFields).length === 0) return 'skipped'
 
     const targetLocales = [...new Set(target.targetLocales)].filter(
@@ -80,8 +76,7 @@ export default class TranslationService {
         continue
       }
       if (!current.is_auto) continue // saisie manuelle : protégée
-      const fullKey = this.keyFor(entity, entityId, allFields, sourceLocale, locale)
-      if (![key, fullKey].includes(current.translation_key)) pending.push(locale)
+      if (current.translation_key !== key) pending.push(locale)
     }
 
     const logContext = { entity, entityId, sourceLocale }

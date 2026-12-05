@@ -267,6 +267,8 @@ export interface SupplierProductWrite {
   created: boolean
   /** Fiche publiée : une fiche désactivée n'est ni traduite ni republiée. */
   isActive: boolean
+  /** Texte source nouveau ou modifié, ou fiche jamais traduite : à mettre en file de traduction. */
+  needsTranslation: boolean
   /** Objets de stockage libérés, à supprimer après la transaction. */
   tombstones: Array<number | null>
 }

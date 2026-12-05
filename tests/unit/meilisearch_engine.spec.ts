@@ -864,6 +864,7 @@ test.group('Meilisearch — embedder', (group) => {
     enabled: true,
     provider: 'mistral',
     model: 'multimodal-embed',
+    revision: 'main',
     cacheDir: 'tmp/models',
     url: 'https://api.mistral.ai/v1/embeddings',
     apiKey: 'secret',

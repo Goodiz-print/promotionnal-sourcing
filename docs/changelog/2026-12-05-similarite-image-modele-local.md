@@ -10,6 +10,7 @@ La recherche par photo doit fonctionner avec un texte dans n'importe quelle lang
 
 - **Nouveau pilote** `LocalImageEmbeddingProvider` (`app/services/image_embedding/`) : un modèle ouvert image + texte multilingue (SigLIP 2 base, Apache 2.0, 768 dimensions) exécuté dans le processus Node par `@huggingface/transformers` (ONNX, CPU). Le chargement est isolé derrière `LocalImageEmbeddingRuntime` (classe abstraite, liée à `SiglipImageEmbeddingRuntime` dans `providers/ai_provider.ts`) et n'a lieu qu'à la première demande.
 - **Configuration** : `IMAGE_EMBEDDING_PROVIDER` (`local` par défaut, ou `mistral`), `LOCAL_IMAGE_EMBED_MODEL`, `IMAGE_EMBEDDING_CACHE_DIR` (`tmp/models`). Avec `local`, `IMAGE_EMBEDDING_ENABLED=true` suffit : ni clé ni modèle à renseigner.
+- **Garde-fous** : révision du modèle épinglée (`LOCAL_IMAGE_EMBED_REVISION`), et une image de plus de 50 mégapixels est refusée avant d'être décodée.
 - **Texte de la requête** mis en minuscules avant le modèle (`localImageQueryText`, `shared/helpers/image_embedding.ts`).
 - **Inchangé** : job `EmbedProductImagesJob`, table `product_image_embeddings`, embedder `image` `userProvided`, sessions d'une heure. La similarité reste **éteinte par défaut**.
 

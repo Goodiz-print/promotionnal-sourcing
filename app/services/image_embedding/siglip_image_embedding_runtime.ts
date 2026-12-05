@@ -1,3 +1,4 @@
+import sharp from 'sharp'
 import searchConfig from '#config/search'
 import LocalImageEmbeddingRuntime from '#services/image_embedding/local_image_embedding_runtime'
 import {
@@ -13,7 +14,8 @@ type SiglipModels = Awaited<ReturnType<SiglipImageEmbeddingRuntime['loadModels']
  * SigLIP 2 (Google, Apache 2.0, multilingue) exécuté dans le processus par
  * `@huggingface/transformers` (ONNX, CPU) : aucune photo ne quitte
  * l'infrastructure (ADR 0007, addendum). Les poids sont téléchargés une fois
- * depuis Hugging Face dans `IMAGE_EMBEDDING_CACHE_DIR`, puis relus du disque.
+ * depuis Hugging Face dans `IMAGE_EMBEDDING_CACHE_DIR`, à une **révision épinglée**
+ * (`LOCAL_IMAGE_EMBED_REVISION`), puis relus du disque.
  *
  * Chargement **à la première demande**, partagé entre appels concurrents ; un
  * échec n'est pas mémorisé (réseau indisponible au démarrage : l'appel suivant
@@ -22,6 +24,11 @@ type SiglipModels = Awaited<ReturnType<SiglipImageEmbeddingRuntime['loadModels']
  */
 export default class SiglipImageEmbeddingRuntime extends LocalImageEmbeddingRuntime {
   private models: Promise<SiglipModels> | null = null
+
+  async pixelCount(image: Buffer): Promise<number> {
+    const { width = 0, height = 0 } = await sharp(image).metadata()
+    return width * height
+  }
 
   async embedImage(image: Buffer): Promise<number[]> {
     const { transformers, processor, vision } = await this.load()
@@ -56,14 +63,18 @@ export default class SiglipImageEmbeddingRuntime extends LocalImageEmbeddingRunt
     // l'être que dans un processus qui calcule réellement des vecteurs d'image,
     // pas à chaque démarrage de l'application, similarité éteinte comprise.
     const transformers = await import('@huggingface/transformers')
-    const { model, cacheDir } = searchConfig.imageEmbedder
+    const { model, revision, cacheDir } = searchConfig.imageEmbedder
     transformers.env.cacheDir = cacheDir
 
     const [tokenizer, textModel, processor, vision] = await Promise.all([
-      transformers.AutoTokenizer.from_pretrained(model),
-      transformers.SiglipTextModel.from_pretrained(model, { dtype: LOCAL_IMAGE_TEXT_PRECISION }),
-      transformers.AutoProcessor.from_pretrained(model),
+      transformers.AutoTokenizer.from_pretrained(model, { revision }),
+      transformers.SiglipTextModel.from_pretrained(model, {
+        revision,
+        dtype: LOCAL_IMAGE_TEXT_PRECISION,
+      }),
+      transformers.AutoProcessor.from_pretrained(model, { revision }),
       transformers.SiglipVisionModel.from_pretrained(model, {
+        revision,
         dtype: LOCAL_IMAGE_VISION_PRECISION,
       }),
     ])
