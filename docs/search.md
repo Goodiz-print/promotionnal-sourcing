@@ -543,7 +543,7 @@ Le vecteur d'un terme est mis en cache par instance (`TextVectorCache`, par mod�
 
 ### Vecteurs du catalogue
 
-- **Fournisseur** : `ImageEmbeddingProvider` (classe abstraite, `app/services/image_embedding/`), liée dans `providers/ai_provider.ts` à `MistralImageEmbeddingProvider` (`IMAGE_EMBEDDING_ENABLED=true`) ou `NullImageEmbeddingProvider` (défaut).
+- **Fournisseur** : `ImageEmbeddingProvider` (classe abstraite, `app/services/image_embedding/`), liée dans `providers/ai_provider.ts` selon `IMAGE_EMBEDDING_PROVIDER` quand `IMAGE_EMBEDDING_ENABLED=true` : `LocalImageEmbeddingProvider` (`local`, défaut : modèle ouvert exécuté dans l'application, voir « Modèle local ») ou `MistralImageEmbeddingProvider` (`mistral`) ; sinon `NullImageEmbeddingProvider`.
 - **Table** `product_image_embeddings` : `product_image_id` (unique), `model`, `checksum` (empreinte du fichier, `storage_objects.checksum`), `embedding`.
 - **Images indexées** : rôles `primary` et `view`, fichier prêt sur Cellar. Pas `lifestyle`, `marked`, ni une image sans rôle ou sans fichier chez nous.
 - **Déclenchement** : `ProductChanged` → `SearchSyncService#queueImageEmbeddings` → `EmbedProductImagesJob` → `ImageEmbeddingService#syncProduct`. Un vecteur n'est recalculé que si l'empreinte ou le modèle a changé ; ceux des images retirées ou qui ont changé de rôle sont supprimés. Si quelque chose a changé, le produit est réindexé. Une image qui échoue (fichier illisible, fournisseur en erreur) est comptée (`failed`) sans bloquer les autres images ni les autres produits : le job est rejoué, et `search:embed-images` sort avec le code 1.
@@ -552,17 +552,38 @@ Le vecteur d'un terme est mis en cache par instance (`TextVectorCache`, par mod�
 
 ### Configuration
 
-| Variable                                | Rôle                                                                                                              |
-| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `IMAGE_EMBEDDING_ENABLED`               | active la similarité (défaut : éteinte). Sans modèle ou sans `MISTRAL_API_KEY`, l'application refuse de démarrer. |
-| `MISTRAL_IMAGE_EMBED_MODEL`             | identifiant du modèle — **aucune valeur par défaut**                                                              |
-| `MISTRAL_IMAGE_EMBED_URL`               | endpoint d'embeddings (défaut : API Mistral) ; permet un déploiement privé du modèle                              |
-| `SEARCH_IMAGE_TEXT_WEIGHT`              | poids du texte qui affine une photo (0,35)                                                                        |
-| `SEARCH_IMAGE_SCORE_THRESHOLD`          | score minimal d'un résultat (0 : pas de seuil)                                                                    |
-| `IMAGE_EMBEDDING_SCORE_MEAN` / `_SIGMA` | distribution des scores bruts, pour le recalage Meilisearch                                                       |
-| `AI_VISION_ENABLED`                     | description de la photo (mots-clés et filtres déduits)                                                            |
+| Variable                                | Rôle                                                                                                                                        |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `IMAGE_EMBEDDING_ENABLED`               | active la similarité (défaut : éteinte). Avec le pilote `mistral`, sans modèle ou sans `MISTRAL_API_KEY`, l'application refuse de démarrer. |
+| `IMAGE_EMBEDDING_PROVIDER`              | `local` (défaut : modèle exécuté dans l'application, aucune clé) ou `mistral`                                                               |
+| `LOCAL_IMAGE_EMBED_MODEL`               | dépôt Hugging Face du modèle local (défaut : `onnx-community/siglip2-base-patch16-224-ONNX`, 768 dimensions)                                |
+| `IMAGE_EMBEDDING_CACHE_DIR`             | dossier où les poids sont téléchargés une fois (défaut : `tmp/models`)                                                                      |
+| `MISTRAL_IMAGE_EMBED_MODEL`             | identifiant du modèle — **aucune valeur par défaut**                                                                                        |
+| `MISTRAL_IMAGE_EMBED_URL`               | endpoint d'embeddings (défaut : API Mistral) ; permet un déploiement privé du modèle                                                        |
+| `SEARCH_IMAGE_TEXT_WEIGHT`              | poids du texte qui affine une photo (0,35)                                                                                                  |
+| `SEARCH_IMAGE_SCORE_THRESHOLD`          | score minimal d'un résultat (0 : pas de seuil)                                                                                              |
+| `IMAGE_EMBEDDING_SCORE_MEAN` / `_SIGMA` | distribution des scores bruts, pour le recalage Meilisearch                                                                                 |
+| `AI_VISION_ENABLED`                     | description de la photo (mots-clés et filtres déduits)                                                                                      |
 
 ⚠️ **État au 2026-12-04** : l'exposition de Mistral Multimodal Embed par l'API hébergée n'a pas pu être confirmée dans la documentation officielle. Le pilote Mistral n'a jamais été exécuté contre l'API réelle (format de l'entrée image supposé). La similarité est donc livrée **éteinte** : en production, la recherche par image fonctionne en mode `keywords`. Avant de l'activer : confirmer le modèle et son format d'entrée, puis mesurer les scores (`search:evaluate`) pour fixer distribution et seuil — un second embedder a sa propre distribution, sans rapport avec celle du texte.
+
+### Modèle local (`IMAGE_EMBEDDING_PROVIDER=local`)
+
+Le pilote `LocalImageEmbeddingProvider` exécute un modèle ouvert image + texte **dans le processus Node** (bibliothèque `@huggingface/transformers`, format ONNX, CPU) : aucune photo ni aucun texte ne sort de l'infrastructure pour le calcul des vecteurs, et il n'y a ni clé ni appel payant. Le modèle retenu est **SigLIP 2** (`onnx-community/siglip2-base-patch16-224-ONNX`, licence Apache 2.0, multilingue, 768 dimensions) : le texte qui affine une photo passe par le même modèle, donc « photo + mots en allemand » fonctionne sans traduction.
+
+- **Découpage** : `LocalImageEmbeddingRuntime` (classe abstraite : `embedImage`, `embedText`) liée à `SiglipImageEmbeddingRuntime`, qui charge le modèle **à la première demande** (jamais au démarrage) ; le pilote normalise les vecteurs, vérifie leur dimension et convertit toute erreur en `ImageEmbeddingFailedError` (repli sur les mots-clés, comme pour Mistral).
+- **Texte en minuscules** (`localImageQueryText`) : le modèle a été entraîné sur du texte en minuscules ; sans cela, un nom allemand avec majuscule rate sa cible (mesuré : 14 requêtes sur 14 après mise en minuscules).
+- **Précision** : tour texte quantifiée (`q8`), tour image en `fp32` (c'est la combinaison mesurée ; les autres précisions n'ont pas été comparées sur un catalogue réel).
+- **Mesuré le 5 décembre 2026** (4 cœurs, CPU) : environ 155 ms par image, 20 ms par texte, 1,4 Go de mémoire résidente une fois le modèle chargé, 660 Mo de poids sur disque ; la dépendance ajoute environ 430 Mo à l'image Docker.
+- **Poids** : téléchargés depuis `huggingface.co` au premier usage dans `IMAGE_EMBEDDING_CACHE_DIR`. Ce dossier doit survivre aux redémarrages (ou être rempli à la construction de l'image), sinon chaque instance retélécharge 660 Mo.
+
+**Limites connues, à lever avant d'activer en production** :
+
+- aucune mesure sur de vraies photos de produits : les fiches de démo n'ont pas d'image. Le test du vrai modèle (`tests/unit/siglip_image_embedding_runtime.spec.ts`, lancé seulement avec `IMAGE_EMBEDDING_MODEL_TEST=1`) vérifie la dimension, la norme et qu'un texte se rapproche de l'image qu'il décrit, pas la qualité du classement du catalogue ;
+- distribution des scores non mesurée : pas de recalage ni de seuil (`IMAGE_EMBEDDING_SCORE_MEAN` / `_SIGMA` absents, `SEARCH_IMAGE_SCORE_THRESHOLD` = 0) ;
+- l'application web **et** le worker chargent chacun le modèle (le web pour la photo et le texte du visiteur, le worker pour le catalogue) : compter 1,4 Go de plus par processus ;
+- le premier texte qui affine une photo après un démarrage attend le chargement du modèle et dépasse le délai court de l'appel : cette recherche-là se fait sur la photo seule ;
+- la **description** de la photo en mots-clés (`AI_VISION_ENABLED`, le repli) passe toujours par Claude ou Mistral : pour qu'aucune photo ne sorte, la laisser éteinte.
 
 ### Interface
 
@@ -573,7 +594,7 @@ Le vecteur d'un terme est mis en cache par instance (`TextVectorCache`, par mod�
 
 ### Journal et données personnelles
 
-Une recherche attachée à une photo est journalisée avec la source `catalogue_image` (mode `semantic` par similarité, même sans terme) ; le jeton de session n'est jamais enregistré. La photo est transmise au prestataire d'IA et n'est pas conservée ; seul son vecteur — non réversible en image — est gardé une heure. La mention affichée dans le panneau d'envoi le dit.
+Une recherche attachée à une photo est journalisée avec la source `catalogue_image` (mode `semantic` par similarité, même sans terme) ; le jeton de session n'est jamais enregistré. Avec le pilote `local`, la photo ne quitte pas l'application pour le calcul du vecteur (elle n'est transmise au prestataire d'IA que si `AI_VISION_ENABLED` est allumé, ou avec le pilote `mistral`) et n'est pas conservée ; seul son vecteur — non réversible en image — est gardé une heure. La mention affichée dans le panneau d'envoi le dit.
 
 ### Jeu de requêtes image
 
@@ -581,7 +602,7 @@ Une recherche attachée à une photo est journalisée avec la source `catalogue_
 
 ## Tests
 
-- Lot 3 (recherche par image) : `tests/unit/{vectors,image_search_helper,image_embedding_helper,image_embedding_providers,claude_image_description_provider,mistral_image_description_provider}.spec.ts` ; `tests/functional/image_search.spec.ts` (route, sessions, catalogue par vecteur, image + texte, journal) et `tests/functional/image_embedding.spec.ts` (vectorisation du catalogue, job, commande, documents d'index, évaluation) — fournisseurs remplacés par `FakeImageEmbeddingProvider` et `FakeImageDescriptionProvider`, moteur par `FakeSearchEngine` (`vectorRequests`) ; composants et parcours navigateur : `tests/inertia/` et `tests/browser/search/image_search.spec.ts`.
+- Lot 3 (recherche par image) : `tests/unit/{vectors,image_search_helper,image_embedding_helper,image_embedding_providers,siglip_image_embedding_runtime,embeddings_activation,claude_image_description_provider,mistral_image_description_provider}.spec.ts` ; `tests/functional/image_search.spec.ts` (route, sessions, catalogue par vecteur, image + texte, journal) et `tests/functional/image_embedding.spec.ts` (vectorisation du catalogue, job, commande, documents d'index, évaluation) — fournisseurs remplacés par `FakeImageEmbeddingProvider` et `FakeImageDescriptionProvider`, moteur par `FakeSearchEngine` (`vectorRequests`) ; composants et parcours navigateur : `tests/inertia/` et `tests/browser/search/image_search.spec.ts`.
 - Lot 2 (langage naturel, zéro résultat, suggestions) : `tests/unit/{search_interpretation,search_chips,search_fallback_helper,recent_searches,async_helpers,search_interpretation_cache,claude_search_query_interpreter,mistral_search_query_interpreter}.spec.ts` ; `tests/functional/{product_ceiling_filters,search_interpretation,search_fallback,search_suggestions}.spec.ts` (services contre PostgreSQL avec `FakeSearchEngine`, modèle remplacé par `FakeSearchQueryInterpreter`) ; `tests/inertia/{search_filter_chips,search_suggestions_panel,search_empty_state}.spec.ts` ; parcours `tests/browser/search/{natural_language,zero_results,suggestions}.spec.ts`.
 - Barre de recherche : `tests/unit/{search_bar,catalogue_filters,product_search_params,search_events_helper,search_synonyms,search_document}.spec.ts` (helpers purs), `tests/functional/{search_preview,search_synonyms,catalogue_marking_facet}.spec.ts`, `tests/inertia/{search_box,global_search_bar,catalogue_toolbar}.spec.ts`, et le parcours complet dans `tests/browser/search/global_search.spec.ts` (aperçu, frappe en direct, tri, mobile, page d'accueil).
 - `tests/functional/search_indexing.spec.ts` : documents (noms par langue, facettes `attributeValueIds`, **facettes aplaties par slug** avec couleur famille déduite de la nuance, texte vectorisé), retrait des produits invisibles ou supprimés, idempotence, archivage et modération, réindexation par lots, déclencheurs — avec un moteur factice.

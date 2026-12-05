@@ -862,7 +862,9 @@ test.group('Meilisearch — embedder', (group) => {
 
   const IMAGE: ImageEmbedderConfig = {
     enabled: true,
+    provider: 'mistral',
     model: 'multimodal-embed',
+    cacheDir: 'tmp/models',
     url: 'https://api.mistral.ai/v1/embeddings',
     apiKey: 'secret',
     dimensions: 1024,

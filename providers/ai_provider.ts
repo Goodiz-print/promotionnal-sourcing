@@ -3,7 +3,10 @@ import Anthropic from '@anthropic-ai/sdk'
 import aiConfig from '#config/ai'
 import searchConfig from '#config/search'
 import ImageEmbeddingProvider from '#services/image_embedding/image_embedding_provider'
+import LocalImageEmbeddingProvider from '#services/image_embedding/local_image_embedding_provider'
+import LocalImageEmbeddingRuntime from '#services/image_embedding/local_image_embedding_runtime'
 import MistralImageEmbeddingProvider from '#services/image_embedding/mistral_image_embedding_provider'
+import SiglipImageEmbeddingRuntime from '#services/image_embedding/siglip_image_embedding_runtime'
 import NullImageEmbeddingProvider from '#services/image_embedding/null_image_embedding_provider'
 import TextVectorCache from '#services/image_embedding/text_vector_cache'
 import TranslationProvider from '#services/translation/translation_provider'
@@ -17,6 +20,7 @@ import MistralSearchQueryInterpreter from '#services/search/query_interpreter/mi
 import ClaudeSearchQueryInterpreter from '#services/search/query_interpreter/claude_search_query_interpreter'
 import SearchInterpretationCache from '#services/search/search_interpretation_cache'
 import type { LlmProvider } from '#shared/types/ai'
+import type { ImageEmbeddingProviderName } from '#shared/types/image_search'
 
 /** Driver de traduction de chaque fournisseur. */
 export const TRANSLATION_DRIVERS = {
@@ -29,6 +33,12 @@ export const IMAGE_DESCRIPTION_DRIVERS = {
   mistral: MistralImageDescriptionProvider,
   claude: ClaudeImageDescriptionProvider,
 } satisfies Record<LlmProvider, new (...args: never[]) => ImageDescriptionProvider>
+
+/** Driver d'embeddings d'image de chaque fournisseur (`IMAGE_EMBEDDING_PROVIDER`). */
+export const IMAGE_EMBEDDING_DRIVERS = {
+  local: LocalImageEmbeddingProvider,
+  mistral: MistralImageEmbeddingProvider,
+} satisfies Record<ImageEmbeddingProviderName, new (...args: never[]) => ImageEmbeddingProvider>
 
 /** Driver d'interprétation des requêtes de recherche de chaque fournisseur. */
 export const SEARCH_INTERPRETER_DRIVERS = {
@@ -63,12 +73,13 @@ export default class AiProvider {
     })
     // Similarité visuelle (lot 3, ADR 0007) : vecteurs d'image calculés par
     // l'application. Éteinte par défaut (`IMAGE_EMBEDDING_ENABLED`) : fournisseur inerte.
+    // Le modèle local n'est chargé qu'à la première demande de vecteur.
+    this.app.container.singleton(LocalImageEmbeddingRuntime, (resolver) => {
+      return resolver.make(SiglipImageEmbeddingRuntime)
+    })
     this.app.container.singleton(ImageEmbeddingProvider, (resolver) => {
-      return resolver.make(
-        searchConfig.imageEmbedder.enabled
-          ? MistralImageEmbeddingProvider
-          : NullImageEmbeddingProvider
-      )
+      const { enabled, provider } = searchConfig.imageEmbedder
+      return resolver.make(enabled ? IMAGE_EMBEDDING_DRIVERS[provider] : NullImageEmbeddingProvider)
     })
     // Cache des vecteurs de texte qui affinent une photo : un seul par instance.
     this.app.container.singleton(TextVectorCache, () => new TextVectorCache())

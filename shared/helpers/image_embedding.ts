@@ -57,3 +57,12 @@ export const NO_EMBEDDING_SYNC: ImageEmbeddingSyncResult = {
 export function textVectorCacheKey(model: string, text: string): string {
   return `${model}:${text.trim().replace(/\s+/g, ' ').toLowerCase()}`
 }
+
+/**
+ * Texte d'une requête préparé pour le modèle local : espaces resserrés et
+ * minuscules. SigLIP est entraîné sur du texte en minuscules ; mesuré, « ein
+ * Tiger » ou « Katzen » ne retrouvent leur photo qu'une fois mis en minuscules.
+ */
+export function localImageQueryText(text: string): string {
+  return text.trim().replace(/\s+/g, ' ').toLowerCase()
+}

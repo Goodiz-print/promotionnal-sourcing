@@ -138,8 +138,12 @@ export default await Env.create(new URL('../', import.meta.url), {
   // Seuil de pertinence de la section « Produits proches » (0 = aucun)
   SEARCH_NEARBY_SCORE_THRESHOLD: Env.schema.number.optional(),
   // Similarité visuelle de la recherche par image (lot 3, ADR 0007) : éteinte par
-  // défaut ; activée, elle exige un modèle d'embeddings d'image et MISTRAL_API_KEY.
+  // défaut. Fournisseur `local` (défaut) : modèle ouvert exécuté dans l'application,
+  // sans clé. Fournisseur `mistral` : exige un modèle et MISTRAL_API_KEY.
   IMAGE_EMBEDDING_ENABLED: Env.schema.boolean.optional(),
+  IMAGE_EMBEDDING_PROVIDER: Env.schema.enum.optional(['local', 'mistral'] as const),
+  LOCAL_IMAGE_EMBED_MODEL: Env.schema.string.optional(),
+  IMAGE_EMBEDDING_CACHE_DIR: Env.schema.string.optional(),
   MISTRAL_IMAGE_EMBED_MODEL: Env.schema.string.optional(),
   MISTRAL_IMAGE_EMBED_URL: Env.schema.string.optional(),
   IMAGE_EMBEDDING_SCORE_MEAN: Env.schema.number.optional(),

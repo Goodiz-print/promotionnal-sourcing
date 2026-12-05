@@ -6,6 +6,7 @@ import {
   embeddingFromResponse,
   groupVectorsByProduct,
   imageEmbeddingInput,
+  localImageQueryText,
 } from '#shared/helpers/image_embedding'
 
 test.group('Helpers embeddings d’image', () => {
@@ -62,5 +63,11 @@ test.group('Helpers embeddings d’image', () => {
   test('textVectorCacheKey : modèle et texte normalisé (casse, espaces)', ({ assert }) => {
     assert.equal(textVectorCacheKey('m1', '  Gourde   BLEUE '), 'm1:gourde bleue')
     assert.notEqual(textVectorCacheKey('m1', 'gourde'), textVectorCacheKey('m2', 'gourde'))
+  })
+
+  test('localImageQueryText : minuscules et espaces resserrés', ({ assert }) => {
+    assert.equal(localImageQueryText('  Ein  Blauer\tRegenschirm '), 'ein blauer regenschirm')
+    assert.equal(localImageQueryText('ÉTÉ'), 'été')
+    assert.equal(localImageQueryText('   '), '')
   })
 })
