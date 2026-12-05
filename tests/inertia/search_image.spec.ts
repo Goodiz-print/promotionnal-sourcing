@@ -85,7 +85,7 @@ async function dropOn(wrapper: Box, selector: string, event: Event) {
 const dropFiles = (wrapper: Box, selector: string, files: File[]) =>
   dropOn(wrapper, selector, dragEvent('drop', files))
 
-/** Options passées à `form.post` au dernier envoi (rappels `onSuccess`, `onError`, `onFinish`). */
+/** Options passées à `form.post` au dernier envoi (rappels `onSuccess`, `onFinish`). */
 const lastVisit = () => post.mock.calls.at(-1)![1]
 
 describe('Recherche par image dans la barre', () => {
@@ -350,7 +350,6 @@ describe('Recherche par image dans la barre', () => {
       // Le serveur refuse le fichier : Inertia remplit `form.errors` puis termine la visite.
       const form = post.mock.contexts.at(-1) as { errors: Record<string, string> }
       form.errors = { image: 'Le fichier dépasse 5 Mo.' }
-      lastVisit().onError()
       lastVisit().onFinish()
       await flushPromises()
 

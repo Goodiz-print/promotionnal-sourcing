@@ -38,8 +38,17 @@ vi.mock('~/client', () => ({
 
 const { useImageSearch } = await import('~/composables/use_image_search')
 const { useFileDrop } = await import('~/composables/use_file_drop')
-const { imageThumbnail, loadImageThumbnail, renderImageThumbnail, setImageThumbnail } =
-  await import('~/composables/use_image_thumbnail')
+const {
+  forgetImageThumbnail,
+  imageThumbnails,
+  loadImageThumbnails,
+  rememberImageThumbnail,
+  renderImageThumbnail,
+} = await import('~/composables/use_image_thumbnail')
+
+/** Table des miniatures rangée dans l'onglet (`null` : rien n'y a été écrit). */
+const stored = (): Record<string, string> | null =>
+  JSON.parse(window.sessionStorage.getItem(IMAGE_SEARCH_THUMBNAIL_KEY) ?? 'null')
 
 const PHOTO = new File(['x'], 'photo.png', { type: 'image/png' })
 const PDF = new File(['x'], 'devis.pdf', { type: 'application/pdf' })
@@ -78,7 +87,8 @@ beforeEach(() => {
   page.component = 'dashboard/show'
   page.url = '/fr/dashboard'
   page.props.imageSearchAccess = 'enabled'
-  setImageThumbnail(null)
+  window.sessionStorage.clear()
+  loadImageThumbnails()
 })
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -171,34 +181,38 @@ describe('useImageSearch', () => {
     expect((post.mock.contexts[0] as { image: File | null }).image).toBeNull()
   })
 
-  it('sans canvas (happy-dom, vieux navigateur) : envoi sans miniature', async () => {
+  it('sans canvas (happy-dom, vieux navigateur) : recherche lancée sans miniature', async () => {
     const search = mountHost()
 
     search.receive([PHOTO])
     await flushPromises()
+    page.component = 'products/index'
+    page.url = `/fr/products?image=${TOKEN}`
+    lastVisit().onSuccess()
 
     expect(post).toHaveBeenCalledTimes(1)
-    expect(imageThumbnail.value).toBeNull()
-    expect(window.sessionStorage.getItem(IMAGE_SEARCH_THUMBNAIL_KEY)).toBeNull()
+    expect(imageThumbnails.value).toEqual({})
+    expect(stored()).toBeNull()
+    expect(search.open.value).toBe(false)
   })
 
-  it('range la miniature locale dans l’onglet avant l’envoi', async () => {
+  it('rien n’est rangé avant l’envoi : la miniature attend le jeton', async () => {
     stubCanvas()
     const search = mountHost()
 
     search.receive([PHOTO])
     await flushPromises()
 
-    expect(window.sessionStorage.getItem(IMAGE_SEARCH_THUMBNAIL_KEY)).toBe(NEW_THUMBNAIL)
-    expect(imageThumbnail.value).toBe(NEW_THUMBNAIL)
     expect(post).toHaveBeenCalledTimes(1)
+    expect(imageThumbnails.value).toEqual({})
+    expect(stored()).toBeNull()
   })
 
-  it('recherche lancée (nouveau jeton dans l’URL) : miniature gardée, panneau refermé', async () => {
+  it('recherche lancée (nouveau jeton dans l’URL) : miniature rangée sous ce jeton, panneau refermé', async () => {
     stubCanvas()
     page.component = 'products/index'
     page.url = `/fr/products?image=${OTHER_TOKEN}`
-    setImageThumbnail(OLD_THUMBNAIL)
+    rememberImageThumbnail(OTHER_TOKEN, OLD_THUMBNAIL)
     const search = mountHost()
     search.receive([PHOTO])
     await flushPromises()
@@ -206,36 +220,107 @@ describe('useImageSearch', () => {
     page.url = `/fr/products?image=${TOKEN}`
     lastVisit().onSuccess()
 
-    expect(imageThumbnail.value).toBe(NEW_THUMBNAIL)
+    // La miniature de la recherche précédente reste, pour « Précédent ».
+    const expected = { [OTHER_TOKEN]: OLD_THUMBNAIL, [TOKEN]: NEW_THUMBNAIL }
+    expect(imageThumbnails.value).toEqual(expected)
+    expect(stored()).toEqual(expected)
     expect(search.open.value).toBe(false)
   })
 
-  it('refus par message flash (jeton inchangé) : la miniature précédente revient', async () => {
+  it('première recherche (aucun jeton avant l’envoi) : miniature rangée', async () => {
     stubCanvas()
-    page.component = 'products/index'
-    page.url = `/fr/products?image=${OTHER_TOKEN}`
-    setImageThumbnail(OLD_THUMBNAIL)
     const search = mountHost()
     search.receive([PHOTO])
     await flushPromises()
 
+    page.component = 'products/index'
+    page.url = `/fr/products?image=${TOKEN}`
     lastVisit().onSuccess()
 
-    expect(imageThumbnail.value).toBe(OLD_THUMBNAIL)
-    expect(window.sessionStorage.getItem(IMAGE_SEARCH_THUMBNAIL_KEY)).toBe(OLD_THUMBNAIL)
-    expect(search.open.value).toBe(true)
+    expect(stored()).toEqual({ [TOKEN]: NEW_THUMBNAIL })
+    expect(search.open.value).toBe(false)
   })
 
-  it('erreur de validation : la miniature de la photo refusée est retirée', async () => {
+  it('au-delà de 5 recherches, la miniature la plus ancienne est évincée', async () => {
     stubCanvas()
+    const olderTokens = ['t1', 't2', 't3', 't4', 't5']
+    olderTokens.forEach((token) => rememberImageThumbnail(token, OLD_THUMBNAIL))
     const search = mountHost()
     search.receive([PHOTO])
     await flushPromises()
 
-    lastVisit().onError()
+    page.component = 'products/index'
+    page.url = `/fr/products?image=${TOKEN}`
+    lastVisit().onSuccess()
 
-    expect(imageThumbnail.value).toBeNull()
-    expect(window.sessionStorage.getItem(IMAGE_SEARCH_THUMBNAIL_KEY)).toBeNull()
+    expect(Object.keys(stored()!)).toEqual(['t2', 't3', 't4', 't5', TOKEN])
+    expect(Object.keys(imageThumbnails.value)).toEqual(['t2', 't3', 't4', 't5', TOKEN])
+  })
+
+  describe('envoi en échec : la table des miniatures est inchangée', () => {
+    const BEFORE = { [OTHER_TOKEN]: OLD_THUMBNAIL }
+
+    /** Une recherche par photo est affichée ; une autre photo part. */
+    async function sendFromCatalogue() {
+      stubCanvas()
+      page.component = 'products/index'
+      page.url = `/fr/products?image=${OTHER_TOKEN}`
+      rememberImageThumbnail(OTHER_TOKEN, OLD_THUMBNAIL)
+      const search = mountHost()
+      search.receive([PHOTO])
+      await flushPromises()
+      return search
+    }
+
+    function expectUnchanged() {
+      expect(imageThumbnails.value).toEqual(BEFORE)
+      expect(stored()).toEqual(BEFORE)
+    }
+
+    it('refus par message flash (visite réussie, jeton inchangé)', async () => {
+      const search = await sendFromCatalogue()
+
+      lastVisit().onSuccess()
+      lastVisit().onFinish()
+
+      expectUnchanged()
+      expect(search.open.value).toBe(true)
+    })
+
+    it('erreur de validation (`onError`)', async () => {
+      const search = await sendFromCatalogue()
+
+      // Inertia remplit `form.errors` lui-même : aucun rappel `onError` n'est nécessaire.
+      lastVisit().onError?.()
+      lastVisit().onFinish()
+
+      expectUnchanged()
+      expect(search.open.value).toBe(true)
+      expect(search.sending.value).toBe(false)
+    })
+
+    it('erreur 500, 429, panne réseau ou visite annulée (`onFinish` seul)', async () => {
+      const search = await sendFromCatalogue()
+
+      lastVisit().onFinish()
+
+      expectUnchanged()
+      expect(search.open.value).toBe(true)
+      expect(search.sending.value).toBe(false)
+    })
+
+    it('aucune recherche avant l’envoi : rien n’est écrit', async () => {
+      stubCanvas()
+      const search = mountHost()
+      search.receive([PHOTO])
+      await flushPromises()
+
+      lastVisit().onFinish()
+
+      expect(imageThumbnails.value).toEqual({})
+      expect(stored()).toBeNull()
+      expect(search.sending.value).toBe(false)
+    })
   })
 })
 
@@ -272,17 +357,61 @@ describe('miniature locale', () => {
     expect(await renderImageThumbnail(PHOTO)).toBeNull()
   })
 
+  it('range, relit et oublie les miniatures par jeton', () => {
+    rememberImageThumbnail(TOKEN, OLD_THUMBNAIL)
+    rememberImageThumbnail(OTHER_TOKEN, NEW_THUMBNAIL)
+    expect(stored()).toEqual({ [TOKEN]: OLD_THUMBNAIL, [OTHER_TOKEN]: NEW_THUMBNAIL })
+
+    forgetImageThumbnail(TOKEN)
+    expect(imageThumbnails.value).toEqual({ [OTHER_TOKEN]: NEW_THUMBNAIL })
+    expect(stored()).toEqual({ [OTHER_TOKEN]: NEW_THUMBNAIL })
+
+    // Écrit par un autre montage de la page : l'onglet fait foi.
+    window.sessionStorage.setItem(
+      IMAGE_SEARCH_THUMBNAIL_KEY,
+      JSON.stringify({ [TOKEN]: OLD_THUMBNAIL })
+    )
+    loadImageThumbnails()
+    expect(imageThumbnails.value).toEqual({ [TOKEN]: OLD_THUMBNAIL })
+  })
+
+  it('ranger une miniature garde celles de l’onglet, même non relues', () => {
+    window.sessionStorage.setItem(
+      IMAGE_SEARCH_THUMBNAIL_KEY,
+      JSON.stringify({ [OTHER_TOKEN]: OLD_THUMBNAIL })
+    )
+
+    rememberImageThumbnail(TOKEN, NEW_THUMBNAIL)
+
+    expect(stored()).toEqual({ [OTHER_TOKEN]: OLD_THUMBNAIL, [TOKEN]: NEW_THUMBNAIL })
+  })
+
+  it('ancien format rangé dans l’onglet (data URL nue) : ignoré puis remplacé', () => {
+    window.sessionStorage.setItem(IMAGE_SEARCH_THUMBNAIL_KEY, OLD_THUMBNAIL)
+
+    loadImageThumbnails()
+    expect(imageThumbnails.value).toEqual({})
+
+    rememberImageThumbnail(TOKEN, NEW_THUMBNAIL)
+    expect(stored()).toEqual({ [TOKEN]: NEW_THUMBNAIL })
+  })
+
   it('stockage indisponible : repli silencieux', () => {
     // Stockage bloqué (cookies refusés) : l'accès même à `sessionStorage` lève.
     vi.spyOn(window, 'sessionStorage', 'get').mockImplementation(() => {
       throw new Error('SecurityError')
     })
 
-    expect(() => setImageThumbnail(NEW_THUMBNAIL)).not.toThrow()
-    expect(imageThumbnail.value).toBe(NEW_THUMBNAIL)
+    expect(() => rememberImageThumbnail(TOKEN, OLD_THUMBNAIL)).not.toThrow()
+    expect(() => rememberImageThumbnail(OTHER_TOKEN, NEW_THUMBNAIL)).not.toThrow()
+    // Les miniatures restent affichées, en mémoire, jusqu'au rechargement.
+    expect(imageThumbnails.value).toEqual({ [TOKEN]: OLD_THUMBNAIL, [OTHER_TOKEN]: NEW_THUMBNAIL })
 
-    expect(() => loadImageThumbnail()).not.toThrow()
-    expect(imageThumbnail.value).toBeNull()
+    expect(() => forgetImageThumbnail(TOKEN)).not.toThrow()
+    expect(imageThumbnails.value).toEqual({ [OTHER_TOKEN]: NEW_THUMBNAIL })
+
+    expect(() => loadImageThumbnails()).not.toThrow()
+    expect(imageThumbnails.value).toEqual({})
   })
 })
 

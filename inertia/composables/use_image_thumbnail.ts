@@ -1,39 +1,63 @@
 import { ref } from 'vue'
-import { centeredSquareCrop } from '#shared/helpers/image_search_client'
+import {
+  centeredSquareCrop,
+  parseStoredThumbnails,
+  withThumbnail,
+  withoutThumbnail,
+} from '#shared/helpers/image_search_client'
 import { IMAGE_SEARCH_THUMBNAIL_KEY, IMAGE_SEARCH_THUMBNAIL_SIZE } from '#shared/types/image_search'
 
 /** Qualité JPEG de la miniature : elle tient dans quelques kilo-octets. */
 const THUMBNAIL_QUALITY = 0.8
 
 /**
- * Miniature locale de la photo cherchée (data URL JPEG), partagée entre la barre
- * de recherche qui la fabrique et la pastille qui l'affiche. Elle ne vit que dans
- * le navigateur (`sessionStorage`) : la photo n'est jamais relue depuis le serveur.
+ * Miniatures locales des photos cherchées (data URL JPEG), rangées par jeton de
+ * recherche (`image=<uuid>` de l'URL) : la pastille montre celle du jeton de
+ * l'URL courante, y compris après « Précédent ». Elles ne vivent que dans le
+ * navigateur (`sessionStorage`) : une photo n'est jamais relue depuis le serveur.
  *
  * État de module : il n'est écrit que depuis un gestionnaire d'événement ou après
  * montage, donc jamais pendant un rendu serveur (où il serait commun aux requêtes).
  */
-export const imageThumbnail = ref<string | null>(null)
+export const imageThumbnails = ref<Record<string, string>>({})
 
-/** Relit la miniature rangée dans l'onglet. À appeler après montage (pas de `window` en SSR). */
-export function loadImageThumbnail(): void {
+/** Miniatures rangées dans l'onglet ; `null` si le stockage est indisponible. */
+function readStoredThumbnails(): Record<string, string> | null {
   try {
-    imageThumbnail.value = window.sessionStorage.getItem(IMAGE_SEARCH_THUMBNAIL_KEY)
+    return parseStoredThumbnails(window.sessionStorage.getItem(IMAGE_SEARCH_THUMBNAIL_KEY))
   } catch {
-    // Stockage indisponible (navigation privée, quota) : icône générique.
-    imageThumbnail.value = null
+    // Stockage indisponible (navigation privée, cookies refusés).
+    return null
   }
 }
 
-/** Pose (ou retire, avec `null`) la miniature, à l'écran et dans l'onglet. */
-export function setImageThumbnail(dataUrl: string | null): void {
-  imageThumbnail.value = dataUrl
+/** Pose la table des miniatures, à l'écran et dans l'onglet. */
+function saveThumbnails(thumbnails: Record<string, string>): void {
+  imageThumbnails.value = thumbnails
   try {
-    if (dataUrl) window.sessionStorage.setItem(IMAGE_SEARCH_THUMBNAIL_KEY, dataUrl)
-    else window.sessionStorage.removeItem(IMAGE_SEARCH_THUMBNAIL_KEY)
+    window.sessionStorage.setItem(IMAGE_SEARCH_THUMBNAIL_KEY, JSON.stringify(thumbnails))
   } catch {
-    // Stockage indisponible : la miniature reste affichée jusqu'au rechargement.
+    // Stockage indisponible ou plein : les miniatures restent affichées jusqu'au rechargement.
   }
+}
+
+/** Table à jour : celle de l'onglet, sinon (stockage indisponible) celle en mémoire. */
+const currentThumbnails = () => readStoredThumbnails() ?? imageThumbnails.value
+
+/** Relit les miniatures rangées dans l'onglet. À appeler après montage (pas de `window` en SSR). */
+export function loadImageThumbnails(): void {
+  // Stockage indisponible : aucune miniature, la pastille montre une icône générique.
+  imageThumbnails.value = readStoredThumbnails() ?? {}
+}
+
+/** Range la miniature de la recherche `token` ; la plus ancienne est évincée au-delà de la borne. */
+export function rememberImageThumbnail(token: string, dataUrl: string): void {
+  saveThumbnails(withThumbnail(currentThumbnails(), { token, dataUrl }))
+}
+
+/** Oublie la miniature de la recherche `token`, et seulement celle-là. */
+export function forgetImageThumbnail(token: string): void {
+  saveThumbnails(withoutThumbnail(currentThumbnails(), token))
 }
 
 /** Dessine le carré centré de la photo dans un canvas de la taille de la miniature. */

@@ -5,10 +5,11 @@ import { useI18n } from '~/i18n'
 import { CATALOGUE_PAGE, CATALOGUE_PARTIAL_PROPS } from '~/composables/use_catalogue_visit'
 import { useDismissable } from '~/composables/use_dismissable'
 import {
-  imageThumbnail,
-  loadImageThumbnail,
+  forgetImageThumbnail,
+  imageThumbnails,
+  loadImageThumbnails,
+  rememberImageThumbnail,
   renderImageThumbnail,
-  setImageThumbnail,
 } from '~/composables/use_image_thumbnail'
 import {
   catalogueUrlWithoutImage,
@@ -17,11 +18,15 @@ import {
 } from '#shared/helpers/image_search_client'
 import type { ImageSearchAccess, ImageSearchStateType } from '#shared/types/image_search'
 
+/** Jeton de recherche par image porté par l'URL de la page courante (`null` s'il n'y en a pas). */
+const tokenOf = (page: { url?: string }) => imageSearchTokenFromUrl(page.url ?? '')
+
 /**
- * Envoi d'une photo : miniature locale rangée dans l'onglet (pour la pastille
- * « photo »), puis envoi en multipart. Le serveur ouvre une session de recherche
- * et redirige vers le catalogue, dont l'URL porte le jeton (`image=<uuid>`) ;
- * `onStarted` est alors appelé. La photo n'est jamais conservée.
+ * Envoi d'une photo en multipart. Le serveur ouvre une session de recherche et
+ * redirige vers le catalogue, dont l'URL porte le jeton (`image=<uuid>`) : la
+ * miniature locale est alors rangée sous ce jeton (pour la pastille « photo ») et
+ * `onStarted` est appelé. Rien n'est écrit avant : un envoi qui échoue, de quelque
+ * façon que ce soit, ne touche à aucune miniature. La photo n'est jamais conservée.
  */
 function useImageUpload(onStarted: () => void) {
   const page = usePage()
@@ -30,25 +35,30 @@ function useImageUpload(onStarted: () => void) {
   // Couvre la fabrication de la miniature puis l'envoi (`form.processing` ne couvre que l'envoi).
   const sending = ref(false)
 
-  const currentToken = () => imageSearchTokenFromUrl(page.url ?? '')
+  /**
+   * Visite réussie. Un refus signalé par un message flash ramène sur la page de
+   * départ : le jeton n'a pas changé, il n'y a ni recherche ni miniature à ranger.
+   */
+  function onArrived(previousToken: string | null, thumbnail: string | null) {
+    const token = tokenOf(page)
+    if (token === previousToken) return
+    if (token && thumbnail) rememberImageThumbnail(token, thumbnail)
+    onStarted()
+  }
 
   async function send(file: File) {
     if (sending.value) return
     sending.value = true
     form.clearErrors()
-    // Envoi refusé : la miniature de la recherche précédente (s'il y en a une) reprend sa place.
-    const previous = { thumbnail: imageThumbnail.value, token: currentToken() }
-    const restore = () => setImageThumbnail(previous.thumbnail)
-    setImageThumbnail(await renderImageThumbnail(file))
+    const previousToken = tokenOf(page)
+    const thumbnail = await renderImageThumbnail(file)
 
     form.image = file
     form.post(urlFor('products.image_search', { locale: locale.value }), {
       forceFormData: true,
       // Repart d'un état neuf : la page d'arrivée est le catalogue de la photo.
       preserveState: false,
-      // Refus signalé par un message flash (retour sur la page) : le jeton n'a pas changé.
-      onSuccess: () => (currentToken() === previous.token ? restore() : onStarted()),
-      onError: restore,
+      onSuccess: () => onArrived(previousToken, thumbnail),
       onFinish: () => {
         sending.value = false
         form.image = null
@@ -94,8 +104,10 @@ export function useImageSearch(root: Ref<HTMLElement | null>) {
 
 /**
  * Pastille « photo » du catalogue : affichée quand une session de recherche par
- * image est attachée à l'URL (`imageSearch.active`). La retirer visite l'URL
- * courante sans le jeton, en gardant terme et filtres, puis oublie la miniature.
+ * image est attachée à l'URL (`imageSearch.active`). Sa miniature est celle du
+ * jeton de l'URL courante (`null` si elle est inconnue : icône générique). La
+ * retirer visite l'URL courante sans le jeton, en gardant terme et filtres, puis
+ * oublie la miniature de ce jeton-là.
  */
 export function useImageSearchChip() {
   const page = usePage()
@@ -104,10 +116,17 @@ export function useImageSearchChip() {
     if (page.component !== CATALOGUE_PAGE) return false
     return Boolean((page.props.imageSearch as ImageSearchStateType | undefined)?.active)
   })
+  const token = computed(() => tokenOf(page))
+  const thumbnail = computed(() => {
+    if (!token.value) return null
+    return imageThumbnails.value[token.value] ?? null
+  })
 
-  onMounted(loadImageThumbnail)
+  onMounted(loadImageThumbnails)
 
   function remove() {
+    // Lu avant la visite : à l'arrivée, l'URL ne porte plus le jeton.
+    const removed = token.value
     router.get(
       catalogueUrlWithoutImage(page.url ?? ''),
       {},
@@ -115,10 +134,12 @@ export function useImageSearchChip() {
         preserveState: true,
         preserveScroll: true,
         only: CATALOGUE_PARTIAL_PROPS,
-        onSuccess: () => setImageThumbnail(null),
+        onSuccess: () => {
+          if (removed) forgetImageThumbnail(removed)
+        },
       }
     )
   }
 
-  return { active, thumbnail: imageThumbnail, remove }
+  return { active, token, thumbnail, remove }
 }

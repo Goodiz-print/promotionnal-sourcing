@@ -6,9 +6,10 @@ import { useI18n } from '~/i18n'
  * Pastille « photo » sous la barre de recherche : la recherche courante part
  * d'une photo. `thumbnail` est la miniature locale (data URL fabriquée dans le
  * navigateur, jamais relue depuis le serveur) ; absente — autre onglet, stockage
- * indisponible — une icône la remplace.
+ * indisponible — une icône la remplace. `token` est le jeton de recherche auquel
+ * la miniature appartient (exposé en `data-token`).
  */
-defineProps<{ thumbnail?: string | null }>()
+defineProps<{ thumbnail?: string | null; token?: string | null }>()
 
 defineEmits<{ remove: [] }>()
 
@@ -25,6 +26,7 @@ const { t } = useI18n()
       :src="thumbnail"
       alt=""
       data-testid="search-image-thumbnail"
+      :data-token="token ?? undefined"
       class="size-6 rounded-pill object-cover"
     />
     <span v-else class="inline-flex size-6 items-center justify-center">

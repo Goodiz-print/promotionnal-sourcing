@@ -82,6 +82,7 @@ useFlashToasts()
             <SearchImageChip
               v-if="imageChip.active.value"
               :thumbnail="imageChip.thumbnail.value"
+              :token="imageChip.token.value"
               @remove="imageChip.remove"
             />
             <SearchFilterChips
