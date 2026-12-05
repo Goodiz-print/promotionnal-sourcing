@@ -13,6 +13,8 @@ interface TranslateEntityPayload {
   entityId: number
   sourceLocale: string
   targetLocales: string[]
+  /** Champs à traduire ; absent : tous ceux de l'entité. */
+  fields?: readonly string[]
 }
 
 /**
@@ -41,7 +43,7 @@ export default class TranslateEntityJob extends Job<TranslateEntityPayload> {
   async execute() {
     if (!aiConfig.translation.enabled) return
 
-    const { entity, entityId, sourceLocale, targetLocales } = this.payload
+    const { entity, entityId, sourceLocale, targetLocales, fields } = this.payload
     if (!llmApiKey(aiConfig)) {
       logger.warn(
         { provider: aiConfig.provider, entity, entityId },
@@ -51,7 +53,7 @@ export default class TranslateEntityJob extends Job<TranslateEntityPayload> {
     }
 
     try {
-      await this.translations.translate({ entity, entityId, sourceLocale, targetLocales })
+      await this.translations.translate({ entity, entityId, sourceLocale, targetLocales, fields })
     } catch (error) {
       if (!(error instanceof TranslationRefusedError)) throw error
       logger.warn({ entity, entityId }, 'translation refused by the model, not retried')

@@ -52,6 +52,12 @@ async function loadProduct(slug: string): Promise<Product> {
 test.group('Idempotence — traductions', (group) => {
   useDatabase(group, { seed: 'full' })
 
+  // Le seed écrit déjà les noms traduits dans les langues du site (lignes
+  // générées) : ces scénarios partent d'une fiche pas encore traduite.
+  group.each.setup(async () => {
+    await db.from('product_translations').where('is_auto', true).delete()
+  })
+
   async function sourceRow(productId: number) {
     return db
       .from('product_translations')
@@ -326,6 +332,87 @@ test.group('Idempotence — traductions', (group) => {
     await service.translate(target)
     await service.translate(target)
     assert.equal(calls(), 1)
+  })
+
+  test('`fields` restreint la traduction au nom seul (fiche importée)', async ({ assert }) => {
+    const sent: Record<string, string>[] = []
+    const { provider } = countingTranslator()
+    const recording: TranslationProvider = {
+      model: provider.model,
+      async translate(fields, source, targetLocales) {
+        sent.push({ ...fields })
+        return provider.translate(fields, source, targetLocales)
+      },
+    }
+    const service = new TranslationService(recording, new AiCallService())
+    const product = await loadProduct('white-ceramic-mug')
+
+    const outcome = await service.translate({
+      entity: 'product',
+      entityId: product.id,
+      sourceLocale: 'en',
+      targetLocales: ['fr', 'de'],
+      fields: ['name'],
+    })
+
+    assert.equal(outcome, 'called')
+    assert.deepEqual(sent, [{ name: 'White ceramic mug' }])
+    const fr = await db
+      .from('product_translations')
+      .where('product_id', product.id)
+      .where('locale', 'fr')
+      .firstOrFail()
+    assert.equal(fr.name, '[fr] White ceramic mug')
+    assert.isNull(fr.description)
+    assert.isTrue(fr.is_auto)
+  })
+
+  test('le nom seul n’est pas refacturé pour une langue déjà traduite en entier', async ({
+    assert,
+  }) => {
+    const { provider, calls, requested } = countingTranslator()
+    const service = new TranslationService(provider, new AiCallService())
+    const product = await loadProduct('white-ceramic-mug')
+    const target = { entity: 'product' as const, entityId: product.id, sourceLocale: 'en' }
+
+    await service.translate({ ...target, targetLocales: ['fr'] })
+    const outcome = await service.translate({
+      ...target,
+      targetLocales: ['fr', 'de'],
+      fields: ['name'],
+    })
+
+    assert.equal(outcome, 'called')
+    assert.equal(calls(), 2)
+    // Le français, traduit en entier, n'est pas redemandé : seul l'allemand manque.
+    assert.deepEqual(requested()[1], ['de'])
+    assert.equal(
+      await service.translate({ ...target, targetLocales: ['fr', 'de'], fields: ['name'] }),
+      'skipped'
+    )
+  })
+
+  test('un nom source modifié retraduit le nom seul', async ({ assert }) => {
+    const { provider, calls } = countingTranslator()
+    const service = new TranslationService(provider, new AiCallService())
+    const product = await loadProduct('white-ceramic-mug')
+    const target = {
+      entity: 'product' as const,
+      entityId: product.id,
+      sourceLocale: 'en',
+      targetLocales: ['fr'],
+      fields: ['name'],
+    }
+
+    await service.translate(target)
+    await db
+      .from('product_translations')
+      .where('product_id', product.id)
+      .where('locale', 'en')
+      .update({ name: 'Ivory ceramic mug' })
+
+    assert.equal(await service.translate(target), 'called')
+    assert.equal(calls(), 2)
   })
 })
 

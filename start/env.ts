@@ -110,12 +110,15 @@ export default await Env.create(new URL('../', import.meta.url), {
   |----------------------------------------------------------
   | IA — embeddings produits (recherche sémantique)
   |----------------------------------------------------------
-  | Provider-agnostique : `AI_PROVIDER` choisit le driver
-  | (`mistral` | `openai-compatible`). Toutes optionnelles :
-  | la génération est désactivée par défaut (AI_EMBEDDINGS_ENABLED).
+  | Calculés par Meilisearch. `AI_PROVIDER` choisit le driver :
+  | `huggingface` (défaut : modèle ouvert exécuté par Meilisearch,
+  | sans clé), `mistral` ou `openai-compatible`. Toutes
+  | optionnelles ; `AI_EMBEDDINGS_ENABLED=false` coupe les vecteurs.
   */
   AI_PROVIDER: Env.schema.string.optional(),
   AI_EMBEDDINGS_ENABLED: Env.schema.boolean.optional(),
+  // Driver huggingface (défaut) : modèle exécuté par Meilisearch
+  HF_EMBED_MODEL: Env.schema.string.optional(),
   // Driver Mistral (natif)
   MISTRAL_API_KEY: Env.schema.string.optional(),
   MISTRAL_EMBED_MODEL: Env.schema.string.optional(),

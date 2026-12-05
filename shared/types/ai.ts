@@ -151,6 +151,11 @@ export interface TranslationTarget {
   entityId: number
   sourceLocale: string
   targetLocales: string[]
+  /**
+   * Restreint la traduction à ces champs (`['name']` : le nom seul, pour les
+   * fiches importées). Absent : tous les champs traduisibles de l'entité.
+   */
+  fields?: readonly string[]
 }
 
 /** Options du rattrapage des traductions (`translation:backfill`). */

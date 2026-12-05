@@ -251,7 +251,7 @@ multi-devises : hors périmètre.
 | `openai-compatible`        | `rest`               | Endpoint OpenAI `/embeddings` (OpenAI, Together, Ollama, vLLM…) | `AI_API_KEY` ou `AI_BASE_URL` |
 
 - **Modèle par défaut** : `intfloat/multilingual-e5-base` (multilingue, 768 dimensions, ~1 Go), modifiable par `HF_EMBED_MODEL` (`MISTRAL_EMBED_MODEL`, `AI_EMBED_MODEL` pour les autres providers). C'est un point de départ, à trancher par `search:evaluate`.
-- **Texte vectorisé** (`ProductIndexService.embeddingText`) : nom dans la **langue source**, catégorie, facettes « attribut : valeur », début de description (300 caractères). Une seule langue : le modèle est multilingue, et concaténer les traductions ferait changer le texte à chaque traduction automatique.
+- **Texte vectorisé** (`ProductIndexService.embeddingText`) : nom dans la **langue source**, puis ses traductions dans les **langues du site** (`embeddingNames`, `shared/helpers/search_document.ts`), marque, catégorie, facettes « attribut : valeur », début de description (300 caractères) dans la langue source. Les noms traduits y entrent parce que la mesure le demande (voir « Entre langues ») ; le vecteur est donc recalculé une fois quand ils arrivent.
 - **Activation** (`config/search.ts`, `embedder`) : **active par défaut** (le provider `huggingface` n'a rien à configurer). `AI_EMBEDDINGS_ENABLED=false` la coupe (mots-clés seuls) ; `=true` avec un provider API sans identifiants échoue au démarrage ; en `NODE_ENV=test`, coupée sauf demande explicite. Coupée, elle est retirée des réglages de l'index.
 - **Les réglages sont appliqués à la création de l'index** : activer, couper ou changer d'embedder ou de modèle se fait par `node ace search:reindex` (index temporaire créé avec les nouveaux réglages, puis échangé).
 - **Coût** : la reconstruction complète recalcule tous les vecteurs — du temps de calcul sur l'instance Meilisearch avec `huggingface`, ~20 $ pour 1 M de fiches avec `mistral-embed` (à confirmer). Les mises à jour de fiches ne recalculent que si le texte vectorisé change.
@@ -338,7 +338,7 @@ Les méthodes renvoient `null` quand la recherche est indisponible et la panne e
 
 ## Jeu de requêtes de référence et mesure
 
-`app/services/search/reference_queries.ts` : 12 requêtes versionnées sur le seed `full` — mots-clés, multilingue, fautes de frappe, ET multi-critères (dont un ET qui ne doit rien renvoyer) et requêtes sémantiques (ignorées sans vecteurs). `rank: N` exige les fiches attendues aux `N` premières places (mots-clés, fautes, sémantique) ; `exact` exige le résultat exact (ni plus, ni moins) et n'est demandé qu'aux requêtes **à filtres** : une recherche hybride complète toujours la liste avec les voisins sémantiques, mais un filtre est strict.
+`app/services/search/reference_queries.ts` : 48 requêtes versionnées sur le seed `full` (douze fiches, dont cinq rédigées dans une seule langue) — mots-clés, fautes de frappe, ET multi-critères (dont un ET qui ne doit rien renvoyer), requêtes **entre langues** dans les neuf langues du site, nuances (synonymes, tournures), demandes vagues, et deux requêtes image. Les requêtes entre langues et sémantiques sont ignorées sans vecteurs. `rank: N` exige les fiches attendues aux `N` premières places (mots-clés, fautes, sémantique) ; `exact` exige le résultat exact (ni plus, ni moins) et n'est demandé qu'aux requêtes **à filtres** : une recherche hybride complète toujours la liste avec les voisins sémantiques, mais un filtre est strict.
 
 ```bash
 node ace db:seed                      # seed « full »
@@ -349,7 +349,39 @@ node ace search:evaluate --reindex    # reconstruit l'index puis mesure
 
 En CI, le job `test-search` démarre un vrai Meilisearch et rejoue le jeu deux fois : d'abord sans embedder (requêtes non sémantiques), puis avec l'embedder `huggingface` (requêtes sémantiques en plus) (`tests/functional/search_reference.spec.ts`). `pnpm test` ignore ce fichier faute de `MEILISEARCH_HOST`.
 
-⚠️ Le seed ne contient que du français et de l'anglais, sur six fiches : il éprouve le pipeline (mots-clés, fautes, ET, rechargement, et le sémantique en CI) mais **pas la qualité multilingue du modèle**. Avant de figer le modèle, étendre le jeu avec de vraies fiches dans plusieurs langues.
+⚠️ Le seed compte douze fiches, aux noms traduits à la main : il éprouve le pipeline (mots-clés, fautes, ET, entre langues, et le sémantique en CI) mais **pas la qualité sur le catalogue réel**. Avant de figer le modèle, rejouer la mesure sur de vraies fiches traduites par l'IA.
+
+## Entre langues (mesure du 5 décembre 2026)
+
+Question posée : une requête dans une langue trouve-t-elle une fiche rédigée dans une autre, par le seul modèle d'embeddings multilingue ? **Non, pas assez.** Mesure sur 44 requêtes sans filtre du jeu de référence, Meilisearch 1.55.0, recherche hybride (`semanticRatio` 0,5) :
+
+| Configuration                                                          | Réussies |
+| ---------------------------------------------------------------------- | -------- |
+| `multilingual-e5-base`, texte vectorisé dans la langue source seule    | 25 / 44  |
+| idem avec les préfixes e5 `query:` / `passage:` (sémantique seul)      | 28 / 44  |
+| `multilingual-e5-large` (2,2 Go)                                       | 28 / 44  |
+| `paraphrase-multilingual-mpnet-base-v2`                                | 28 / 44  |
+| `BAAI/bge-m3` (2,2 Go)                                                 | 32 / 44  |
+| `multilingual-e5-base` + noms traduits dans les 9 langues, cherchables | 32 / 44  |
+| `multilingual-e5-base` + noms traduits, cherchables **et vectorisés**  | 36 / 44  |
+| `BAAI/bge-m3` + noms traduits, cherchables et vectorisés               | 39 / 44  |
+
+Ce qui échoue sans traduction : le mot isolé d'une langue à l'autre (« Regenschirm » pour un parapluie rédigé en italien, « matita » pour un crayon), et un biais du modèle vers les fiches écrites dans la langue de la requête, quel que soit le produit.
+
+**Décision** : le nom de chaque fiche est traduit dans les neuf langues du site, y compris pour les fiches importées, et ces noms entrent dans le texte vectorisé. Le modèle reste `multilingual-e5-base` (`bge-m3` gagne trois requêtes pour plus du double de mémoire ; à réévaluer sur le catalogue réel).
+
+- **Saisie fournisseur** : inchangé, nom et description vers les 31 autres langues de contenu (`TranslationQueueService#queue`).
+- **Import de flux** : `SupplierCatalogueImporter` met en file, pour chaque fiche publiée, la traduction du **nom seul** vers les langues du site (`TranslationQueueService#queueNames`, `fields: ['name']`). Un appel IA court par fiche ; rejoué sans appel tant que le nom ne change pas ; une langue déjà traduite en entier n'est pas refacturée (`TranslationService` accepte la clé d'idempotence du nom seul ou celle de tous les champs).
+- **Interrupteur** : `AI_TRANSLATION_ENABLED` (faux par défaut) et une clé Claude ou Mistral. Éteint, rien n'est traduit et la recherche entre langues retombe sur le modèle seul.
+- **Existant** : `node ace translation:backfill` traduit nom et description des fiches visibles (31 langues). Il n'existe pas de rattrapage « nom seul » : à ajouter si le coût du rattrapage complet est un frein.
+- `SEARCH_SEMANTIC_RATIO` reste à 0,5 : 0,4 à 0,6 donnent le même résultat sur le jeu, 0,7 et plus perdent quatre requêtes par mots-clés.
+
+Après ces changements, les 46 requêtes texte du jeu passent. Limites mesurées, laissées hors du jeu :
+
+- **Faute de frappe dans une autre langue** (« Regenshirm ») : la tolérance aux fautes est celle des mots-clés ; elle ne joue que si le nom traduit porte le mot.
+- **Mots composés** (néerlandais « aquarelpotlood » cherché par « potlood ») : Meilisearch ne les découpe pas.
+- **Demande très vague** (« pour boire son café au bureau ») : la bonne fiche arrive quatrième, derrière des fiches sans rapport aux scores presque égaux. C'est l'objet de l'interprétation par IA (lot 2 de la barre).
+- Les noms traduits du seed sont écrits à la main : la mesure est une borne haute, pas une mesure sur le catalogue réel. Douze fiches ne disent rien non plus de la précision à grande échelle.
 
 ## Connu, non traité (étapes suivantes de #112)
 

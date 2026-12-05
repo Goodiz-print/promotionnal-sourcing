@@ -50,6 +50,8 @@ test.group('Catalogue — plafonds libres (navigation PostgreSQL)', (group) => {
       'crayon-aquarelle-bleu',
       'sac-coton-bleu',
       'casquette-6-panneaux-marine',
+      'trinkflasche-edelstahl',
+      'ombrello-pieghevole-nero',
     ])
     assert.deepEqual(await browse({ moqMax: 29 }), [])
   })
@@ -110,7 +112,7 @@ test.group('Catalogue — plafonds libres (valeurs démesurées)', (group) => {
     assert.isNull(filters.moqMax)
     assert.isNull(filters.leadTimeMax)
     assert.isNull(filters.priceMax)
-    assert.lengthOf(products.data, 7)
+    assert.lengthOf(products.data, 12)
   })
 
   test('un identifiant hors des bornes d’une clé primaire est ignoré, pas une erreur 500', async ({
@@ -132,7 +134,7 @@ test.group('Catalogue — plafonds libres (valeurs démesurées)', (group) => {
     assert.isNull(filters.categoryId)
     assert.deepEqual(filters.certificationIds, [])
     assert.deepEqual(searchChips, [])
-    assert.lengthOf(products.data, 7)
+    assert.lengthOf(products.data, 12)
   })
 
   test('le plus grand plafond accepté passe sans erreur', async ({ client, assert }) => {

@@ -4,6 +4,7 @@ import db from '@adonisjs/lucid/services/db'
 import emitter from '@adonisjs/core/services/emitter'
 import searchConfig from '#config/search'
 import { UserFactory } from '#database/factories/user_factory'
+import { ProductTranslationFactory } from '#database/factories/product_translation_factory'
 import { MarkingTechniqueFactory } from '#database/factories/marking_technique_factory'
 import { MarkingTechniqueTranslationFactory } from '#database/factories/marking_technique_translation_factory'
 import { ProductMarkingPositionFactory } from '#database/factories/product_marking_position_factory'
@@ -244,7 +245,7 @@ test.group('Recherche — documents d’index', (group) => {
     assert.equal(product.originZone, 'france')
   })
 
-  test('le texte vectorisé : nom source, catégorie, facettes, début de description', async ({
+  test('le texte vectorisé : noms, catégorie, facettes, début de description', async ({
     assert,
   }) => {
     const product = await Product.findByOrFail('slug', 'crayon-hb-bleu')
@@ -253,15 +254,16 @@ test.group('Recherche — documents d’index', (group) => {
     await index.sync([product.id])
 
     const lines = fake.engine.upserted[0][0].embeddingText.split('\n')
-    assert.equal(lines[0], 'Crayon HB Bleu')
-    assert.equal(lines[1], 'Crayon')
+    // Le nom source d'abord, puis les noms des langues du site, dans leur ordre.
+    assert.deepEqual(lines.slice(0, 3), ['Crayon HB Bleu', 'Blue HB Pencil', 'Blauer HB-Bleistift'])
+    assert.equal(lines[9], 'Crayon')
     // Facettes « attribut : valeur », dans la langue source.
     const facets = lines.filter((line) => line.includes(' : '))
     assert.lengthOf(facets, 2)
     assert.isTrue(facets.some((line) => /bleu/i.test(line)))
     assert.include(lines[lines.length - 1], 'Crayon graphite laque bleu')
-    // Une seule langue : la traduction anglaise n'entre pas dans le texte.
-    assert.notInclude(fake.engine.upserted[0][0].embeddingText, 'Blue HB Pencil')
+    // Seule la description de la langue source entre dans le texte.
+    assert.notInclude(fake.engine.upserted[0][0].embeddingText, 'Blue-lacquered')
   })
 
   test('le texte vectorisé suit la langue source de la fiche', async ({ assert }) => {
@@ -272,8 +274,22 @@ test.group('Recherche — documents d’index', (group) => {
     await index.sync([product.id])
 
     const lines = fake.engine.upserted[0][0].embeddingText.split('\n')
-    assert.equal(lines[0], 'Blue HB Pencil')
-    assert.equal(lines[1], 'Pencil')
+    assert.deepEqual(lines.slice(0, 2), ['Blue HB Pencil', 'Crayon HB Bleu'])
+    assert.equal(lines[9], 'Pencil')
+  })
+
+  test('le texte vectorisé ignore les noms des langues hors du site', async ({ assert }) => {
+    const product = await Product.findByOrFail('slug', 'crayon-hb-bleu')
+    await ProductTranslationFactory.merge({
+      productId: product.id,
+      locale: 'uk',
+      name: 'Синій олівець',
+    }).create()
+
+    const index = await service()
+    await index.sync([product.id])
+
+    assert.notInclude(fake.engine.upserted[0][0].embeddingText, 'Синій олівець')
   })
 
   test('la description est tronquée, le texte reste borné', async ({ assert }) => {
@@ -287,7 +303,7 @@ test.group('Recherche — documents d’index', (group) => {
     const index = await service()
     await index.sync([product.id])
 
-    assert.isBelow(fake.engine.upserted[0][0].embeddingText.length, 500)
+    assert.isBelow(fake.engine.upserted[0][0].embeddingText.length, 800)
   })
 
   test('un produit inactif, rejeté ou inexistant est retiré de l’index', async ({ assert }) => {

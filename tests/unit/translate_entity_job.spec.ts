@@ -53,7 +53,28 @@ test.group('TranslateEntityJob', (group) => {
     const calls: (typeof PAYLOAD)[] = []
     await jobWith(async (input) => calls.push(input)).execute()
 
-    assert.deepEqual(calls, [PAYLOAD])
+    assert.deepEqual(calls, [{ ...PAYLOAD, fields: undefined }])
+  })
+
+  test('transmet la restriction de champs de la charge (nom seul)', async ({ assert }) => {
+    const calls: unknown[] = []
+    const job = jobWith(async (input) => calls.push(input))
+    job.$hydrate(
+      { ...PAYLOAD, fields: ['name'] },
+      {
+        jobId: 'job-test',
+        name: 'TranslateEntityJob',
+        attempt: 1,
+        queue: 'default',
+        priority: 5,
+        acquiredAt: new Date(),
+        stalledCount: 0,
+      }
+    )
+
+    await job.execute()
+
+    assert.deepEqual(calls, [{ ...PAYLOAD, fields: ['name'] }])
   })
 
   test('ne fait rien tant que la traduction est désactivée', async ({ assert }) => {

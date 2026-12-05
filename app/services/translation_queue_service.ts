@@ -2,7 +2,7 @@ import { inject } from '@adonisjs/core'
 import logger from '@adonisjs/core/services/logger'
 import TranslateEntityJob from '#jobs/translate_entity_job'
 import TranslationBackfillJob from '#jobs/translation_backfill_job'
-import { TRANSLATION_LOCALES, type TranslationLocale } from '#shared/types/i18n'
+import { SUPPORTED_LOCALES, TRANSLATION_LOCALES, type TranslationLocale } from '#shared/types/i18n'
 import type { TranslatableEntity } from '#shared/types/ai'
 
 /**
@@ -30,6 +30,30 @@ export default class TranslationQueueService {
       return true
     } catch (error) {
       logger.warn({ err: error, entity, entityId }, 'failed to queue entity translation')
+      return false
+    }
+  }
+
+  /**
+   * Met en file la traduction du **nom seul** d'un produit vers les langues du
+   * site (`SUPPORTED_LOCALES`) : c'est ce qui rend une fiche importée trouvable
+   * dans une autre langue que la sienne (`docs/search.md`, « Entre langues »).
+   * Un appel IA court par fiche, au lieu des 31 langues et de la description
+   * d'une saisie fournisseur. Même résilience que `queue()`.
+   */
+  async queueNames(productId: number, sourceLocale: TranslationLocale): Promise<boolean> {
+    const targetLocales = SUPPORTED_LOCALES.filter((locale) => locale !== sourceLocale)
+    try {
+      await TranslateEntityJob.dispatch({
+        entity: 'product',
+        entityId: productId,
+        sourceLocale,
+        targetLocales,
+        fields: ['name'],
+      })
+      return true
+    } catch (error) {
+      logger.warn({ err: error, productId }, 'failed to queue product name translation')
       return false
     }
   }

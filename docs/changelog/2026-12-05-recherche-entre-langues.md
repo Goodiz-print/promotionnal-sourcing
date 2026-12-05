@@ -1,0 +1,25 @@
+# Recherche entre langues : noms traduits et vectorisés
+
+**Date** : 5 décembre 2026
+
+## Pourquoi
+
+Mesure sur un Meilisearch réel : le modèle d'embeddings multilingue seul ne rapproche pas assez une requête d'une fiche rédigée dans une autre langue (25 requêtes réussies sur 44). Avec le nom de chaque fiche traduit dans les neuf langues du site, cherchable et vectorisé, 36 sur 44. Détail : `docs/search.md`, « Entre langues ».
+
+## Ce qui change
+
+- **Texte vectorisé** (`ProductIndexService.embeddingText`) : le nom source est suivi des noms traduits dans les langues du site (`embeddingNames`, `shared/helpers/search_document.ts`). Prend effet à la prochaine indexation de chaque fiche ; `node ace search:reindex` pour tout le catalogue.
+- **Import de flux** : chaque fiche publiée importée met en file la traduction de son **nom seul** vers les langues du site (`TranslationQueueService#queueNames`). Une fiche désactivée n'est pas traduite.
+- **`TranslationService`** : nouveau champ optionnel `fields` de `TranslationTarget` (et de la charge de `TranslateEntityJob`) pour ne traduire que certains champs. Une langue déjà traduite en entier n'est pas refacturée pour son nom seul.
+- **Configuration** : `HF_EMBED_MODEL` est déclarée dans `start/env.ts`. Rien de nouveau à poser : la traduction dépend toujours de `AI_TRANSLATION_ENABLED` (faux par défaut) et d'une clé Claude ou Mistral.
+- **Jeu de référence** : 48 requêtes (16 avant), dont 24 entre langues dans les neuf langues du site, des nuances et des demandes vagues. Le seed de démonstration passe à 12 fiches, dont 5 rédigées dans une seule langue (fr, en, de, es, it), toutes nommées dans les neuf langues.
+
+## À faire en production
+
+1. `AI_TRANSLATION_ENABLED=true` (appels IA payants : un par fiche importée, pour le nom).
+2. `node ace translation:backfill` pour les fiches déjà en base (traduit nom et description vers 31 langues : plus cher que le nom seul).
+3. `node ace search:reindex`.
+
+## Limites connues
+
+Faute de frappe dans une autre langue, mots composés (néerlandais, suédois), demandes très vagues : voir `docs/search.md`.

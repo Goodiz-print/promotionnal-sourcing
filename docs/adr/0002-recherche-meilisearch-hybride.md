@@ -182,3 +182,9 @@ Décision reportée à la PR 3 : titres traduits à l'import dans les 32 langues
 L'issue #304 proposait de démarrer en production sans vecteurs (mots-clés seuls, `AI_EMBEDDINGS_ENABLED=false`). **Décision du titulaire du projet : non retenue.** La recherche hybride reste la cible en production ; le recalage des scores sémantiques (`distribution`), le seuil de pertinence et la similarité d'image (ADR 0007) en dépendent.
 
 Restent à faire, inchangés par cette décision : mesurer la latence et calibrer `SEARCH_SEMANTIC_RATIO` et les seuils sur le catalogue réel (`node ace search:evaluate`), et valider l'embedder `huggingface` sur l'instance de production.
+
+## Addendum du 2026-12-05 — noms traduits dans le texte vectorisé
+
+La décision 4 vectorisait le nom dans la seule langue source, en comptant sur le modèle multilingue pour rapprocher les langues. La mesure (`docs/search.md`, « Entre langues ») l'infirme : 25 requêtes réussies sur 44 entre langues, 36 quand le nom traduit dans les neuf langues du site est cherchable et vectorisé. Aucun des modèles ouverts essayés ne comble l'écart seul (`bge-m3` : 32).
+
+**Décision** : le texte vectorisé porte le nom source puis ses traductions dans les langues du site ; les fiches importées font traduire leur nom seul vers ces langues. Le coût redouté (vecteur recalculé à chaque traduction) se réduit à un recalcul par fiche, les noms étant écrits d'un bloc. La décision 12 (traductions à l'import) est ainsi réalisée pour les noms ; les descriptions à la première ouverture restent non faites.

@@ -23,6 +23,7 @@ import {
   UnknownSupplierConnectorException,
 } from '#exceptions/supplier_feed_errors'
 import { CertificationFactory } from '#database/factories/certification_factory'
+import TranslationQueueService from '#services/translation_queue_service'
 import { useDatabase } from '#tests/utils/setup'
 import { useFakeStorage } from '#tests/utils/storage'
 import {
@@ -215,6 +216,33 @@ test.group('Import de catalogue fournisseur', (group) => {
     await runImport(new InMemorySupplierConnector([MARKED]))
     await product.refresh()
     assert.isFalse(product.isActive)
+  })
+
+  test('met en file la traduction du nom de chaque fiche publiée, dans sa langue source', async ({
+    assert,
+  }) => {
+    const queued: { productId: number; sourceLocale: string }[] = []
+    app.container.swap(TranslationQueueService, () => {
+      return {
+        async queueNames(productId: number, sourceLocale: string) {
+          queued.push({ productId, sourceLocale })
+          return true
+        },
+      } as unknown as TranslationQueueService
+    })
+
+    try {
+      await runImport(new InMemorySupplierConnector([MARKED]), { ...OPTIONS, locale: 'de' })
+      const product = await Product.findByOrFail('externalId', 'EXT-1')
+      assert.deepEqual(queued, [{ productId: product.id, sourceLocale: 'de' }])
+
+      // Une fiche désactivée n'est pas traduite par un nouvel import.
+      await product.merge({ isActive: false }).save()
+      await runImport(new InMemorySupplierConnector([MARKED]), { ...OPTIONS, locale: 'de' })
+      assert.lengthOf(queued, 1)
+    } finally {
+      app.container.restore(TranslationQueueService)
+    }
   })
 
   test('flux complet : les fiches absentes sont désactivées', async ({ assert }) => {

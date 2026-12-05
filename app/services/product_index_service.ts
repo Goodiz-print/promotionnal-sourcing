@@ -9,7 +9,7 @@ import ProductEcoService from '#services/product_eco_service'
 import ProductStockService from '#services/product_stock_service'
 import ImageEmbeddingService from '#services/image_embedding_service'
 import { resolveTranslation } from '#shared/helpers/translations'
-import { distinctValues, localizedLists } from '#shared/helpers/search_document'
+import { distinctValues, embeddingNames, localizedLists } from '#shared/helpers/search_document'
 import { MATERIAL_ATTRIBUTE_SLUG } from '#shared/types/certification'
 import type { ContentLocale } from '#shared/types/i18n'
 import type { ProductSearchDocument, ProductSyncResult } from '#shared/types/search'
@@ -438,9 +438,12 @@ export default class ProductIndexService {
    * Texte que Meilisearch vectorise (ADR 0002, décision 4) — conçu pour la
    * recherche, pas pour l'affichage :
    *
-   * 1. le nom dans la **langue source** de la fiche seule (le modèle est
-   *    multilingue ; concaténer les traductions allonge le texte et le fait
-   *    changer à chaque traduction automatique, donc ré-embedder) ;
+   * 1. le nom dans la **langue source** de la fiche, puis ses traductions dans
+   *    les langues du site (`embeddingNames`). Le modèle a beau être
+   *    multilingue, la mesure montre qu'il rapproche mal un mot isolé d'une
+   *    fiche rédigée dans une autre langue : 25 requêtes sur 44 du jeu de
+   *    référence sans ces noms, 36 avec. Le vecteur est donc recalculé quand
+   *    les noms traduits arrivent — une fois, ils sont écrits d'un bloc ;
    * 2. la marque : une correspondance par mots-clés sur un champ secondaire
    *    score trop bas pour passer devant les voisins sémantiques, la marque doit
    *    donc aussi porter dans le vecteur (jeu de référence `kw-marque`) ;
@@ -479,7 +482,14 @@ export default class ProductIndexService {
         })?.name
       : null
 
-    return [name?.name, product.brand, category, ...facets, description]
+    const names = embeddingNames(product.translations, locale)
+    return [
+      ...(names.length > 0 ? names : [name?.name]),
+      product.brand,
+      category,
+      ...facets,
+      description,
+    ]
       .filter((part): part is string => Boolean(part))
       .join('\n')
   }

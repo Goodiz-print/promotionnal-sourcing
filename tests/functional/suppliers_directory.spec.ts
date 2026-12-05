@@ -42,8 +42,9 @@ test.group('Annuaire public fournisseurs', (group) => {
     assert.equal(supplier.name, 'EuroGoods')
     assert.isNotNull(supplier.supplierProfile)
     assert.equal(supplier.supplierProfile.deliveryScope, 'europe')
-    // eurogoods porte 3 fiches de démo : 2 crayons + la casquette (arbre N1>N2).
-    assert.lengthOf(supplier.products, 3)
+    // eurogoods porte 4 fiches de démo : 2 crayons, la casquette (arbre N1>N2)
+    // et la gourde rédigée en français seul.
+    assert.lengthOf(supplier.products, 4)
   })
 
   test('un fournisseur non rattaché à une organisation a un profil null', async ({

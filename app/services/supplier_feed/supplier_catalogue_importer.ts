@@ -29,6 +29,7 @@ import {
   truncateSlugBase,
 } from '#shared/helpers/slug'
 import { retryOnceOnUniqueViolation, violatedConstraint } from '#shared/helpers/database'
+import TranslationQueueService from '#services/translation_queue_service'
 import type Supplier from '#models/supplier'
 import type SupplierConnector from '#services/supplier_feed/supplier_connector'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
@@ -43,6 +44,7 @@ import type {
   ResolvedSupplierImage,
   SupplierImportOptions,
   SupplierImportSummary,
+  SupplierProductWrite,
   SupplierReferences,
 } from '#shared/types/supplier_feed'
 
@@ -98,7 +100,8 @@ export default class SupplierCatalogueImporter {
     protected eco: ProductEcoService,
     protected stock: ProductStockService,
     protected storage: StorageService,
-    protected http: SupplierHttpClient
+    protected http: SupplierHttpClient,
+    protected translations: TranslationQueueService
   ) {}
 
   async import(
@@ -295,6 +298,10 @@ export default class SupplierCatalogueImporter {
 
     await this.storage.dispatchDeletions(result.tombstones)
     await emitter.emit(ProductChanged, new ProductChanged(result.productId))
+    // Nom traduit dans les langues du site : sans lui, une fiche importée ne se
+    // trouve que dans sa langue (`docs/search.md`). Jamais pour une fiche
+    // désactivée ; idempotent, donc sans surcoût quand le nom n'a pas changé.
+    if (result.isActive) await this.translations.queueNames(result.productId, options.locale)
     return result.created
   }
 
@@ -318,7 +325,7 @@ export default class SupplierCatalogueImporter {
     refs: SupplierReferences,
     options: SupplierImportOptions,
     images: ResolvedSupplierImage[] | null
-  ): Promise<{ productId: number; created: boolean; tombstones: Array<number | null> }> {
+  ): Promise<SupplierProductWrite> {
     const existing = await Product.query({ client: trx })
       .where('supplierId', supplier.id)
       .where('externalId', normalized.externalId)
@@ -434,7 +441,7 @@ export default class SupplierCatalogueImporter {
     })
     await product.save()
 
-    return { productId: product.id, created: !existing, tombstones }
+    return { productId: product.id, created: !existing, isActive: product.isActive, tombstones }
   }
 
   /**

@@ -17,7 +17,9 @@ import ProductPriceTier from '#models/product_price_tier'
 import ProductOriginService from '#services/product_origin_service'
 import ProductEcoService from '#services/product_eco_service'
 import { MATERIAL_ATTRIBUTE_SLUG } from '#shared/types/certification'
-import type { SeedLocale } from '#database/seed_locale'
+import type { ProductSeedLocale } from '#database/seed_locale'
+import { DEMO_PRODUCT_NAMES } from '#database/data/catalogue/demo_product_names'
+import { SUPPORTED_LOCALES } from '#shared/types/i18n'
 import type { ProductLifecycleStatus } from '#shared/types/product'
 
 /**
@@ -42,7 +44,10 @@ type ProductSeed = {
   originCountry: string
   madeInEurope: boolean
   facets: Facets
-  translations: Record<SeedLocale, Text>
+  /** Une fiche monolingue ne porte que sa langue de rédaction (`sourceLocale`). */
+  translations: Partial<Record<ProductSeedLocale, Text>>
+  /** Langue de rédaction ; `fr` par défaut. */
+  sourceLocale?: ProductSeedLocale
   // Identité/classification (écart 5), commercial (écart 7), médias (écart 8).
   brand?: string
   hsCode?: string
@@ -90,7 +95,8 @@ type ProductSeed = {
  * Jeu de demonstration qui prouve le filtrage ET fiable :
  * `category=crayon ET color=blue` doit renvoyer uniquement les 2 crayons
  * bleus (Crayon HB Bleu, Crayon Aquarelle Bleu) — pas le crayon rouge,
- * pas le stylo bleu, pas le sac bleu. Contenu bilingue FR/EN.
+ * pas le stylo bleu, pas le sac bleu. Contenu bilingue FR/EN, plus des fiches
+ * rédigées dans une seule langue (`MONOLINGUAL_PRODUCTS`).
  */
 const PRODUCTS: ProductSeed[] = [
   {
@@ -347,6 +353,107 @@ const PRODUCTS: ProductSeed[] = [
   },
 ]
 
+/**
+ * Fiches rédigées dans **une seule** langue, sans traduction : elles éprouvent la
+ * recherche entre langues du jeu de référence (`reference_queries.ts`). Une
+ * requête dans une autre langue ne peut les trouver que par le sens (vecteurs),
+ * jamais par un mot commun. Aucune n'est bleue : les requêtes « ET » du jeu
+ * restent inchangées.
+ */
+const MONOLINGUAL_PRODUCTS: ProductSeed[] = [
+  {
+    slug: 'trinkflasche-edelstahl',
+    supplier: 'nordic-promo',
+    category: 'boissons-gourdes-et-bouteilles',
+    priceMin: 6.5,
+    priceMax: 9.8,
+    minQuantity: 50,
+    originCountry: 'DE',
+    madeInEurope: true,
+    sourceLocale: 'de',
+    facets: { color: 'grey', material: 'stainless-steel' },
+    translations: {
+      de: {
+        name: 'Isolierte Trinkflasche aus Edelstahl',
+        description:
+          'Doppelwandige Thermoflasche 500 ml, hält Getränke 12 Stunden warm oder 24 Stunden kalt',
+      },
+    },
+  },
+  {
+    slug: 'gourde-sport-tritan',
+    supplier: 'eurogoods',
+    category: 'boissons-gourdes-et-bouteilles',
+    priceMin: 2.9,
+    priceMax: 4.6,
+    minQuantity: 100,
+    originCountry: 'FR',
+    madeInEurope: true,
+    sourceLocale: 'fr',
+    facets: { color: 'transparent', material: 'tritan' },
+    translations: {
+      fr: {
+        name: 'Gourde de sport en tritan',
+        description: 'Gourde 750 ml sans BPA avec bouchon à vis, pour la salle de sport',
+      },
+    },
+  },
+  {
+    slug: 'cuaderno-reciclado-a5',
+    supplier: 'iberia-gifts',
+    category: 'papeterie-bureau-carnets-et-blocs-notes',
+    priceMin: 1.8,
+    priceMax: 3.4,
+    minQuantity: 100,
+    originCountry: 'ES',
+    madeInEurope: true,
+    sourceLocale: 'es',
+    facets: { color: 'beige', material: 'paper' },
+    translations: {
+      es: {
+        name: 'Cuaderno A5 de papel reciclado',
+        description: 'Libreta de tapa dura con 80 hojas rayadas y cierre elástico',
+      },
+    },
+  },
+  {
+    slug: 'ombrello-pieghevole-nero',
+    supplier: 'iberia-gifts',
+    category: 'parapluies-parapluies',
+    priceMin: 5.2,
+    priceMax: 8.9,
+    minQuantity: 50,
+    originCountry: 'IT',
+    madeInEurope: true,
+    sourceLocale: 'it',
+    facets: { color: 'black', material: 'polyester' },
+    translations: {
+      it: {
+        name: 'Ombrello pieghevole nero',
+        description: 'Ombrello tascabile antivento con apertura automatica',
+      },
+    },
+  },
+  {
+    slug: 'white-ceramic-mug',
+    supplier: 'nordic-promo',
+    category: 'boissons-mugs-et-tasses',
+    priceMin: 1.6,
+    priceMax: 2.9,
+    minQuantity: 72,
+    originCountry: 'PL',
+    madeInEurope: true,
+    sourceLocale: 'en',
+    facets: { color: 'white', material: 'ceramic' },
+    translations: {
+      en: {
+        name: 'White ceramic mug',
+        description: 'Classic 300 ml coffee mug, dishwasher safe',
+      },
+    },
+  },
+]
+
 export default class ProductSeeder extends BaseSeeder {
   async run() {
     const origin = await app.container.make(ProductOriginService)
@@ -369,7 +476,7 @@ export default class ProductSeeder extends BaseSeeder {
       return values.find((v) => v.attributeId === attributeId && v.slug === valueSlug)?.id
     }
 
-    for (const seed of PRODUCTS) {
+    for (const seed of [...PRODUCTS, ...MONOLINGUAL_PRODUCTS]) {
       const supplierId = supplierBySlug.get(seed.supplier)
       const categoryId = categoryBySlug.get(seed.category)
       if (supplierId === undefined || categoryId === undefined) continue
@@ -383,6 +490,7 @@ export default class ProductSeeder extends BaseSeeder {
           priceMin: String(seed.priceMin),
           priceMax: String(seed.priceMax),
           currency: 'EUR',
+          sourceLocale: seed.sourceLocale ?? 'fr',
           minQuantity: seed.minQuantity,
           originCountry: seed.originCountry,
           madeInEurope: seed.madeInEurope,
@@ -407,8 +515,8 @@ export default class ProductSeeder extends BaseSeeder {
         }
       )
 
-      for (const locale of Object.keys(seed.translations) as SeedLocale[]) {
-        const text = seed.translations[locale]
+      for (const locale of Object.keys(seed.translations) as ProductSeedLocale[]) {
+        const text = seed.translations[locale]!
         await ProductTranslation.updateOrCreate(
           { productId: product.id, locale },
           {
@@ -419,6 +527,8 @@ export default class ProductSeeder extends BaseSeeder {
           }
         )
       }
+
+      await this.seedTranslatedNames(product.id, seed)
 
       // Rattache les facettes via le pivot product_attributes (avec attribute_id).
       const pivot: Record<number, { attribute_id: number }> = {}
@@ -512,6 +622,25 @@ export default class ProductSeeder extends BaseSeeder {
         })
       }
     }
+  }
+
+  /**
+   * Noms traduits dans les langues du site que la fiche ne rédige pas : lignes
+   * générées (`isAuto`), nom seul, comme les écrit la traduction automatique.
+   * (Étape d'orchestration à effets du seeder, d'où la méthode privée.)
+   */
+  private async seedTranslatedNames(productId: number, seed: ProductSeed) {
+    const names = DEMO_PRODUCT_NAMES[seed.slug]
+    if (!names) return
+    const written = Object.keys(seed.translations)
+    await Promise.all(
+      SUPPORTED_LOCALES.filter((locale) => !written.includes(locale)).map((locale) =>
+        ProductTranslation.updateOrCreate(
+          { productId, locale },
+          { name: names[locale], isAuto: true }
+        )
+      )
+    )
   }
 
   /**

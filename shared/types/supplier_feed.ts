@@ -261,6 +261,16 @@ export interface ReferenceEntry {
   priority: number
 }
 
+/** Résultat de l'écriture d'une fiche importée (transaction de `SupplierCatalogueImporter`). */
+export interface SupplierProductWrite {
+  productId: number
+  created: boolean
+  /** Fiche publiée : une fiche désactivée n'est ni traduite ni republiée. */
+  isActive: boolean
+  /** Objets de stockage libérés, à supprimer après la transaction. */
+  tombstones: Array<number | null>
+}
+
 /** Options d'import passées par la commande `supplier:import`. */
 export interface SupplierImportOptions {
   /** `null` = catalogue entier (`--full`). */
