@@ -20,7 +20,8 @@ import { seededDevUser } from '#tests/utils/organizations'
  * Meilisearch. Seuls Cellar (faux en mémoire) et la description de la photo par
  * un modèle de langage (coupée : aucune photo ne sort) sont neutralisés.
  *
- * Ignorée par défaut, pour que `pnpm test` reste autonome : il faut Meilisearch,
+ * Ignorée par défaut, pour que `pnpm test` reste autonome (la CI la joue dans
+ * le job `test-search`) : il faut Meilisearch,
  * la similarité allumée dès le démarrage et le modèle (~660 Mo, téléchargé depuis
  * Hugging Face au premier passage) :
  *

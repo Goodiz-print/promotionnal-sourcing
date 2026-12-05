@@ -160,7 +160,7 @@ jobs:
   test-search:
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     env:
       MEILISEARCH_HOST: http://localhost:7700
       MEILISEARCH_API_KEY: ci-master-key
@@ -200,3 +200,30 @@ jobs:
           AI_EMBEDDINGS_ENABLED: true
           AI_PROVIDER: huggingface
         run: node ace test functional --files="tests/functional/search_reference.spec.ts"
+      # Photo + texte de bout en bout : vrai modèle d'image (exécuté dans
+      # l'application, ~660 Mo depuis Hugging Face, mis en cache) et ce Meilisearch.
+      - name: Cache du modèle d'image
+        uses: actions/cache@v4
+        with:
+          path: tmp/models
+          key: image-model-${{ hashFiles('config/search.ts', 'shared/types/image_search.ts') }}
+      - name: Version de Playwright
+        id: playwright
+        run: echo "version=$(pnpm exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+      - name: Cache des navigateurs Playwright
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+      - name: Installer Chromium
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Dépendances système de Chromium
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        run: pnpm exec playwright install-deps chromium
+      - name: Recherche par photo + texte (vrai modèle local, navigateur)
+        env:
+          IMAGE_EMBEDDING_ENABLED: true
+          IMAGE_EMBEDDING_MODEL_TEST: 1
+        run: node ace test browser --files="tests/browser/search/image_search_local_model.spec.ts"
