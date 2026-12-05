@@ -1,5 +1,10 @@
 import { test } from '@japa/runner'
-import { countActiveFilters } from '#shared/helpers/catalogue_filters'
+import {
+  EMPTY_CATALOGUE_FILTERS,
+  catalogueQuery,
+  countActiveFilters,
+  pickCeilings,
+} from '#shared/helpers/catalogue_filters'
 import type { ProductDirectoryFilters } from '#shared/types/product'
 
 const NO_FILTERS: ProductDirectoryFilters = {
@@ -16,6 +21,9 @@ const NO_FILTERS: ProductDirectoryFilters = {
   attributeRanges: [],
   newOnly: false,
   ecoOnly: false,
+  priceMax: null,
+  moqMax: null,
+  leadTimeMax: null,
 }
 
 test.group('countActiveFilters', () => {
@@ -45,5 +53,61 @@ test.group('countActiveFilters', () => {
       attributeRanges: [{ slug: 'capacity', minValue: 0, maxValue: 500 }],
     }
     assert.equal(countActiveFilters(filters), 10)
+  })
+
+  test('compte chaque plafond libre posé', ({ assert }) => {
+    assert.equal(countActiveFilters({ ...NO_FILTERS, priceMax: 2 }), 1)
+    assert.equal(countActiveFilters({ ...NO_FILTERS, priceMax: 2, moqMax: 50, leadTimeMax: 14 }), 3)
+  })
+})
+
+test.group('Filtres du catalogue — plafonds et URL', () => {
+  test('EMPTY_CATALOGUE_FILTERS ne pose aucun filtre', ({ assert }) => {
+    assert.deepEqual(EMPTY_CATALOGUE_FILTERS, NO_FILTERS)
+  })
+
+  test('pickCeilings ne garde que les plafonds libres', ({ assert }) => {
+    const filters = { ...NO_FILTERS, categoryId: 3, priceMax: 2, leadTimeMax: 10 }
+    assert.deepEqual(pickCeilings(filters), { priceMax: 2, moqMax: null, leadTimeMax: 10 })
+  })
+
+  test('catalogueQuery : seuls les filtres posés apparaissent', ({ assert }) => {
+    const defined = (query: object) =>
+      Object.fromEntries(Object.entries(query).filter(([, value]) => value !== undefined))
+
+    assert.deepEqual(defined(catalogueQuery(NO_FILTERS)), {})
+    assert.deepEqual(
+      defined(
+        catalogueQuery(
+          {
+            ...NO_FILTERS,
+            search: 'mug céramique',
+            categoryId: 3,
+            originZones: ['france', 'europe'],
+            attributeRanges: [{ slug: 'capacity', minValue: 0, maxValue: null }],
+            ecoOnly: true,
+            priceMax: 2,
+            moqMax: 50,
+            leadTimeMax: 14,
+          },
+          'price_asc'
+        )
+      ),
+      {
+        search: 'mug céramique',
+        categoryId: 3,
+        originZones: ['france', 'europe'],
+        attributeRanges: ['capacity:0:'],
+        ecoOnly: 'true',
+        priceMax: 2,
+        moqMax: 50,
+        leadTimeMax: 14,
+        sort: 'price_asc',
+      }
+    )
+  })
+
+  test('catalogueQuery : le tri par défaut reste hors de l’URL', ({ assert }) => {
+    assert.isUndefined(catalogueQuery({ ...NO_FILTERS, search: 'mug' }, 'relevance').sort)
   })
 })

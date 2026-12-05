@@ -23,6 +23,11 @@ export default class FakeSearchEngine extends SearchEngine {
   requests: ProductSearchRequest[] = []
   /** Reponse de `search` ; `Error` pour simuler un moteur injoignable. */
   hits: ProductSearchHits | Error = { ids: [], total: 0 }
+  /**
+   * Réponse calculée par requête (prioritaire sur `hits`) : pour répondre
+   * différemment selon le filtre — recherche sans résultat, variantes relâchées.
+   */
+  respond?: (request: ProductSearchRequest) => ProductSearchHits
   /** Simule une API d'embeddings indisponible : seules les requetes semantiques echouent. */
   failSemantic = false
   /** Reponse de `facetDistribution` ; `Error` pour simuler un moteur injoignable. */
@@ -47,11 +52,14 @@ export default class FakeSearchEngine extends SearchEngine {
     this.requests.push(request)
     if (this.failSemantic && request.semanticRatio > 0) throw new Error('embedding API unavailable')
     if (this.hits instanceof Error) throw this.hits
-    return this.hits
+    return this.respond ? this.respond(request) : this.hits
   }
 
   async facetDistribution(request: FacetDistributionRequest): Promise<FacetDistribution> {
     this.facetRequests.push(request)
+    if (this.failSemantic && (request.semanticRatio ?? 0) > 0) {
+      throw new Error('embedding API unavailable')
+    }
     if (this.distribution instanceof Error) throw this.distribution
     return this.distribution
   }

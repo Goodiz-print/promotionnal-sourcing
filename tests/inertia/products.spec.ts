@@ -225,6 +225,9 @@ const emptyFilters = {
   attributeRanges: [],
   newOnly: false,
   ecoOnly: false,
+  priceMax: null,
+  moqMax: null,
+  leadTimeMax: null,
 }
 
 describe('products/index.vue', () => {
@@ -358,6 +361,9 @@ describe('products/index.vue', () => {
           attributeRanges: [],
           newOnly: false,
           ecoOnly: false,
+          priceMax: null,
+          moqMax: null,
+          leadTimeMax: null,
         },
         categories: [category(1, 'Crayon', 'crayon')],
         facetBar: emptyFacetBar,

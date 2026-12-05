@@ -24,6 +24,7 @@ export type ScannedRoutes = {
     'products.index': { paramsTuple: [ParamValue]; params: {'locale': ParamValue} }
     'products.show': { paramsTuple: [ParamValue,ParamValue]; params: {'locale': ParamValue,'slug': ParamValue} }
     'search.preview': { paramsTuple: [ParamValue]; params: {'locale': ParamValue} }
+    'search.suggestions': { paramsTuple: [ParamValue]; params: {'locale': ParamValue} }
     'ads.click': { paramsTuple: [ParamValue,ParamValue]; params: {'locale': ParamValue,'id': ParamValue} }
     'organization.invitations.show': { paramsTuple: [ParamValue,ParamValue]; params: {'locale': ParamValue,'id': ParamValue} }
     'email.verify': { paramsTuple: [ParamValue,ParamValue]; params: {'locale': ParamValue,'id': ParamValue} }
@@ -301,6 +302,7 @@ export type ScannedRoutes = {
     'products.index': { paramsTuple: [ParamValue]; params: {'locale': ParamValue} }
     'products.show': { paramsTuple: [ParamValue,ParamValue]; params: {'locale': ParamValue,'slug': ParamValue} }
     'search.preview': { paramsTuple: [ParamValue]; params: {'locale': ParamValue} }
+    'search.suggestions': { paramsTuple: [ParamValue]; params: {'locale': ParamValue} }
     'ads.click': { paramsTuple: [ParamValue,ParamValue]; params: {'locale': ParamValue,'id': ParamValue} }
     'organization.invitations.show': { paramsTuple: [ParamValue,ParamValue]; params: {'locale': ParamValue,'id': ParamValue} }
     'email.verify': { paramsTuple: [ParamValue,ParamValue]; params: {'locale': ParamValue,'id': ParamValue} }
@@ -417,6 +419,7 @@ export type ScannedRoutes = {
     'products.index': { paramsTuple: [ParamValue]; params: {'locale': ParamValue} }
     'products.show': { paramsTuple: [ParamValue,ParamValue]; params: {'locale': ParamValue,'slug': ParamValue} }
     'search.preview': { paramsTuple: [ParamValue]; params: {'locale': ParamValue} }
+    'search.suggestions': { paramsTuple: [ParamValue]; params: {'locale': ParamValue} }
     'ads.click': { paramsTuple: [ParamValue,ParamValue]; params: {'locale': ParamValue,'id': ParamValue} }
     'organization.invitations.show': { paramsTuple: [ParamValue,ParamValue]; params: {'locale': ParamValue,'id': ParamValue} }
     'email.verify': { paramsTuple: [ParamValue,ParamValue]; params: {'locale': ParamValue,'id': ParamValue} }

@@ -91,6 +91,11 @@ router
       .get('search/preview', [controllers.SearchPreview, 'show'])
       .as('search.preview')
       .use(searchPreviewThrottle)
+    // Suggestions de la barre vide : recherches récentes et populaires (JSON, sans auth).
+    router
+      .get('search/suggestions', [controllers.SearchSuggestions, 'show'])
+      .as('search.suggestions')
+      .use(searchPreviewThrottle)
 
     // Lien de clic d'un produit sponsorisé (URL signée, sans auth).
     registerAdClickRoutes()

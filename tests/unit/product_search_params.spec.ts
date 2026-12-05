@@ -8,8 +8,11 @@ import {
   parseProductDirectoryFilters,
   parseProductSearchSort,
   parseSearchTerm,
+  MAX_ENTITY_ID,
+  parseCeiling,
+  toCeiling,
 } from '#shared/helpers/product_search_params'
-import { PRICE_BUCKETS } from '#shared/types/product'
+import { CATALOGUE_CEILING_MAX, PRICE_BUCKETS } from '#shared/types/product'
 import { SEARCH_MAX_QUERY_LENGTH } from '#shared/types/search'
 
 test.group('Paramètres du catalogue — lecture tolérante', () => {
@@ -83,6 +86,9 @@ test.group('Paramètres du catalogue — lecture tolérante', () => {
       attributeRanges: [],
       newOnly: false,
       ecoOnly: false,
+      priceMax: null,
+      moqMax: null,
+      leadTimeMax: null,
     })
   })
 
@@ -101,6 +107,9 @@ test.group('Paramètres du catalogue — lecture tolérante', () => {
       attributeRanges: 'grammage:400:',
       newOnly: 'true',
       ecoOnly: 'yes',
+      priceMax: '2.5',
+      moqMax: '50.9',
+      leadTimeMax: 'bientôt',
     })
 
     assert.equal(filters.search, 'gourde')
@@ -116,5 +125,53 @@ test.group('Paramètres du catalogue — lecture tolérante', () => {
     assert.deepEqual(filters.attributeRanges, [{ slug: 'grammage', minValue: 400, maxValue: null }])
     assert.isTrue(filters.newOnly)
     assert.isFalse(filters.ecoOnly)
+    assert.equal(filters.priceMax, 2.5)
+    assert.equal(filters.moqMax, 50)
+    assert.isNull(filters.leadTimeMax)
+  })
+
+  test('plafond libre : nombre strictement positif, sinon ignoré', ({ assert }) => {
+    assert.equal(parseCeiling('2'), 2)
+    assert.equal(parseCeiling('0.45'), 0.45)
+    assert.equal(parseCeiling(12), 12)
+    assert.isNull(parseCeiling('0'))
+    assert.isNull(parseCeiling('-3'))
+    assert.isNull(parseCeiling(''))
+    assert.isNull(parseCeiling('  '))
+    assert.isNull(parseCeiling('abc'))
+    assert.isNull(parseCeiling('Infinity'))
+    assert.isNull(parseCeiling(undefined))
+    assert.isNull(parseCeiling(['2', '3']))
+  })
+
+  test('plafond entier (quantité, jours) : arrondi à l’entier inférieur', ({ assert }) => {
+    assert.equal(parseCeiling('14.9', true), 14)
+    assert.isNull(parseCeiling('0.9', true))
+  })
+
+  test('plafond démesuré : ignoré (il déborderait une colonne entière)', ({ assert }) => {
+    assert.equal(parseCeiling(String(CATALOGUE_CEILING_MAX), true), CATALOGUE_CEILING_MAX)
+    assert.isNull(parseCeiling(String(CATALOGUE_CEILING_MAX + 1), true))
+    assert.isNull(parseCeiling('99999999999', true))
+    assert.isNull(parseCeiling('1e300'))
+  })
+
+  test('toCeiling valide un nombre déjà lu (réponse du modèle)', ({ assert }) => {
+    assert.equal(toCeiling(2.5), 2.5)
+    assert.equal(toCeiling(50.9, true), 50)
+    assert.isNull(toCeiling(0))
+    assert.isNull(toCeiling(-1))
+    assert.isNull(toCeiling(Number.NaN))
+    assert.isNull(toCeiling(Number.POSITIVE_INFINITY))
+    assert.isNull(toCeiling(CATALOGUE_CEILING_MAX + 0.5))
+  })
+
+  test('identifiants : au-delà d’une clé primaire 32 bits, ignorés', ({ assert }) => {
+    assert.deepEqual(parsePositiveIds([String(MAX_ENTITY_ID), '99999999999', '7']), [
+      MAX_ENTITY_ID,
+      7,
+    ])
+    assert.deepEqual(parsePositiveIds('2147483648'), [])
+    assert.isNull(parseProductDirectoryFilters({ categoryId: '99999999999' }).categoryId)
   })
 })

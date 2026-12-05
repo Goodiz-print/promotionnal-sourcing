@@ -3,6 +3,7 @@ import searchConfig from '#config/search'
 import MeilisearchEngine, {
   buildEmbedders,
   buildProductFilter,
+  ceilingClauses,
   buildProductSort,
   productIndexSettings,
 } from '#services/search/meilisearch_engine'
@@ -423,6 +424,23 @@ test.group('Meilisearch — recherche', (group) => {
     )
   })
 
+  test('plafonds libres : bornes incluses, en ET avec le reste', ({ assert }) => {
+    assert.deepEqual(ceilingClauses({}), [])
+    assert.deepEqual(ceilingClauses({ priceMax: null, moqMax: undefined }), [])
+    assert.deepEqual(ceilingClauses({ priceMax: 2, moqMax: 50, leadTimeMax: 14 }), [
+      'priceMin <= 2',
+      'moq <= 50',
+      'leadTimeDays <= 14',
+    ])
+    assert.deepEqual(ceilingClauses({ priceMax: Number.NaN, leadTimeMax: 10 }), [
+      'leadTimeDays <= 10',
+    ])
+    assert.equal(
+      buildProductFilter({ categoryId: 4, priceMax: 2.5, priceRanges: [{ min: 1, max: 5 }] }),
+      'categoryId = 4 AND (priceMin >= 1 AND priceMin < 5) AND priceMin <= 2.5'
+    )
+  })
+
   test('certifications (écart 4, ÉTAPE 6) : ET exact, une clause par label', ({ assert }) => {
     assert.equal(buildProductFilter({ certificationIds: [5] }), 'certificationIds = 5')
     assert.equal(
@@ -654,6 +672,51 @@ test.group('Meilisearch — recherche', (group) => {
       })
       // Une distribution de facettes ne crée ni index ni réglages.
       assert.isUndefined(stub.calls.find((entry) => entry.path.endsWith('/settings')))
+    } finally {
+      stub.restore()
+    }
+  })
+
+  test('distribution classée comme le catalogue : hybride et seuil de pertinence transmis', async ({
+    assert,
+  }) => {
+    searchConfig.embedder.enabled = true
+    const stub = stubMeilisearch()
+    try {
+      await new MeilisearchEngine().facetDistribution({
+        query: 'mug',
+        filter: {},
+        facets: ['categoryId'],
+        semanticRatio: 0.5,
+        rankingScoreThreshold: 0.3,
+      })
+
+      const call = stub.calls.find((entry) => entry.path.endsWith('/search'))!
+      assert.deepInclude(call.body as object, {
+        q: 'mug',
+        facets: ['categoryId'],
+        limit: 0,
+        hybrid: { embedder: 'default', semanticRatio: 0.5 },
+        rankingScoreThreshold: 0.3,
+      })
+    } finally {
+      stub.restore()
+    }
+  })
+
+  test('distribution sans classement demandé : mots-clés seuls, sans seuil', async ({ assert }) => {
+    searchConfig.embedder.enabled = true
+    const stub = stubMeilisearch()
+    try {
+      await new MeilisearchEngine().facetDistribution({
+        query: 'mug',
+        filter: {},
+        facets: ['categoryId'],
+      })
+
+      const body = stub.calls.find((entry) => entry.path.endsWith('/search'))!.body as object
+      assert.notProperty(body, 'hybrid')
+      assert.notProperty(body, 'rankingScoreThreshold')
     } finally {
       stub.restore()
     }

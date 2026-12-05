@@ -27,6 +27,9 @@ const NO_FILTERS: ProductDirectoryFilters = {
   attributeRanges: [],
   newOnly: false,
   ecoOnly: false,
+  priceMax: null,
+  moqMax: null,
+  leadTimeMax: null,
 }
 
 test.group('Barre de filtres certifications', (group) => {

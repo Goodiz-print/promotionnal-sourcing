@@ -7,7 +7,12 @@ import FilterableFacetsService from '#services/filterable_facets_service'
 import SearchSynonymService from '#services/search/search_synonym_service'
 import { buildSynonymMap } from '#shared/helpers/search_synonyms'
 import { SearchTaskFailedException } from '#exceptions/search_errors'
-import { ORIGIN_ZONES, PRODUCT_STOCK_STATUSES } from '#shared/types/product'
+import {
+  CATALOGUE_CEILING_FILTERS,
+  ORIGIN_ZONES,
+  PRODUCT_STOCK_STATUSES,
+  type CatalogueCeilingFilter,
+} from '#shared/types/product'
 import {
   SEARCH_ID_PAGE_SIZE,
   SEARCH_TASKS_SHOWN,
@@ -20,6 +25,7 @@ import {
   PRICE_FACET_FIELD,
   MOQ_FACET_FIELD,
   MARKING_TECHNIQUE_FACET_FIELD,
+  LEAD_TIME_FIELD,
   RELEASED_AT_FIELD,
   facetField,
   SEARCH_EMBEDDER,
@@ -220,6 +226,25 @@ function rangeFieldClause(
   return parts.length > 1 ? `(${parts.join(' OR ')})` : parts[0]
 }
 
+/** Champ d'index de chaque plafond libre. */
+const CEILING_FIELDS: Record<CatalogueCeilingFilter, string> = {
+  priceMax: PRICE_FACET_FIELD,
+  moqMax: MOQ_FACET_FIELD,
+  leadTimeMax: LEAD_TIME_FIELD,
+}
+
+/**
+ * Clauses des plafonds libres, bornes incluses (`priceMin <= 2`). Un document
+ * sans la donnée (champ `null`) ne satisfait pas la comparaison : il est écarté.
+ */
+export function ceilingClauses(filter: ProductSearchFilter): string[] {
+  return CATALOGUE_CEILING_FILTERS.flatMap((key) => {
+    const value = filter[key]
+    const valid = typeof value === 'number' && Number.isFinite(value)
+    return valid ? [`${CEILING_FIELDS[key]} <= ${value}`] : []
+  })
+}
+
 /**
  * Filtre Meilisearch d'une recherche : une clause par critère, jointes par `AND`.
  * Les valeurs sont des entiers et des booléens construits ici — jamais du texte
@@ -276,6 +301,8 @@ export function buildProductFilter(filter: ProductSearchFilter): string | undefi
   if (priceClause) clauses.push(priceClause)
   const moqClause = rangeFieldClause(MOQ_FACET_FIELD, filter.moqRanges ?? [])
   if (moqClause) clauses.push(moqClause)
+  // Plafonds libres (prix, MOQ, délai) : ET avec les tranches.
+  clauses.push(...ceilingClauses(filter))
   // Tranches d'attributs EAV (plan L125) : regroupées par slug (OU interne entre
   // tranches d'un même attribut, ET entre attributs). Champ tableau
   // `attributes.<slug>` — cf. `rangeFieldClause`.
@@ -334,20 +361,13 @@ export default class MeilisearchEngine extends SearchEngine {
   async search(request: ProductSearchRequest): Promise<ProductSearchHits> {
     // Pas de `ensureIndex` : une recherche ne crée rien. Un index absent (pas
     // encore de `search:reindex`) est une erreur que l'appelant traite en repli.
-    // Hybride seulement si le sémantique pèse et que l'embedder existe : sinon
-    // Meilisearch n'appelle pas l'API d'embeddings.
-    const hybrid =
-      request.semanticRatio > 0 && searchConfig.embedder.enabled
-        ? { embedder: SEARCH_EMBEDDER, semanticRatio: request.semanticRatio }
-        : undefined
-
     const response = await this.client.index(searchConfig.index).search(request.query, {
       filter: buildProductFilter(request.filter),
       page: request.page,
       hitsPerPage: request.perPage,
       attributesToRetrieve: ['id'],
       showRankingScore: true,
-      ...(hybrid ? { hybrid } : {}),
+      ...this.hybridOptions(request.semanticRatio),
       ...this.rankingOptions(request),
     })
 
@@ -367,6 +387,10 @@ export default class MeilisearchEngine extends SearchEngine {
       filter: buildProductFilter(request.filter),
       facets: request.facets,
       limit: 0,
+      // Classement du catalogue, quand l'appelant le demande : mêmes documents
+      // comptés que ceux que la recherche renverrait.
+      ...this.hybridOptions(request.semanticRatio ?? 0),
+      ...this.rankingOptions(request),
     })
 
     return response.facetDistribution ?? {}
@@ -452,7 +476,16 @@ export default class MeilisearchEngine extends SearchEngine {
    * classement par pertinence : sous un tri explicite (prix, nouveautés),
    * l'utilisateur demande toute la liste dans cet ordre.
    */
-  private rankingOptions(request: ProductSearchRequest) {
+  /**
+   * Recherche hybride seulement si le sémantique pèse et que l'embedder existe :
+   * sinon Meilisearch n'appelle pas l'API d'embeddings.
+   */
+  private hybridOptions(semanticRatio: number) {
+    const hybrid = semanticRatio > 0 && searchConfig.embedder.enabled
+    return hybrid ? { hybrid: { embedder: SEARCH_EMBEDDER, semanticRatio } } : {}
+  }
+
+  private rankingOptions(request: Pick<ProductSearchRequest, 'sort' | 'rankingScoreThreshold'>) {
     const sort = buildProductSort(request.sort)
     if (sort) return { sort }
     const threshold = request.rankingScoreThreshold ?? 0

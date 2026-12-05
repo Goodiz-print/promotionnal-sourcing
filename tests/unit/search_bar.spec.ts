@@ -66,4 +66,23 @@ test.group('Barre de recherche — helpers', () => {
     assert.equal(nextActiveIndex(1, 1, 3), 2)
     assert.equal(nextActiveIndex(0, 1, 0), -1)
   })
+
+  test('catalogueUrlWithSearch : `interpret` demande l’interprétation de la phrase', ({
+    assert,
+  }) => {
+    assert.equal(
+      catalogueUrlWithSearch('/fr/products?sort=newest', 'mug moins de 2 €', true),
+      '/fr/products?sort=newest&search=mug+moins+de+2+%E2%82%AC&interpret=1'
+    )
+  })
+
+  test('catalogueUrlWithSearch ne laisse jamais traîner `interpret`', ({ assert }) => {
+    // Frappe en direct après une validation : le paramètre est retiré.
+    assert.equal(
+      catalogueUrlWithSearch('/fr/products?search=mug&interpret=1', 'mug bleu'),
+      '/fr/products?search=mug+bleu'
+    )
+    // Terme vide : rien à interpréter.
+    assert.equal(catalogueUrlWithSearch('/fr/products', '  ', true), '/fr/products')
+  })
 })

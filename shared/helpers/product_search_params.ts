@@ -1,5 +1,6 @@
 import { toArray } from './collections.js'
 import {
+  CATALOGUE_CEILING_MAX,
   MOQ_BUCKETS,
   ORIGIN_ZONES,
   PRICE_BUCKETS,
@@ -33,11 +34,21 @@ export function parseSearchTerm(raw: unknown): string | null {
   return term || null
 }
 
-/** Paramètre répété ou unique d'identifiants → entiers strictement positifs. */
+/**
+ * Plus grand identifiant possible : les clés primaires sont des entiers 32 bits
+ * de PostgreSQL. Au-delà, la valeur ne désigne rien et ferait échouer toute
+ * requête qui la compare à une colonne `integer`.
+ */
+export const MAX_ENTITY_ID = 2_147_483_647
+
+/**
+ * Paramètre répété ou unique d'identifiants → entiers strictement positifs, dans
+ * les bornes d'une clé primaire (`MAX_ENTITY_ID`).
+ */
 export function parsePositiveIds(raw: unknown): number[] {
   return toArray(raw)
     .map((value) => Number.parseInt(String(value), 10))
-    .filter((value) => Number.isInteger(value) && value > 0)
+    .filter((value) => Number.isInteger(value) && value > 0 && value <= MAX_ENTITY_ID)
 }
 
 /** Paramètre répété ou unique → valeurs appartenant à l'enum fermé `allowed`. */
@@ -89,6 +100,24 @@ export function parseAttributeRanges(raw: unknown): AttributeRangeSelectionType[
   })
 }
 
+/**
+ * Plafond libre valide : nombre fini, strictement positif et au plus
+ * `CATALOGUE_CEILING_MAX`, sinon `null`. `integer` : arrondi à l'entier inférieur
+ * (quantités, jours). Sert l'URL comme la réponse du modèle d'interprétation.
+ */
+export function toCeiling(raw: number, integer = false): number | null {
+  const value = integer ? Math.floor(raw) : raw
+  const valid = Number.isFinite(value) && value > 0 && value <= CATALOGUE_CEILING_MAX
+  return valid ? value : null
+}
+
+/** Plafond libre (`priceMax`, `moqMax`, `leadTimeMax`) lu dans la query string. */
+export function parseCeiling(raw: unknown, integer = false): number | null {
+  if (typeof raw !== 'string' && typeof raw !== 'number') return null
+  if (typeof raw === 'string' && raw.trim() === '') return null
+  return toCeiling(Number(raw), integer)
+}
+
 /** Tri demandé ; valeur absente ou inconnue → tri par défaut (pertinence). */
 export function parseProductSearchSort(raw: unknown): ProductSearchSort {
   const sort = PRODUCT_SEARCH_SORTS.find((candidate) => candidate === raw)
@@ -117,5 +146,8 @@ export function parseProductDirectoryFilters(qs: QueryString): ProductDirectoryF
     attributeRanges: parseAttributeRanges(qs.attributeRanges),
     newOnly: qs.newOnly === 'true',
     ecoOnly: qs.ecoOnly === 'true',
+    priceMax: parseCeiling(qs.priceMax),
+    moqMax: parseCeiling(qs.moqMax, true),
+    leadTimeMax: parseCeiling(qs.leadTimeMax, true),
   }
 }

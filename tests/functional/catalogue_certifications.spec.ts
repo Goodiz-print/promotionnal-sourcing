@@ -140,6 +140,9 @@ test.group('Catalogue — filtre certifications (moteur)', (group) => {
       attributeRanges: [],
       newOnly: false,
       ecoOnly: false,
+      priceMax: null,
+      moqMax: null,
+      leadTimeMax: null,
       page: 1,
       perPage: 12,
     })
@@ -177,6 +180,9 @@ test.group('Catalogue — filtre certifications (moteur)', (group) => {
       attributeRanges: [],
       newOnly: false,
       ecoOnly: false,
+      priceMax: null,
+      moqMax: null,
+      leadTimeMax: null,
       page: 1,
       perPage: 12,
     })

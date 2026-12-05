@@ -18,7 +18,15 @@ import Anthropic from '@anthropic-ai/sdk'
 import aiConfig from '#config/ai'
 import { Container } from '@adonisjs/core/container'
 import type { ApplicationService } from '@adonisjs/core/types'
-import AiProvider, { IMAGE_DESCRIPTION_DRIVERS, TRANSLATION_DRIVERS } from '#providers/ai_provider'
+import AiProvider, {
+  IMAGE_DESCRIPTION_DRIVERS,
+  SEARCH_INTERPRETER_DRIVERS,
+  TRANSLATION_DRIVERS,
+} from '#providers/ai_provider'
+import SearchQueryInterpreter from '#services/search/query_interpreter/search_query_interpreter'
+import MistralSearchQueryInterpreter from '#services/search/query_interpreter/mistral_search_query_interpreter'
+import ClaudeSearchQueryInterpreter from '#services/search/query_interpreter/claude_search_query_interpreter'
+import SearchInterpretationCache from '#services/search/search_interpretation_cache'
 import TranslationProvider from '#services/translation/translation_provider'
 import MistralTranslationProvider from '#services/translation/mistral_translation_provider'
 import ClaudeTranslationProvider from '#services/translation/claude_translation_provider'
@@ -93,6 +101,15 @@ test.group('Conteneur IoC — câblage des dépendances', () => {
         await container.make(ImageDescriptionProvider),
         IMAGE_DESCRIPTION_DRIVERS[provider]
       )
+      assert.instanceOf(
+        await container.make(SearchQueryInterpreter),
+        SEARCH_INTERPRETER_DRIVERS[provider]
+      )
+      // Le cache des interprétations est un singleton : une seule instance.
+      assert.strictEqual(
+        await container.make(SearchInterpretationCache),
+        await container.make(SearchInterpretationCache)
+      )
     })
   })
 
@@ -103,6 +120,9 @@ test.group('Conteneur IoC — câblage des dépendances', () => {
     assert.strictEqual(IMAGE_DESCRIPTION_DRIVERS.claude, ClaudeImageDescriptionProvider)
     assert.strictEqual(TRANSLATION_DRIVERS.mistral, MistralTranslationProvider)
     assert.strictEqual(IMAGE_DESCRIPTION_DRIVERS.mistral, MistralImageDescriptionProvider)
+    assert.sameMembers(Object.keys(SEARCH_INTERPRETER_DRIVERS), [...LLM_PROVIDERS])
+    assert.strictEqual(SEARCH_INTERPRETER_DRIVERS.claude, ClaudeSearchQueryInterpreter)
+    assert.strictEqual(SEARCH_INTERPRETER_DRIVERS.mistral, MistralSearchQueryInterpreter)
   })
 
   test('résout les drivers Claude avec le client Anthropic, même sans clé', async ({ assert }) => {

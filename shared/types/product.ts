@@ -279,7 +279,30 @@ export type ProductDirectoryFilters = {
   // Filtre dérivé « Éco-responsable » (écart 4) : ne garde que les produits
   // `is_eco`. `false` = pas de filtre éco.
   ecoOnly: boolean
+  // Plafonds libres (lot 2 de la recherche) : « moins de 2 € », « à partir de 50
+  // pièces », « livré sous 10 jours ». Bornes **incluses**, `null` = pas de plafond.
+  // Posés par l'interprétation de la requête ou par l'URL ; indépendants des
+  // tranches à buckets (`priceBuckets`, `moqBuckets`), avec lesquelles ils se
+  // combinent en ET.
+  priceMax: number | null
+  moqMax: number | null
+  leadTimeMax: number | null
 }
+
+/**
+ * Plus grand plafond accepté : au-delà, la valeur n'a pas de sens métier et
+ * déborderait les colonnes entières de PostgreSQL (`min_quantity`,
+ * `lead_time_days`). Une valeur supérieure est ignorée.
+ */
+export const CATALOGUE_CEILING_MAX = 1_000_000_000
+
+/** Plafonds libres du catalogue : prix du premier palier, MOQ, délai de production (jours). */
+export const CATALOGUE_CEILING_FILTERS = ['priceMax', 'moqMax', 'leadTimeMax'] as const
+
+export type CatalogueCeilingFilter = (typeof CATALOGUE_CEILING_FILTERS)[number]
+
+/** Les plafonds libres d'une recherche, tels que les portent filtres d'URL et filtre du moteur. */
+export type CatalogueCeilings = Record<CatalogueCeilingFilter, number | null>
 
 /**
  * Facettes exposées à la barre de filtres : catégories disponibles + attributs

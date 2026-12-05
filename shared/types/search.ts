@@ -219,6 +219,14 @@ export interface ProductSearchFilter {
    * `is_eco`. Absent/`false` = pas de filtre éco.
    */
   isEco?: boolean
+  /**
+   * Plafonds libres, bornes **incluses** (`priceMin <= priceMax`, `moq <= moqMax`,
+   * `leadTimeDays <= leadTimeMax`). Un produit sans la donnée est écarté.
+   * Absent/`null` = pas de plafond.
+   */
+  priceMax?: number | null
+  moqMax?: number | null
+  leadTimeMax?: number | null
 }
 
 /**
@@ -291,6 +299,12 @@ export const MOQ_FACET_FIELD = 'moq'
  * facettable (distribution par technique), comme les certifications.
  */
 export const MARKING_TECHNIQUE_FACET_FIELD = 'markingTechniqueIds'
+
+/** Champ d'index de la catégorie : filtrable, et facettable pour les catégories suggérées. */
+export const CATEGORY_FACET_FIELD = 'categoryId'
+
+/** Champ d'index du délai de production en jours (`products.lead_time_days`), filtrable. */
+export const LEAD_TIME_FIELD = 'leadTimeDays'
 
 /** Champ d'index de la date de sortie (timestamp Unix), filtrable et triable. */
 export const RELEASED_AT_FIELD = 'releasedAt'
@@ -386,6 +400,13 @@ export interface FacetDistributionRequest {
   filter: ProductSearchFilter
   /** Champs de facette demandés (`attributes.color`…), via `facetField`. */
   facets: string[]
+  /**
+   * Classement du catalogue à reproduire (catégories suggérées) : poids du
+   * sémantique et seuil de pertinence. Les documents que le seuil écarte ne sont
+   * pas comptés. Absents : distribution par mots-clés seuls, sans seuil.
+   */
+  semanticRatio?: number
+  rankingScoreThreshold?: number
 }
 
 /** Requête envoyée au moteur (`SearchEngine#search`). */

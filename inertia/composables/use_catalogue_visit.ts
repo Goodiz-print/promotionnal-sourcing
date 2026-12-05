@@ -1,7 +1,10 @@
 import { router } from '@inertiajs/vue3'
 import { urlFor } from '~/client'
 import type { ProductDirectoryFilters } from '#shared/types/product'
-import { DEFAULT_PRODUCT_SEARCH_SORT, type ProductSearchSort } from '#shared/types/search'
+import type { ProductSearchSort } from '#shared/types/search'
+import { catalogueQuery } from '#shared/helpers/catalogue_filters'
+
+export { catalogueQuery }
 
 /** Composant Inertia de la page catalogue. */
 export const CATALOGUE_PAGE = 'products/index'
@@ -23,44 +26,9 @@ export const CATALOGUE_PARTIAL_PROPS = [
   'markingFacet',
   'numericFacets',
   'enumFacets',
+  'searchChips',
+  'searchFallback',
 ]
-
-/** Liste non vide, ou `undefined` pour laisser le paramètre hors de l'URL. */
-function listParam<T>(values: readonly T[]): T[] | undefined {
-  return values.length > 0 ? [...values] : undefined
-}
-
-/** `'true'` pour un interrupteur actif, sinon rien dans l'URL. */
-function flagParam(value: boolean): 'true' | undefined {
-  return value ? 'true' : undefined
-}
-
-/**
- * Paramètres d'URL du catalogue pour ces filtres : seuls les filtres posés
- * apparaissent. Tranches EAV encodées `slug:min:max` (borne vide = ouverte).
- */
-export function catalogueQuery(filters: ProductDirectoryFilters, sort: ProductSearchSort) {
-  return {
-    search: filters.search || undefined,
-    categoryId: filters.categoryId ?? undefined,
-    madeInEurope: flagParam(filters.madeInEurope),
-    attributeValueIds: listParam(filters.attributeValueIds),
-    certificationIds: listParam(filters.certificationIds),
-    markingTechniqueIds: listParam(filters.markingTechniqueIds),
-    originZones: listParam(filters.originZones),
-    stockStatuses: listParam(filters.stockStatuses),
-    priceBuckets: listParam(filters.priceBuckets),
-    moqBuckets: listParam(filters.moqBuckets),
-    attributeRanges: listParam(
-      filters.attributeRanges.map(
-        (range) => `${range.slug}:${range.minValue ?? ''}:${range.maxValue ?? ''}`
-      )
-    ),
-    newOnly: flagParam(filters.newOnly),
-    ecoOnly: flagParam(filters.ecoOnly),
-    sort: sort === DEFAULT_PRODUCT_SEARCH_SORT ? undefined : sort,
-  }
-}
 
 /** Options d'une visite du catalogue. */
 export interface CatalogueVisit {

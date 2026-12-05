@@ -267,6 +267,19 @@ export interface Registry {
       rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/search_preview_controller').default['show']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
+  'search.suggestions': {
+    methods: ["GET","HEAD"]
+    pattern: '/:locale/search/suggestions'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { locale: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/search_suggestions_controller').default['show']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/search_suggestions_controller').default['show']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/search_suggestions_controller').default['show']>>>
+    }
+  }
   'ads.click': {
     methods: ["GET","HEAD"]
     pattern: '/:locale/ads/click/:id'

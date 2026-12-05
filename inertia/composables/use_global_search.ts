@@ -3,6 +3,7 @@ import { router, usePage } from '@inertiajs/vue3'
 import { urlFor } from '~/client'
 import { useI18n } from '~/i18n'
 import { useSearchPreview } from '~/composables/use_search_preview'
+import { useSearchSuggestions } from '~/composables/use_search_suggestions'
 import { useTypingPause } from '~/composables/use_typing_pause'
 import { CATALOGUE_PAGE, CATALOGUE_PARTIAL_PROPS } from '~/composables/use_catalogue_visit'
 import {
@@ -11,6 +12,8 @@ import {
   normalizeSearchTerm,
   searchTermFromUrl,
 } from '#shared/helpers/search_bar'
+import { shouldInterpretQuery } from '#shared/helpers/search_interpretation'
+import { SEARCH_INTERPRET_PARAM } from '#shared/types/search_interpretation'
 
 /** Pause de frappe avant de lancer la recherche en direct. */
 export const SEARCH_DEBOUNCE_MS = 300
@@ -27,13 +30,22 @@ function useCatalogueNavigation(term: Ref<string>) {
   const onCatalogue = computed(() => page.component === CATALOGUE_PAGE)
   const indexUrl = () => urlFor('products.index', { locale: locale.value })
 
-  function catalogueUrl(): string {
-    return catalogueUrlWithSearch(onCatalogue.value ? (page.url ?? '') : indexUrl(), term.value)
+  function catalogueUrl(interpret = false): string {
+    const current = onCatalogue.value ? (page.url ?? '') : indexUrl()
+    return catalogueUrlWithSearch(current, term.value, interpret)
   }
 
-  function refresh() {
+  /**
+   * Validation d'une phrase : on demande au serveur d'en extraire les filtres
+   * (`interpret=1`), si la fonction est active et que la requête s'y prête.
+   * Jamais pendant la frappe.
+   */
+  const interprets = () =>
+    Boolean(page.props.searchInterpretation) && shouldInterpretQuery(term.value)
+
+  function refresh(validated = false) {
     router.get(
-      catalogueUrl(),
+      catalogueUrl(validated && interprets()),
       {},
       { preserveState: true, preserveScroll: true, replace: true, only: CATALOGUE_PARTIAL_PROPS }
     )
@@ -41,13 +53,14 @@ function useCatalogueNavigation(term: Ref<string>) {
 
   function open() {
     const search = normalizeSearchTerm(term.value)
-    router.get(indexUrl(), search ? { search } : {})
+    const interpret = interprets() ? { [SEARCH_INTERPRET_PARAM]: '1' } : {}
+    router.get(indexUrl(), search ? { search, ...interpret } : {})
   }
 
   /** Terme porté par l'URL courante (aucun hors du catalogue). */
   const termFromUrl = () => (onCatalogue.value ? searchTermFromUrl(page.url ?? '') : '')
 
-  return { page, onCatalogue, termFromUrl, catalogueUrl, refresh, open }
+  return { page, onCatalogue, termFromUrl, catalogueUrl, interprets, refresh, open }
 }
 
 /**
@@ -81,8 +94,9 @@ function followUrl(term: Ref<string>, termFromUrl: () => string, isTyping: () =>
 export function useGlobalSearch(previewOnly = false) {
   const { locale } = useI18n()
   const preview = useSearchPreview(() => locale.value)
+  const suggestions = useSearchSuggestions(() => locale.value)
   const term = ref('')
-  const { page, onCatalogue, termFromUrl, catalogueUrl, refresh, open } =
+  const { page, onCatalogue, termFromUrl, catalogueUrl, interprets, refresh, open } =
     useCatalogueNavigation(term)
   term.value = termFromUrl()
   const liveGrid = computed(() => onCatalogue.value && !previewOnly)
@@ -102,13 +116,21 @@ export function useGlobalSearch(previewOnly = false) {
     typing.schedule()
   }
 
-  /** Validation (Entrée, loupe) : recherche immédiate dans le catalogue. */
+  /**
+   * Validation (Entrée, loupe) : recherche immédiate dans le catalogue. C'est le
+   * seul moment où une phrase est interprétée, et où le terme rejoint les
+   * recherches récentes.
+   */
   function submit() {
     typing.cancel()
     preview.clear()
-    if (onCatalogue.value) refresh()
+    // Phrase interprétée d'un utilisateur connecté : son journal gardera le terme
+    // résiduel. Mémoriser aussi la phrase ici la ferait apparaître en double.
+    const journalled = suggestions.authenticated.value && interprets()
+    if (!journalled) suggestions.remember(term.value)
+    if (onCatalogue.value) refresh(true)
     else open()
   }
 
-  return { term, liveGrid, preview, onInput, submit, catalogueUrl }
+  return { term, liveGrid, preview, suggestions, onInput, submit, catalogueUrl }
 }

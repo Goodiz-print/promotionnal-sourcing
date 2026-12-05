@@ -5,6 +5,7 @@ import {
   estimateLlmCost,
   imageQuerySchema,
   llmApiKey,
+  mistralUsage,
   pickTranslations,
   resolveLlmProvider,
   translationSchema,
@@ -164,5 +165,22 @@ test.group('resolveLlmProvider', () => {
     const provider = resolveLlmProvider({ claude: undefined, mistral: undefined })
     assert.equal(provider, 'claude')
     assert.isUndefined(llmApiKey({ provider, claude: {}, mistral: {} }))
+  })
+})
+
+test.group('mistralUsage', () => {
+  test('rend les tokens de la réponse', ({ assert }) => {
+    assert.deepEqual(mistralUsage({ usage: { promptTokens: 180, completionTokens: 35 } }), {
+      promptTokens: 180,
+      completionTokens: 35,
+    })
+  })
+
+  test('zéro quand l’API ne donne pas (tous) les compteurs', ({ assert }) => {
+    assert.deepEqual(mistralUsage({}), { promptTokens: 0, completionTokens: 0 })
+    assert.deepEqual(mistralUsage({ usage: { promptTokens: 12 } }), {
+      promptTokens: 12,
+      completionTokens: 0,
+    })
   })
 })
