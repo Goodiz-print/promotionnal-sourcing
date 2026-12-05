@@ -140,10 +140,10 @@ test.group('Recherche par image — vrai modèle local et vrai Meilisearch', (gr
 
     await page.getByText('Résultats visuellement proches de votre photo.').waitFor()
     await waitForFirst(page, RED)
-    // Les fiches à image vectorisée passent devant ; celles sans image suivent
-    // (aucun seuil de score tant que la distribution n'est pas mesurée).
+    // Seules les fiches à image vectorisée sortent : les neuf autres du seed,
+    // sans image, ne sont pas ajoutées à la suite.
     const ranked = await gridSlugs(page)
-    assert.sameMembers(ranked.slice(0, 3), [RED, BLUE, GREEN])
+    assert.sameMembers(ranked, [RED, BLUE, GREEN])
     assert.isNull(param(page, 'search'))
 
     await page.reload()
@@ -182,6 +182,6 @@ test.group('Recherche par image — vrai modèle local et vrai Meilisearch', (gr
     assert.equal(await searchField(page).inputValue(), 'rouge')
     const reloaded = await gridSlugs(page)
     assert.equal(reloaded[0], RED)
-    assert.sameMembers(reloaded.slice(0, 3), [RED, BLUE, GREEN])
+    assert.sameMembers(reloaded, [RED, BLUE, GREEN])
   }).skip(SKIPPED, SKIP_REASON)
 })

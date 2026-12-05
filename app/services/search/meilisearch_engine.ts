@@ -40,7 +40,11 @@ import {
   type ProductSearchHits,
   type ProductSearchRequest,
 } from '#shared/types/search'
-import { IMAGE_EMBEDDER, type ImageEmbedderConfig } from '#shared/types/image_search'
+import {
+  IMAGE_EMBEDDER,
+  IMAGE_VECTOR_FIELD,
+  type ImageEmbedderConfig,
+} from '#shared/types/image_search'
 
 /** Texte vectorisé : `embeddingText` de chaque document, rien d'autre. */
 const DOCUMENT_TEMPLATE = '{{ doc.embeddingText }}'
@@ -156,6 +160,20 @@ export function buildHybridOptions(
   return {}
 }
 
+/**
+ * Filtre d'une recherche : celui du catalogue, restreint aux fiches à image
+ * vectorisée quand la recherche part d'une photo (`vector`). Sans cette clause,
+ * Meilisearch complète la liste avec les fiches sans vecteur, sans rapport.
+ */
+export function buildSearchFilter(
+  request: Pick<ProductSearchRequest, 'vector' | 'filter'>
+): string | undefined {
+  const catalogue = buildProductFilter(request.filter)
+  if (!request.vector) return catalogue
+  const withImage = `${IMAGE_VECTOR_FIELD} = true`
+  return catalogue ? `${catalogue} AND ${withImage}` : withImage
+}
+
 /** Réglages de l'index qui dépendent de la base (référentiel du catalogue). */
 export interface ProductIndexSettingsInput {
   /** Slugs des attributs filtrables (`category_attributes.is_filter`). */
@@ -243,6 +261,8 @@ export function productIndexSettings(input: ProductIndexSettingsInput = {}): Set
       MARKING_TECHNIQUE_FACET_FIELD,
       // Délai de production (jours) : filtre « livré en moins de N jours ».
       'leadTimeDays',
+      // Fiches à image vectorisée : seules candidates d'une recherche par photo.
+      IMAGE_VECTOR_FIELD,
       ...facetSlugs.map(facetField),
     ],
     // Les facettes prix/MOQ sont transverses (tout le catalogue) : la distribution
@@ -438,7 +458,7 @@ export default class MeilisearchEngine extends SearchEngine {
     // Pas de `ensureIndex` : une recherche ne crée rien. Un index absent (pas
     // encore de `search:reindex`) est une erreur que l'appelant traite en repli.
     const response = await this.client.index(searchConfig.index).search(request.query, {
-      filter: buildProductFilter(request.filter),
+      filter: buildSearchFilter(request),
       page: request.page,
       hitsPerPage: request.perPage,
       attributesToRetrieve: ['id'],

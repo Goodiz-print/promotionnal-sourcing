@@ -156,6 +156,11 @@ export interface ProductSearchDocument {
    * Meilisearch à partir de `embeddingText`.
    */
   _vectors?: { image: number[][] | null }
+  /**
+   * La fiche a au moins une image vectorisée (`IMAGE_VECTOR_FIELD`) : filtre des
+   * recherches par photo. Absent quand la similarité visuelle est éteinte.
+   */
+  hasImageVector?: boolean
 }
 
 /** Résultat d'une synchronisation de produits vers l'index. */

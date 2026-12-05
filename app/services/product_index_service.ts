@@ -255,7 +255,8 @@ export default class ProductIndexService {
   /**
    * Ajoute à chaque document les vecteurs de ses images (embedder `image`,
    * `userProvided` — ADR 0007). `null` pour un produit sans image vectorisée :
-   * l'embedder exige que chaque document se prononce. Similarité éteinte : les
+   * l'embedder exige que chaque document se prononce ; `hasImageVector` l'écarte
+   * alors des recherches par photo. Similarité éteinte : les
    * documents sont rendus tels quels.
    */
   private async withImageVectors(
@@ -264,10 +265,14 @@ export default class ProductIndexService {
     if (!this.imageEmbeddings.enabled) return documents
 
     const vectors = await this.imageEmbeddings.vectorsFor(documents.map((document) => document.id))
-    return documents.map((document) => ({
-      ...document,
-      _vectors: { image: vectors.get(document.id) ?? null },
-    }))
+    return documents.map((document) => {
+      const image = vectors.get(document.id) ?? null
+      return {
+        ...document,
+        _vectors: { image },
+        hasImageVector: image !== null && image.length > 0,
+      }
+    })
   }
 
   /**

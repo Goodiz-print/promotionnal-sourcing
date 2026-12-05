@@ -5,6 +5,7 @@ import MeilisearchEngine, {
   buildHybridOptions,
   withRemovedEmbedders,
   buildProductFilter,
+  buildSearchFilter,
   supplierClauses,
   ceilingClauses,
   buildProductSort,
@@ -429,6 +430,20 @@ test.group('Meilisearch — recherche', (group) => {
     }
   })
 
+  test('recherche par photo : seules les fiches à image vectorisée sont candidates', ({
+    assert,
+  }) => {
+    assert.equal(buildSearchFilter({ vector: [0.1], filter: {} }), 'hasImageVector = true')
+    assert.equal(
+      buildSearchFilter({ vector: [0.1], filter: { categoryId: 4 } }),
+      'categoryId = 4 AND hasImageVector = true'
+    )
+    // Recherche par texte : le filtre du catalogue, inchangé.
+    assert.isUndefined(buildSearchFilter({ filter: {} }))
+    assert.equal(buildSearchFilter({ filter: { categoryId: 4 } }), 'categoryId = 4')
+    assert.include(productIndexSettings().filterableAttributes ?? [], 'hasImageVector')
+  })
+
   test('le filtre combine les critères en ET, une clause par valeur de facette', ({ assert }) => {
     assert.isUndefined(buildProductFilter({}))
     assert.isUndefined(buildProductFilter({ categoryId: null, attributeValueIds: [] }))
@@ -694,7 +709,7 @@ test.group('Meilisearch — recherche', (group) => {
       const call = stub.calls.find((entry) => entry.path.endsWith('/search'))!
       assert.deepInclude(call.body as object, {
         q: '',
-        filter: 'categoryId = 2',
+        filter: 'categoryId = 2 AND hasImageVector = true',
         vector: [0.1, 0.2, 0.3],
         hybrid: { embedder: IMAGE_EMBEDDER, semanticRatio: 1 },
         rankingScoreThreshold: 0.6,

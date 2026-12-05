@@ -36,6 +36,13 @@ export const IMAGE_SEARCH_SESSION_TTL_MINUTES = 60
 /** Nom du second embedder Meilisearch, en source `userProvided` (ADR 0007). */
 export const IMAGE_EMBEDDER = 'image'
 
+/**
+ * Champ booléen du document : la fiche a au moins une image vectorisée. Une
+ * recherche par photo filtre dessus, sans quoi Meilisearch ajoute à la suite des
+ * résultats les fiches sans vecteur, que rien ne rapproche de la photo.
+ */
+export const IMAGE_VECTOR_FIELD = 'hasImageVector'
+
 /** Dimension des vecteurs d'image (Mistral Multimodal Embed : 1024). */
 export const IMAGE_EMBEDDING_DIMENSIONS = 1024
 
