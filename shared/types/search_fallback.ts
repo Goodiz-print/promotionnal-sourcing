@@ -33,6 +33,12 @@ export type SearchRelaxationType = {
   count: number
 }
 
+/** Une variante d'une recherche sans résultat : les mêmes filtres moins un (ou moins tous). */
+export interface RelaxationVariant {
+  chip: SearchFilterChipType | null
+  filters: ProductDirectoryFilters
+}
+
 /** Nombre de produits d'une catégorie dans la distribution du moteur. */
 export interface CategoryCount {
   categoryId: number

@@ -85,6 +85,23 @@ test.group('Recherche — zéro résultat (ProductSearchService)', (group) => {
     )
   })
 
+  test('relaxations compte par mots-clés seuls, même quand la recherche est hybride', async ({
+    assert,
+    cleanup,
+  }) => {
+    const embedder = searchConfig.embedder.enabled
+    cleanup(() => void (searchConfig.embedder.enabled = embedder))
+    searchConfig.embedder.enabled = true
+    const filters = filtersWith({ priceMax: 0.1, ecoOnly: true })
+    const search = await service()
+
+    await search.relaxations(filters, await chipsOf(filters))
+
+    // Aucune vectorisation de la requête pour de simples comptages.
+    assert.lengthOf(handle.engine.requests, 3)
+    assert.isTrue(handle.engine.requests.every((request) => request.semanticRatio === 0))
+  })
+
   test('relaxations : rien à relâcher sans filtre, sans terme ou sans moteur', async ({
     assert,
   }) => {

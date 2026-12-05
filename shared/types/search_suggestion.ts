@@ -13,7 +13,8 @@ export const RECENT_SEARCHES_STORAGE_KEY = 'search:recent'
 export const POPULAR_SEARCH_WINDOW_DAYS = 30
 
 /**
- * Nombre minimal de **sessions distinctes** pour qu'un terme soit « populaire » :
+ * Nombre minimal de **visiteurs distincts** (compte, ou session pour un anonyme)
+ * pour qu'un terme soit « populaire » :
  * un terme saisi par une ou deux personnes (qui peut contenir une donnée
  * personnelle) n'est jamais montré aux autres.
  */

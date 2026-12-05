@@ -161,6 +161,30 @@ test.group('Recherche — suggestions (service)', (group) => {
     assert.deepEqual(await suggestions.popular('fr'), ['tote bag'])
   })
 
+  test('refreshPopular : une même personne sur plusieurs sessions ne compte qu’une fois', async ({
+    assert,
+  }) => {
+    const [buyer, ...others] = await UserFactory.createMany(POPULAR_SEARCH_MIN_SESSIONS)
+    await logSearches([
+      // Un seul compte, autant de sessions que le seuil (reconnexions, autres appareils).
+      ...sessions('client dupont sarl', POPULAR_SEARCH_MIN_SESSIONS, { userId: buyer.id }),
+      // Le même compte et des anonymes : un visiteur de moins que le seuil.
+      ...sessions('presque populaire', 3, { userId: buyer.id }),
+      ...sessions('presque populaire', POPULAR_SEARCH_MIN_SESSIONS - 2),
+      // Autant de comptes distincts que le seuil.
+      ...[buyer, ...others].map((user, index) => ({
+        query: 'gourde',
+        userId: user.id,
+        sessionKey: `gourde-${index}`,
+      })),
+    ])
+    const suggestions = await service()
+
+    await suggestions.refreshPopular()
+
+    assert.deepEqual(await suggestions.popular('fr'), ['gourde'])
+  })
+
   test('refreshPopular agrège par langue', async ({ assert }) => {
     const enough = POPULAR_SEARCH_MIN_SESSIONS
     await logSearches([

@@ -4,7 +4,7 @@ import {
   type CatalogueCeilingFilter,
   type ProductDirectoryFilters,
 } from '../types/product.js'
-import { SEARCH_RELAXATION_LIMIT } from '../types/search_fallback.js'
+import { SEARCH_RELAXATION_LIMIT, type RelaxationVariant } from '../types/search_fallback.js'
 import type {
   SearchChipKind,
   SearchFilterChipType,
@@ -109,12 +109,6 @@ export function withoutChip(
   const list = ID_LIST_CHIPS.find((candidate) => candidate.kind === removed.kind)
   if (!list) return filters
   return { ...filters, [list.key]: filters[list.key].filter((id) => String(id) !== removed.value) }
-}
-
-/** Une variante d'une recherche sans résultat : les mêmes filtres moins un (ou moins tous). */
-export interface RelaxationVariant {
-  chip: SearchFilterChipType | null
-  filters: ProductDirectoryFilters
 }
 
 /**

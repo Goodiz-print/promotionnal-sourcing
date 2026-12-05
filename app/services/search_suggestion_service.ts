@@ -12,8 +12,9 @@ const SOURCE = 'catalogue'
 
 /**
  * Agrégat des recherches populaires : par langue, les termes du catalogue qui ont
- * trouvé des résultats, comptés en visiteurs distincts (empreinte de session, ou
- * compte à défaut) ; seuls ceux qui atteignent le seuil sont classés, et les
+ * trouvé des résultats, comptés en visiteurs distincts — le **compte** quand la
+ * recherche est connectée (une même personne sur cinq sessions ou appareils ne
+ * compte qu'une fois), l'empreinte de session pour un anonyme ; seuls ceux qui atteignent le seuil sont classés, et les
  * premiers de chaque langue gardés. Paramètres : date du calcul, source, début de
  * la fenêtre, seuil de sessions, nombre de termes gardés.
  */
@@ -27,7 +28,7 @@ const REFRESH_POPULAR_SQL = `
            ) as position
     from (
       select locale, query,
-             count(distinct coalesce(session_key, 'user:' || user_id)) as sessions_count
+             count(distinct coalesce('user:' || user_id, session_key)) as sessions_count
       from search_events
       where source = ?
         and query is not null
@@ -81,7 +82,7 @@ export default class SearchSuggestionService {
   /**
    * Recalcule l'agrégat depuis le journal : par langue, les termes du catalogue
    * qui ont trouvé des résultats et qu'au moins `POPULAR_SEARCH_MIN_SESSIONS`
-   * visiteurs distincts (session, ou compte à défaut) ont saisis sur la fenêtre ;
+   * visiteurs distincts (compte, ou session pour un anonyme) ont saisis sur la fenêtre ;
    * les `POPULAR_SEARCHES_KEPT` premiers par langue sont gardés. La table est
    * remplacée dans une transaction : un terme qui n'est plus populaire disparaît.
    * Renvoie le nombre de termes gardés.

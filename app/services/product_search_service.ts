@@ -118,7 +118,8 @@ export default class ProductSearchService {
   /**
    * Filtres qu'on peut relâcher quand la recherche ne trouve rien : pour chaque
    * variante (un filtre retiré — `relaxationVariants`), le nombre de résultats
-   * qu'elle donnerait, par un comptage du moteur. Seules les variantes qui
+   * qu'elle donnerait, par un comptage du moteur en mots-clés seuls (`count`).
+   * Seules les variantes qui
    * trouvent quelque chose sont rendues, la plus fournie d'abord. Moteur
    * indisponible : liste vide.
    */
@@ -204,10 +205,17 @@ export default class ProductSearchService {
     }
   }
 
-  /** Nombre de résultats de `query` avec ces filtres (0 si le moteur ne répond pas). */
+  /**
+   * Nombre de produits qui contiennent les mots de `query` avec ces filtres (0 si
+   * le moteur ne répond pas). **Mots-clés seuls** : une recherche sans résultat en
+   * lance jusqu'à neuf, à chaque pause de frappe sur le catalogue — en hybride,
+   * chacune ferait vectoriser la requête par l'embedder. Le compteur est donc un
+   * plancher : la recherche relâchée, hybride, peut trouver davantage.
+   */
   private async count(query: string, filters: ProductDirectoryFilters): Promise<number> {
     const hits = await this.query({
       ...this.rankedRequest(query),
+      semanticRatio: 0,
       filter: this.engineFilter(filters),
       page: 1,
       perPage: 1,

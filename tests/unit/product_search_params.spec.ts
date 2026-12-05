@@ -8,6 +8,7 @@ import {
   parseProductDirectoryFilters,
   parseProductSearchSort,
   parseSearchTerm,
+  MAX_ENTITY_ID,
   parseCeiling,
   toCeiling,
 } from '#shared/helpers/product_search_params'
@@ -163,5 +164,14 @@ test.group('Paramètres du catalogue — lecture tolérante', () => {
     assert.isNull(toCeiling(Number.NaN))
     assert.isNull(toCeiling(Number.POSITIVE_INFINITY))
     assert.isNull(toCeiling(CATALOGUE_CEILING_MAX + 0.5))
+  })
+
+  test('identifiants : au-delà d’une clé primaire 32 bits, ignorés', ({ assert }) => {
+    assert.deepEqual(parsePositiveIds([String(MAX_ENTITY_ID), '99999999999', '7']), [
+      MAX_ENTITY_ID,
+      7,
+    ])
+    assert.deepEqual(parsePositiveIds('2147483648'), [])
+    assert.isNull(parseProductDirectoryFilters({ categoryId: '99999999999' }).categoryId)
   })
 })

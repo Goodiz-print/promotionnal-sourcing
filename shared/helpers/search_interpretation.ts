@@ -184,9 +184,26 @@ const union = <T>(current: readonly T[], added: readonly T[]): T[] => [
 ]
 
 /**
+ * Facettes d'attributs à garder quand l'interprétation désigne la catégorie
+ * `extractedCategoryId` : elles sont propres à une catégorie, donc écartées si la
+ * phrase en désigne une autre que celle des filtres ; gardées sinon.
+ */
+function categoryFacets(
+  filters: ProductDirectoryFilters,
+  extractedCategoryId: number | null
+): Pick<ProductDirectoryFilters, 'attributeValueIds' | 'attributeRanges'> {
+  const changed = extractedCategoryId !== null && extractedCategoryId !== filters.categoryId
+  return {
+    attributeValueIds: changed ? [] : filters.attributeValueIds,
+    attributeRanges: changed ? [] : filters.attributeRanges,
+  }
+}
+
+/**
  * Filtres du catalogue après interprétation : le terme devient le terme résiduel,
  * les filtres extraits s'ajoutent à ceux déjà posés (les listes sont réunies, une
- * valeur extraite remplace la valeur scalaire en place). Une interprétation sans
+ * valeur extraite remplace la valeur scalaire en place ; une catégorie différente
+ * écarte les facettes d'attributs de l'ancienne). Une interprétation sans
  * aucun filtre ne change rien : le terme saisi est gardé tel quel.
  */
 export function applyInterpretation(
@@ -196,15 +213,17 @@ export function applyInterpretation(
   if (!interpretation || !hasInterpretedFilters(interpretation)) return filters
 
   const extracted = interpretation.filters
+  const facets = categoryFacets(filters, extracted.categoryId)
   return {
     ...filters,
     search: interpretation.term || null,
+    attributeRanges: facets.attributeRanges,
     categoryId: extracted.categoryId ?? filters.categoryId,
     priceMax: extracted.priceMax ?? filters.priceMax,
     moqMax: extracted.moqMax ?? filters.moqMax,
     leadTimeMax: extracted.leadTimeMax ?? filters.leadTimeMax,
     originZones: union(filters.originZones, extracted.originZones),
-    attributeValueIds: union(filters.attributeValueIds, extracted.attributeValueIds),
+    attributeValueIds: union(facets.attributeValueIds, extracted.attributeValueIds),
     certificationIds: union(filters.certificationIds, extracted.certificationIds),
     markingTechniqueIds: union(filters.markingTechniqueIds, extracted.markingTechniqueIds),
     ecoOnly: filters.ecoOnly || extracted.ecoOnly,

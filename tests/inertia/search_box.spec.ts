@@ -483,5 +483,38 @@ describe('SearchBox', () => {
       expect(get).toHaveBeenCalledWith('/fr/products.index', { search: PHRASE })
       wrapper.unmount()
     })
+
+    it('connecté : la phrase interprétée n’est pas mémorisée ici (le journal gardera le terme résiduel)', async () => {
+      page.props.searchInterpretation = true
+      page.props.user = { id: 7 }
+      // Le journal du compte ne contient que le terme résiduel.
+      respondWith(PREVIEW, true, { authenticated: true, recent: ['mug céramique'], popular: [] })
+      const wrapper = mountBox()
+
+      await type(wrapper, PHRASE)
+      await wrapper.get('form').trigger('submit')
+      await wrapper.get('button[aria-label="Effacer la recherche"]').trigger('click')
+      await wrapper.get('input').trigger('focusin')
+      await flushPromises()
+
+      // Une seule entrée, pas la phrase et son terme résiduel côte à côte.
+      expect(wrapper.findAll('[role="option"]').map((option) => option.text())).toEqual([
+        'mug céramique',
+      ])
+      wrapper.unmount()
+    })
+
+    it('anonyme : la phrase interprétée reste mémorisée par le navigateur', async () => {
+      page.props.searchInterpretation = true
+      const wrapper = mountBox()
+
+      await type(wrapper, PHRASE)
+      await wrapper.get('form').trigger('submit')
+
+      expect(JSON.parse(window.localStorage.getItem(RECENT_SEARCHES_STORAGE_KEY)!)).toEqual([
+        PHRASE,
+      ])
+      wrapper.unmount()
+    })
   })
 })

@@ -63,12 +63,27 @@ export default class SearchInterpretationService {
     const cached = this.cache.get(key)
     if (cached) return cached
 
-    // Débit dépassé : `attempt` ne lance pas l'appel, la recherche simple est servie.
-    const interpretation = await limiter
-      .use(SEARCH_INTERPRETATION_RATE)
-      .attempt(visitor, () => this.callInterpreter(query, locale))
+    const interpretation = await this.throttled(visitor, () => this.callInterpreter(query, locale))
     if (interpretation) this.cache.set(key, interpretation)
-    return interpretation ?? null
+    return interpretation
+  }
+
+  /**
+   * Lance `call` si le débit du visiteur le permet. Débit dépassé, ou limiteur en
+   * panne (son magasin est en base) : `null`, la recherche simple est servie — on
+   * n'appelle pas un modèle payant sans pouvoir compter les appels.
+   */
+  private async throttled(
+    visitor: string,
+    call: () => Promise<SearchInterpretation | null>
+  ): Promise<SearchInterpretation | null> {
+    try {
+      const result = await limiter.use(SEARCH_INTERPRETATION_RATE).attempt(visitor, call)
+      return result ?? null
+    } catch (error) {
+      logger.warn({ err: error }, 'search interpretation rate limiter failed, serving plain search')
+      return null
+    }
   }
 
   /**

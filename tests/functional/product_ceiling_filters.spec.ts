@@ -113,6 +113,28 @@ test.group('Catalogue — plafonds libres (valeurs démesurées)', (group) => {
     assert.lengthOf(products.data, 7)
   })
 
+  test('un identifiant hors des bornes d’une clé primaire est ignoré, pas une erreur 500', async ({
+    client,
+    assert,
+  }) => {
+    const response = await client
+      .get('/fr/products')
+      .qs({
+        categoryId: '99999999999',
+        certificationIds: ['99999999999'],
+        attributeValueIds: '99999999999',
+        markingTechniqueIds: '99999999999',
+      })
+      .withInertia()
+
+    response.assertStatus(200)
+    const { filters, products, searchChips } = response.inertiaProps
+    assert.isNull(filters.categoryId)
+    assert.deepEqual(filters.certificationIds, [])
+    assert.deepEqual(searchChips, [])
+    assert.lengthOf(products.data, 7)
+  })
+
   test('le plus grand plafond accepté passe sans erreur', async ({ client, assert }) => {
     const response = await client
       .get('/fr/products')

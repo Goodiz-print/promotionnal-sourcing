@@ -34,11 +34,21 @@ export function parseSearchTerm(raw: unknown): string | null {
   return term || null
 }
 
-/** Paramètre répété ou unique d'identifiants → entiers strictement positifs. */
+/**
+ * Plus grand identifiant possible : les clés primaires sont des entiers 32 bits
+ * de PostgreSQL. Au-delà, la valeur ne désigne rien et ferait échouer toute
+ * requête qui la compare à une colonne `integer`.
+ */
+export const MAX_ENTITY_ID = 2_147_483_647
+
+/**
+ * Paramètre répété ou unique d'identifiants → entiers strictement positifs, dans
+ * les bornes d'une clé primaire (`MAX_ENTITY_ID`).
+ */
 export function parsePositiveIds(raw: unknown): number[] {
   return toArray(raw)
     .map((value) => Number.parseInt(String(value), 10))
-    .filter((value) => Number.isInteger(value) && value > 0)
+    .filter((value) => Number.isInteger(value) && value > 0 && value <= MAX_ENTITY_ID)
 }
 
 /** Paramètre répété ou unique → valeurs appartenant à l'enum fermé `allowed`. */

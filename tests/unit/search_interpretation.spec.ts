@@ -258,4 +258,55 @@ test.group('Interprétation de requête — helpers', () => {
       'search_interpretation_ip_10.0.0.1'
     )
   })
+
+  test('applyInterpretation : une autre catégorie écarte les facettes de l’ancienne', ({
+    assert,
+  }) => {
+    const filters = {
+      ...EMPTY_CATALOGUE_FILTERS,
+      search: 'stylo bambou moins de 2 euros',
+      categoryId: 1,
+      attributeValueIds: [10],
+      attributeRanges: [{ slug: 'capacity', minValue: 300, maxValue: 500 }],
+      certificationIds: [30],
+    }
+
+    const applied = applyInterpretation(filters, {
+      term: 'stylo bambou',
+      filters: { ...NO_FILTERS, categoryId: 2, priceMax: 2, attributeValueIds: [20] },
+    })
+
+    assert.equal(applied.categoryId, 2)
+    // Facettes de l'ancienne catégorie écartées ; celles que la phrase pose sont gardées.
+    assert.deepEqual(applied.attributeValueIds, [20])
+    assert.deepEqual(applied.attributeRanges, [])
+    // Les filtres transverses, eux, restent.
+    assert.deepEqual(applied.certificationIds, [30])
+  })
+
+  test('applyInterpretation : même catégorie ou aucune extraite, les facettes sont gardées', ({
+    assert,
+  }) => {
+    const filters = {
+      ...EMPTY_CATALOGUE_FILTERS,
+      search: 'mug bleu moins de 2 euros',
+      categoryId: 1,
+      attributeValueIds: [10],
+      attributeRanges: [{ slug: 'capacity', minValue: 300, maxValue: 500 }],
+    }
+    const same = applyInterpretation(filters, {
+      term: 'mug bleu',
+      filters: { ...NO_FILTERS, categoryId: 1, priceMax: 2 },
+    })
+    const none = applyInterpretation(filters, {
+      term: 'mug bleu',
+      filters: { ...NO_FILTERS, priceMax: 2 },
+    })
+
+    ;[same, none].forEach((applied) => {
+      assert.equal(applied.categoryId, 1)
+      assert.deepEqual(applied.attributeValueIds, [10])
+      assert.deepEqual(applied.attributeRanges, filters.attributeRanges)
+    })
+  })
 })

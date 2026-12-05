@@ -1,6 +1,8 @@
 import { test } from '@japa/runner'
 import app from '@adonisjs/core/services/app'
 import db from '@adonisjs/lucid/services/db'
+import limiter from '@adonisjs/limiter/services/main'
+import { UserFactory } from '#database/factories/user_factory'
 import aiConfig from '#config/ai'
 import Attribute from '#models/attribute'
 import Category from '#models/category'
@@ -327,6 +329,21 @@ test.group('Recherche — interprétation de la requête (service)', (group) => 
     )
   })
 
+  test('limiteur en panne : pas d’appel au modèle, la recherche simple est servie', async ({
+    assert,
+    cleanup,
+  }) => {
+    const use = limiter.use
+    cleanup(() => void (limiter.use = use))
+    limiter.use = () => {
+      throw new Error('rate_limits store unavailable')
+    }
+    fake.interpreter.response = rawInterpretation({ term: 'crayon', priceMax: 2 })
+
+    assert.isNull(await interpret(PHRASE))
+    assert.lengthOf(fake.interpreter.calls, 0)
+  })
+
   test('un plafond démesuré rendu par le modèle est écarté', async ({ assert }) => {
     fake.interpreter.response = rawInterpretation({
       term: 'crayon',
@@ -449,6 +466,37 @@ test.group('Recherche — interprétation à la validation (catalogue)', (group)
     const events = await db.from('search_events')
     assert.lengthOf(events, 1)
     assert.equal(events[0].query, 'crayon')
+  })
+
+  test('journal : la phrase tapée puis la recherche interprétée gardent chacune leurs filtres', async ({
+    client,
+    assert,
+  }) => {
+    const crayons = await categoryId('crayon')
+    fake.interpreter.response = rawInterpretation({
+      term: 'crayon',
+      categoryId: crayons,
+      priceMax: 2,
+    })
+    const user = await UserFactory.create()
+
+    // Frappe en direct sur le catalogue, puis validation de la même phrase.
+    await client.get('/fr/products').qs({ search: PHRASE }).loginAs(user).withInertia()
+    await client
+      .get('/fr/products')
+      .qs({ search: PHRASE, interpret: '1' })
+      .loginAs(user)
+      .withInertia()
+
+    // Filtres différents : la recherche interprétée n'écrase pas la ligne de la frappe.
+    const events = await db.from('search_events').where('user_id', user.id).orderBy('id')
+    assert.deepEqual(
+      events.map((event) => [event.query, event.filters, event.category_id]),
+      [
+        [PHRASE.toLowerCase(), {}, null],
+        ['crayon', { priceMax: 2 }, crayons],
+      ]
+    )
   })
 
   test('sans `interpret` (frappe en direct), le modèle n’est jamais appelé', async ({

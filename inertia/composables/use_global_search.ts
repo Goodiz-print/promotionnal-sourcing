@@ -60,7 +60,7 @@ function useCatalogueNavigation(term: Ref<string>) {
   /** Terme porté par l'URL courante (aucun hors du catalogue). */
   const termFromUrl = () => (onCatalogue.value ? searchTermFromUrl(page.url ?? '') : '')
 
-  return { page, onCatalogue, termFromUrl, catalogueUrl, refresh, open }
+  return { page, onCatalogue, termFromUrl, catalogueUrl, interprets, refresh, open }
 }
 
 /**
@@ -96,7 +96,7 @@ export function useGlobalSearch(previewOnly = false) {
   const preview = useSearchPreview(() => locale.value)
   const suggestions = useSearchSuggestions(() => locale.value)
   const term = ref('')
-  const { page, onCatalogue, termFromUrl, catalogueUrl, refresh, open } =
+  const { page, onCatalogue, termFromUrl, catalogueUrl, interprets, refresh, open } =
     useCatalogueNavigation(term)
   term.value = termFromUrl()
   const liveGrid = computed(() => onCatalogue.value && !previewOnly)
@@ -124,7 +124,10 @@ export function useGlobalSearch(previewOnly = false) {
   function submit() {
     typing.cancel()
     preview.clear()
-    suggestions.remember(term.value)
+    // Phrase interprétée d'un utilisateur connecté : son journal gardera le terme
+    // résiduel. Mémoriser aussi la phrase ici la ferait apparaître en double.
+    const journalled = suggestions.authenticated.value && interprets()
+    if (!journalled) suggestions.remember(term.value)
     if (onCatalogue.value) refresh(true)
     else open()
   }
