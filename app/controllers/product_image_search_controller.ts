@@ -7,37 +7,37 @@ import {
   InvalidImageError,
 } from '#exceptions/image_search_errors'
 import { imageSearchValidator } from '#validators/image_search'
-import { IMAGE_SEARCH_FLASH_KEY } from '#shared/types/image_search'
+import { imageSearchQuery } from '#shared/helpers/image_search'
+
+/** Message montré à l'acheteur pour chaque échec attendu de l'envoi d'une photo. */
+const ERROR_MESSAGES = [
+  [ImageSearchDisabledError, 'products.imageSearch.disabled'],
+  [InvalidImageError, 'products.imageSearch.invalid'],
+  [ImageDescriptionFailedError, 'products.imageSearch.failed'],
+] as const
 
 /**
- * Recherche par image : reçoit la photo, la fait décrire, puis redirige vers le
- * catalogue avec la description comme terme de recherche (modifiable par
- * l'acheteur). Réservé aux utilisateurs connectés (coût de l'appel IA).
+ * Recherche par image : reçoit la photo, ouvre une session de recherche (vecteur
+ * et filtres déduits, jamais la photo), puis redirige vers le catalogue dont
+ * l'URL porte le jeton de la session (`image=<uuid>`) et les filtres déduits.
+ * Réservé aux utilisateurs connectés à l'e-mail vérifié (coût des appels IA).
  */
 @inject()
 export default class ProductImageSearchController {
   constructor(private imageSearch: ImageSearchService) {}
 
-  async store({ request, response, session, i18n }: HttpContext) {
+  async store({ request, response, session, i18n, auth }: HttpContext) {
     const { image } = await request.validateUsing(imageSearchValidator)
 
     try {
-      const { query } = await this.imageSearch.describe(image, i18n.locale)
-      // Le terme voyage en flash : la page catalogue sait ainsi qu'il vient d'une photo.
-      session.flash(IMAGE_SEARCH_FLASH_KEY, query)
+      const started = await this.imageSearch.start(image, auth.getUserOrFail(), i18n.locale)
       return response
         .redirect()
-        .toRoute('products.index', { locale: i18n.locale }, { qs: { search: query } })
+        .toRoute('products.index', { locale: i18n.locale }, { qs: imageSearchQuery(started) })
     } catch (error) {
-      if (error instanceof ImageSearchDisabledError) {
-        session.flash('error', i18n.t('products.imageSearch.disabled'))
-      } else if (error instanceof InvalidImageError) {
-        session.flash('error', i18n.t('products.imageSearch.invalid'))
-      } else if (error instanceof ImageDescriptionFailedError) {
-        session.flash('error', i18n.t('products.imageSearch.failed'))
-      } else {
-        throw error
-      }
+      const known = ERROR_MESSAGES.find(([ErrorClass]) => error instanceof ErrorClass)
+      if (!known) throw error
+      session.flash('error', i18n.t(known[1]))
       return response.redirect().back()
     }
   }

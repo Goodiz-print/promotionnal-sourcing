@@ -16,6 +16,7 @@ import QuoteCartAddButton from '~/components/quote_cart/quote_cart_add_button.vu
 import { useVisitLoading } from '~/composables/use_visit_loading'
 import { visitCatalogue } from '~/composables/use_catalogue_visit'
 import CatalogueToolbar from '~/components/catalogue/catalogue_toolbar.vue'
+import ImageSearchNotice from '~/components/catalogue/image_search_notice.vue'
 import SearchEmptyState from '~/components/catalogue/search_empty_state.vue'
 import NearbyProducts from '~/components/catalogue/nearby_products.vue'
 import CatalogueFilters from '~/components/catalogue_filters.vue'
@@ -28,6 +29,7 @@ import type { MarkingFacetBarType } from '#shared/types/marking'
 import type { ProductSearchSort } from '#shared/types/search'
 import type { SearchFallbackType } from '#shared/types/search_fallback'
 import type { SearchFilterChipType } from '#shared/types/search_interpretation'
+import type { ImageSearchStateType } from '#shared/types/image_search'
 import { countActiveFilters } from '#shared/helpers/catalogue_filters'
 import type {
   ProductType,
@@ -43,9 +45,8 @@ defineProps<{
   searchUnavailable: boolean
   filters: ProductDirectoryFilters
   sort: ProductSearchSort
-  // Le terme vient d'une photo (recherche par image) ; bouton actif pour l'acheteur connecté.
-  imageSearch?: boolean
-  imageSearchEnabled?: boolean
+  // Recherche par image attachée à l'URL (`image=<uuid>`) : mode, ou jeton périmé.
+  imageSearch?: ImageSearchStateType
   categories: CategoryType[]
   facetBar: CategoryFacetBarType
   certificationFacet: CertificationFacetBarType
@@ -96,7 +97,6 @@ function visit(filters: ProductDirectoryFilters, sort: ProductSearchSort, page =
               :marking-facet="markingFacet"
               :numeric-facets="numericFacets"
               :enum-facets="enumFacets"
-              :image-search-enabled="imageSearchEnabled"
               @apply="visit($event, sort)"
             />
           </BaseCard>
@@ -108,9 +108,7 @@ function visit(filters: ProductDirectoryFilters, sort: ProductSearchSort, page =
           {{ t('products.index.searchUnavailable') }}
         </BaseAlert>
 
-        <BaseAlert v-else-if="imageSearch && filters.search" tone="info">
-          {{ t('products.imageSearch.banner', { query: filters.search }) }}
-        </BaseAlert>
+        <ImageSearchNotice v-else :state="imageSearch" :term="filters.search" />
 
         <CatalogueToolbar
           v-if="!searchUnavailable"

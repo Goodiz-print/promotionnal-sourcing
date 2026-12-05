@@ -245,6 +245,14 @@
     "disabled": "Image search is not available right now.",
     "invalid": "This file is not a usable image.",
     "failed": "We could not analyse this photo. Try again or type your search.",
-    "privacy": "The server does not keep the photo; it is analysed by our AI provider."
+    "privacy": "The photo is not kept: it is analysed by our AI provider, and only a digital fingerprint (which cannot be turned back into an image) is stored for one hour to refine your search.",
+    "drop": "Drop a photo here",
+    "choose": "Choose a photo",
+    "capture": "Take a photo",
+    "loginPrompt": "Log in to search from a photo.",
+    "chip": "Photo",
+    "removeChip": "Remove the photo from the search",
+    "similarity": "Results visually similar to your photo. Type some text or use the filters to refine.",
+    "expired": "This photo search has expired. Send the photo again to restart it."
   }
 }

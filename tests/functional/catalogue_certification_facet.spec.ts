@@ -30,6 +30,7 @@ const NO_FILTERS: ProductDirectoryFilters = {
   priceMax: null,
   moqMax: null,
   leadTimeMax: null,
+  imageSearchId: null,
 }
 
 test.group('Barre de filtres certifications', (group) => {

@@ -16,7 +16,7 @@ const get = vi.fn()
 
 vi.mock('@inertiajs/vue3', async () => {
   const m = await import('./support/inertia_mocks')
-  return { usePage: () => m.inertiaPage(translations), router: { get } }
+  return { usePage: () => m.inertiaPage(translations), router: { get }, useForm: m.makeUseForm() }
 })
 vi.mock('~/client', () => ({
   urlFor: (name: string, params: { locale: string }) => `/${params.locale}/${name}`,

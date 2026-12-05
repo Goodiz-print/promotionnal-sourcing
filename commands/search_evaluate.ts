@@ -57,6 +57,15 @@ export default class SearchEvaluate extends BaseCommand {
       )
     }
 
+    // Requêtes image : les scores bruts servent à mesurer la distribution de
+    // l'embedder `image` (IMAGE_EMBEDDING_SCORE_MEAN / _SIGMA) et son seuil.
+    const imageResults = report.results.filter(
+      (entry) => entry.kind === 'image' && entry.status !== 'skipped'
+    )
+    imageResults.forEach((result) =>
+      this.logger.info(`${result.id} : [${formatScoredResults(result)}]`)
+    )
+
     this.logger.info(
       `Rappel@10 moyen ${report.recallAt10.toFixed(2)} — ${report.passed} réussie(s), ` +
         `${report.failed} en échec, ${report.skipped} ignorée(s) — ` +

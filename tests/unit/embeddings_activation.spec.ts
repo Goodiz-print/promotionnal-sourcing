@@ -3,6 +3,7 @@ import searchConfig from '#config/search'
 import { DEFAULT_HUGGINGFACE_MODEL } from '#shared/types/search'
 import {
   isScoreDistributionMisconfigured,
+  resolveImageEmbeddingEnabled,
   resolveScoreDistribution,
   resolveEmbeddingsEnabled,
   type EmbeddingsActivationInput,
@@ -154,5 +155,27 @@ test.group('Recherche — distribution des scores sémantiques', () => {
     assert.isTrue(isScoreDistributionMisconfigured({ mean: undefined, sigma: 0.1 }))
     assert.isTrue(isScoreDistributionMisconfigured({ mean: 0.75, sigma: 0 }))
     assert.isTrue(isScoreDistributionMisconfigured({ mean: 0.75, sigma: -0.1 }))
+  })
+})
+
+test.group('Recherche — activation des embeddings d’image', () => {
+  test('éteints tant qu’ils ne sont pas demandés', ({ assert }) => {
+    assert.isFalse(resolveImageEmbeddingEnabled({ requested: undefined, model: 'm', apiKey: 'k' }))
+    assert.isFalse(resolveImageEmbeddingEnabled({ requested: false, model: 'm', apiKey: 'k' }))
+  })
+
+  test('demandés avec modèle et clé : actifs', ({ assert }) => {
+    assert.isTrue(resolveImageEmbeddingEnabled({ requested: true, model: 'm', apiKey: 'k' }))
+  })
+
+  test('demandés sans modèle ou sans clé : échec au démarrage', ({ assert }) => {
+    assert.throws(
+      () => resolveImageEmbeddingEnabled({ requested: true, model: undefined, apiKey: 'k' }),
+      /MISTRAL_IMAGE_EMBED_MODEL manquant/
+    )
+    assert.throws(
+      () => resolveImageEmbeddingEnabled({ requested: true, model: '', apiKey: undefined }),
+      /MISTRAL_IMAGE_EMBED_MODEL et MISTRAL_API_KEY manquant/
+    )
   })
 })

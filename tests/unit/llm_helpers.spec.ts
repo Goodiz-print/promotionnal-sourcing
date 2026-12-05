@@ -3,7 +3,6 @@ import {
   claudeImageMediaType,
   claudeText,
   estimateLlmCost,
-  imageQuerySchema,
   llmApiKey,
   mistralUsage,
   pickTranslations,
@@ -50,15 +49,6 @@ test.group('schémas de sortie structurée', () => {
       type: 'object',
       properties: { en: localized, de: localized },
       required: ['en', 'de'],
-      additionalProperties: false,
-    })
-  })
-
-  test('imageQuerySchema exige une requête textuelle', ({ assert }) => {
-    assert.deepEqual(imageQuerySchema(), {
-      type: 'object',
-      properties: { query: { type: 'string' } },
-      required: ['query'],
       additionalProperties: false,
     })
   })

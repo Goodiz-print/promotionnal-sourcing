@@ -1,4 +1,6 @@
 import { toArray } from './collections.js'
+import { parseImageSearchId } from './image_search.js'
+import { IMAGE_SEARCH_PARAM } from '../types/image_search.js'
 import {
   CATALOGUE_CEILING_MAX,
   MOQ_BUCKETS,
@@ -149,5 +151,6 @@ export function parseProductDirectoryFilters(qs: QueryString): ProductDirectoryF
     priceMax: parseCeiling(qs.priceMax),
     moqMax: parseCeiling(qs.moqMax, true),
     leadTimeMax: parseCeiling(qs.leadTimeMax, true),
+    imageSearchId: parseImageSearchId(qs[IMAGE_SEARCH_PARAM]),
   }
 }

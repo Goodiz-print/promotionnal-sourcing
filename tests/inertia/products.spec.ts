@@ -23,6 +23,9 @@ const translations = {
     '{count, plural, =0 {Aucun produit} one {# produit} other {# produits}}',
   'products.index.empty': 'Aucun produit ne correspond à votre recherche.',
   'products.index.searchUnavailable': 'La recherche est momentanément indisponible.',
+  'products.imageSearch.similarity': 'Résultats visuellement proches de votre photo.',
+  'products.imageSearch.expired': 'Cette recherche par photo a expiré.',
+  'products.imageSearch.banner': 'Résultats pour votre photo : « {query} ».',
   'products.index.previous': 'Précédent',
   'products.index.next': 'Suivant',
   'products.index.loading': 'Chargement des produits…',
@@ -228,6 +231,7 @@ const emptyFilters = {
   priceMax: null,
   moqMax: null,
   leadTimeMax: null,
+  imageSearchId: null,
 }
 
 describe('products/index.vue', () => {
@@ -324,6 +328,58 @@ describe('products/index.vue', () => {
     expect(wrapper.text()).toContain('Aucun produit ne correspond à votre recherche.')
   })
 
+  describe('recherche par image', () => {
+    const imagePage = (props: Record<string, unknown>) =>
+      mount(Index, {
+        props: {
+          searchUnavailable: false,
+          sort: 'relevance' as const,
+          products: { data: [product(1, 'Crayon Bleu', 'crayon-bleu')], meta },
+          filters: emptyFilters,
+          categories: [],
+          facetBar: emptyFacetBar,
+          certificationFacet: emptyCertificationFacet,
+          numericFacets,
+          ...props,
+        },
+      })
+
+    it('similarité : annonce des résultats visuellement proches', () => {
+      const wrapper = imagePage({
+        imageSearch: { active: true, mode: 'similarity', expired: false },
+      })
+
+      expect(wrapper.text()).toContain('Résultats visuellement proches de votre photo.')
+    })
+
+    it('repli mots-clés : rappelle le terme tiré de la photo', () => {
+      const wrapper = imagePage({
+        imageSearch: { active: true, mode: 'keywords', expired: false },
+        filters: { ...emptyFilters, search: 'gourde inox' },
+      })
+
+      expect(wrapper.text()).toContain('Résultats pour votre photo : « gourde inox ».')
+    })
+
+    it('jeton périmé : invite à renvoyer la photo', () => {
+      const wrapper = imagePage({ imageSearch: { active: false, mode: null, expired: true } })
+
+      expect(wrapper.get('[data-testid="image-search-expired"]').text()).toBe(
+        'Cette recherche par photo a expiré.'
+      )
+    })
+
+    it('sans recherche par image, ou recherche indisponible : aucun bandeau photo', () => {
+      expect(imagePage({}).text()).not.toContain('photo')
+
+      const unavailable = imagePage({
+        searchUnavailable: true,
+        imageSearch: { active: true, mode: 'similarity', expired: false },
+      })
+      expect(unavailable.text()).not.toContain('Résultats visuellement proches')
+    })
+  })
+
   it("annonce l'indisponibilité de la recherche au lieu d'un état vide", () => {
     const wrapper = mount(Index, {
       props: {
@@ -364,6 +420,7 @@ describe('products/index.vue', () => {
           priceMax: null,
           moqMax: null,
           leadTimeMax: null,
+          imageSearchId: null,
         },
         categories: [category(1, 'Crayon', 'crayon')],
         facetBar: emptyFacetBar,

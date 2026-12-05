@@ -134,6 +134,15 @@ export default await Env.create(new URL('../', import.meta.url), {
   CLAUDE_SEARCH_MODEL: Env.schema.string.optional(),
   // Seuil de pertinence de la section « Produits proches » (0 = aucun)
   SEARCH_NEARBY_SCORE_THRESHOLD: Env.schema.number.optional(),
+  // Similarité visuelle de la recherche par image (lot 3, ADR 0007) : éteinte par
+  // défaut ; activée, elle exige un modèle d'embeddings d'image et MISTRAL_API_KEY.
+  IMAGE_EMBEDDING_ENABLED: Env.schema.boolean.optional(),
+  MISTRAL_IMAGE_EMBED_MODEL: Env.schema.string.optional(),
+  MISTRAL_IMAGE_EMBED_URL: Env.schema.string.optional(),
+  IMAGE_EMBEDDING_SCORE_MEAN: Env.schema.number.optional(),
+  IMAGE_EMBEDDING_SCORE_SIGMA: Env.schema.number.optional(),
+  SEARCH_IMAGE_SCORE_THRESHOLD: Env.schema.number.optional(),
+  SEARCH_IMAGE_TEXT_WEIGHT: Env.schema.number.optional(),
   // Driver Claude (API Anthropic). Sa clé présente, Claude sert à la traduction et à la
   // recherche par image ; sinon Mistral (`MISTRAL_API_KEY`). Sans effet sur les embeddings.
   ANTHROPIC_API_KEY: Env.schema.string.optional(),

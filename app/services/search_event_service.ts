@@ -38,23 +38,29 @@ export default class SearchEventService {
     total: number
     user: User | null
     locale: string
-    /** Terme généré depuis une photo (recherche par image). */
+    /** Recherche attachée à une photo (session de recherche par image valide). */
     fromImage?: boolean
+    /** La photo a été cherchée par son vecteur : une recherche, même sans terme. */
+    byVector?: boolean
     /** Identifiant de la session du visiteur ; seule son empreinte est conservée. */
     sessionId?: string | null
   }): Promise<void> {
-    const { filters, page, mode, total, user, locale, fromImage } = options
+    const { filters, page, mode, total, user, locale } = options
     const { search, categoryId, ...rest } = filters
-    const active = this.activeFilters(rest)
+    // Le jeton de session d'image n'est pas un filtre : il n'est pas journalisé.
+    const active = this.activeFilters({ ...rest, imageSearchId: null })
     const query = this.normalizeQuery(search)
-    if (page !== 1 || (!query && !categoryId && Object.keys(active).length === 0)) return
+    // Une photo cherchée par son vecteur est une recherche, même sans terme.
+    const searched = Boolean(query) || Boolean(options.byVector)
+    const filtered = Boolean(categoryId) || Object.keys(active).length > 0
+    if (page !== 1 || (!searched && !filtered)) return
 
     await this.track({
-      source: fromImage && query ? 'catalogue_image' : 'catalogue',
+      source: options.fromImage && searched ? 'catalogue_image' : 'catalogue',
       query,
       filters: active,
       categoryId,
-      mode: query ? mode : 'browse',
+      mode: searched ? mode : 'browse',
       resultsCount: total,
       userId: user?.id ?? null,
       organizationId: user?.currentOrganizationId ?? null,

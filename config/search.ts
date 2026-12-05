@@ -2,8 +2,14 @@ import env from '#start/env'
 import {
   isScoreDistributionMisconfigured,
   resolveEmbeddingsEnabled,
+  resolveImageEmbeddingEnabled,
   resolveScoreDistribution,
 } from '#shared/helpers/embeddings_activation'
+import {
+  DEFAULT_IMAGE_TEXT_WEIGHT,
+  IMAGE_EMBEDDING_DIMENSIONS,
+  type ImageEmbedderConfig,
+} from '#shared/types/image_search'
 import {
   DEFAULT_EMBEDDER_PROVIDER,
   DEFAULT_HUGGINGFACE_MODEL,
@@ -58,6 +64,40 @@ function embedderModel(): string {
   if (provider === 'huggingface') return env.get('HF_EMBED_MODEL', DEFAULT_HUGGINGFACE_MODEL)
   if (provider === 'mistral') return env.get('MISTRAL_EMBED_MODEL', 'mistral-embed')
   return env.get('AI_EMBED_MODEL', 'text-embedding-3-small')
+}
+
+/**
+ * Embeddings d'image (lot 3, ADR 0007) : **calculés par l'application** (photos
+ * du catalogue à l'indexation, photo de l'acheteur à la recherche) et fournis à
+ * Meilisearch par un second embedder en source `userProvided`. Éteints par
+ * défaut : sans eux, la recherche par image retombe sur les mots-clés de la
+ * description. `url` permet de viser un déploiement privé du modèle (poids
+ * ouverts servis derrière une API compatible) au lieu de l'API Mistral.
+ */
+const imageEmbedder: ImageEmbedderConfig = {
+  enabled: resolveImageEmbeddingEnabled({
+    requested: env.get('IMAGE_EMBEDDING_ENABLED'),
+    model: env.get('MISTRAL_IMAGE_EMBED_MODEL'),
+    apiKey: env.get('MISTRAL_API_KEY'),
+  }),
+  model: env.get('MISTRAL_IMAGE_EMBED_MODEL', ''),
+  url: env.get('MISTRAL_IMAGE_EMBED_URL', MISTRAL_EMBEDDINGS_URL),
+  apiKey: env.get('MISTRAL_API_KEY'),
+  dimensions: IMAGE_EMBEDDING_DIMENSIONS,
+  // Appel fait pendant la requête HTTP de l'acheteur : délai court.
+  timeoutMs: 15_000,
+  // Affinage par texte, à chaque page du catalogue : délai bien plus court.
+  textTimeoutMs: 3_000,
+  textWeight: env.get('SEARCH_IMAGE_TEXT_WEIGHT', DEFAULT_IMAGE_TEXT_WEIGHT),
+  // Pas de seuil tant que la distribution des scores n'est pas mesurée
+  // (`node ace search:evaluate` affiche les scores des requêtes image).
+  scoreThreshold: env.get('SEARCH_IMAGE_SCORE_THRESHOLD', 0),
+  distribution: resolveScoreDistribution({
+    provider: 'image',
+    model: env.get('MISTRAL_IMAGE_EMBED_MODEL', ''),
+    mean: env.get('IMAGE_EMBEDDING_SCORE_MEAN'),
+    sigma: env.get('IMAGE_EMBEDDING_SCORE_SIGMA'),
+  }),
 }
 
 const searchConfig = {
@@ -136,6 +176,7 @@ const searchConfig = {
       sigma: env.get('SEARCH_EMBEDDER_SCORE_SIGMA'),
     }),
   },
+  imageEmbedder,
 }
 
 export default searchConfig

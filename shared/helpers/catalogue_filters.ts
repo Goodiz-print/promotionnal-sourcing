@@ -3,6 +3,7 @@ import {
   type CatalogueCeilings,
   type ProductDirectoryFilters,
 } from '../types/product.js'
+import { IMAGE_SEARCH_PARAM } from '../types/image_search.js'
 import { DEFAULT_PRODUCT_SEARCH_SORT, type ProductSearchSort } from '../types/search.js'
 
 /** Interrupteurs booléens transverses du catalogue (made-in-Europe, nouveautés, éco). */
@@ -66,6 +67,7 @@ export const EMPTY_CATALOGUE_FILTERS: ProductDirectoryFilters = {
   priceMax: null,
   moqMax: null,
   leadTimeMax: null,
+  imageSearchId: null,
 }
 
 /** Liste non vide, ou `undefined` pour laisser le paramètre hors de l'URL. */
@@ -107,6 +109,7 @@ export function catalogueQuery(
     priceMax: filters.priceMax ?? undefined,
     moqMax: filters.moqMax ?? undefined,
     leadTimeMax: filters.leadTimeMax ?? undefined,
+    [IMAGE_SEARCH_PARAM]: filters.imageSearchId ?? undefined,
     sort: sort === DEFAULT_PRODUCT_SEARCH_SORT ? undefined : sort,
   }
 }

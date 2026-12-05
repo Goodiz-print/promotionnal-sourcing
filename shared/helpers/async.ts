@@ -29,3 +29,18 @@ export async function withTimeout<T>(
     clearTimeout(timer)
   }
 }
+
+/**
+ * Applique `work` à chaque élément **l'un après l'autre** (jamais en parallèle :
+ * appels à une API limitée en débit, écritures ordonnées) et rend les résultats
+ * dans l'ordre. Un rejet interrompt la suite.
+ */
+export function sequentially<T, R>(
+  items: readonly T[],
+  work: (item: T, index: number) => Promise<R>
+): Promise<R[]> {
+  return items.reduce<Promise<R[]>>(
+    async (previous, item, index) => [...(await previous), await work(item, index)],
+    Promise.resolve([])
+  )
+}

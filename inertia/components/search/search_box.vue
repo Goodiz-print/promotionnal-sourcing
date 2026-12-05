@@ -1,12 +1,16 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, useId, watch } from 'vue'
+import { computed, onMounted, reactive, ref, useId, watch } from 'vue'
 import { router } from '@inertiajs/vue3'
 import { Search, X } from 'lucide-vue-next'
 import { useI18n } from '~/i18n'
 import { urlFor } from '~/client'
+import SearchImageButton from '~/components/search/search_image_button.vue'
+import SearchImagePanel from '~/components/search/search_image_panel.vue'
 import SearchPreviewPanel from '~/components/search/search_preview_panel.vue'
 import SearchSuggestionsPanel from '~/components/search/search_suggestions_panel.vue'
+import { useFileDrop } from '~/composables/use_file_drop'
 import { useGlobalSearch } from '~/composables/use_global_search'
+import { useImageSearch } from '~/composables/use_image_search'
 import { nextActiveIndex } from '#shared/helpers/search_bar'
 
 /**
@@ -35,11 +39,17 @@ const { term, liveGrid, preview, suggestions, onInput, submit, catalogueUrl } = 
 
 const inputId = useId()
 const listId = useId()
+const imagePanelId = useId()
 const form = ref<HTMLFormElement | null>(null)
 const input = ref<HTMLInputElement | null>(null)
 const focused = ref(false)
 const dismissed = ref(false)
 const activeIndex = ref(-1)
+// Recherche par image (pas sur la page d'accueil) : bouton dans le champ, panneau
+// sous la barre, dépôt d'une photo sur toute la barre.
+const image = reactive(useImageSearch(form))
+const imageEnabled = computed(() => props.variant !== 'hero' && image.access !== 'off')
+const drop = useFileDrop(image.receive, () => imageEnabled.value)
 
 const panelOpen = computed(
   () => focused.value && !dismissed.value && !liveGrid.value && preview.status.value !== 'idle'
@@ -60,6 +70,11 @@ const activeSuggestion = computed(() =>
 )
 
 watch([preview.products, suggestionsOpen], () => (activeIndex.value = -1))
+// Un seul panneau sous la barre : celui de la photo referme aperçu et suggestions.
+watch(
+  () => image.open,
+  (open) => open && (dismissed.value = true)
+)
 onMounted(() => props.autofocus && input.value?.focus())
 
 /** Le champ prend le focus : les suggestions sont chargées (une seule fois). */
@@ -70,6 +85,7 @@ function onFocusIn() {
 
 function onType(event: Event) {
   dismissed.value = false
+  image.close()
   onInput((event.target as HTMLInputElement).value)
 }
 
@@ -97,6 +113,7 @@ function onSubmit() {
 
 /** Échap : referme d'abord la liste ouverte ; déjà fermée, prévient le parent (plein écran). */
 function onEscape() {
+  if (image.open) return image.close()
   if (!listOpen.value) return emit('dismiss')
   dismissed.value = true
 }
@@ -119,6 +136,7 @@ function onClear() {
     role="search"
     class="relative w-full"
     :class="variant === 'hero' ? 'flex flex-col gap-3 sm:flex-row' : ''"
+    v-on="drop.handlers"
     @submit.prevent="onSubmit"
     @focusin="onFocusIn"
     @focusout="onFocusOut"
@@ -146,8 +164,12 @@ function onClear() {
           listOpen && activeIndex >= 0 ? `${listId}-option-${activeIndex}` : undefined
         "
         :placeholder="placeholder || t('common.search.placeholder')"
-        class="field-control rounded-pill px-10"
-        :class="variant === 'hero' ? 'h-13' : 'h-10'"
+        class="field-control rounded-pill pl-10"
+        :class="[
+          variant === 'hero' ? 'h-13' : 'h-10',
+          imageEnabled ? 'pr-18' : 'pr-10',
+          drop.dragging.value ? 'border-indigo-500 bg-brand-subtle' : '',
+        ]"
         @input="onType"
         @keydown.down.prevent="move(1)"
         @keydown.up.prevent="move(-1)"
@@ -158,11 +180,18 @@ function onClear() {
         type="button"
         :aria-label="t('common.search.clear')"
         :title="t('common.search.clear')"
-        class="absolute right-2 inline-flex size-7 cursor-pointer items-center justify-center rounded-pill text-text-muted hover:bg-ink-100 hover:text-text-primary"
+        class="absolute inline-flex size-7 cursor-pointer items-center justify-center rounded-pill text-text-muted hover:bg-ink-100 hover:text-text-primary"
+        :class="imageEnabled ? 'right-10' : 'right-2'"
         @click="onClear"
       >
         <X :size="16" aria-hidden="true" />
       </button>
+      <SearchImageButton
+        v-if="imageEnabled"
+        :open="image.open"
+        :panel-id="imagePanelId"
+        @toggle="image.toggle"
+      />
     </div>
 
     <button
@@ -173,8 +202,18 @@ function onClear() {
       {{ submitLabel || t('common.search.submit') }}
     </button>
 
+    <SearchImagePanel
+      v-if="imageEnabled && image.open && image.access !== 'off'"
+      :panel-id="imagePanelId"
+      :access="image.access"
+      :sending="image.sending"
+      :dragging="drop.dragging.value"
+      :error="image.error"
+      :inline="variant === 'overlay'"
+      @files="image.receive"
+    />
     <SearchPreviewPanel
-      v-if="panelOpen"
+      v-else-if="panelOpen"
       :list-id="listId"
       :status="preview.status.value"
       :products="preview.products.value"

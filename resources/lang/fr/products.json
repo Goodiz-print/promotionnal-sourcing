@@ -245,6 +245,14 @@
     "disabled": "La recherche par image n'est pas disponible pour le moment.",
     "invalid": "Ce fichier n'est pas une image exploitable.",
     "failed": "Nous n'avons pas pu analyser cette photo. Réessayez ou saisissez votre recherche.",
-    "privacy": "Le serveur ne conserve pas la photo ; elle est analysée par notre prestataire d'IA."
+    "privacy": "La photo n'est pas conservée : elle est analysée par notre prestataire d'IA, et seule une empreinte numérique (non réversible en image) est gardée une heure pour affiner votre recherche.",
+    "drop": "Glissez une photo ici",
+    "choose": "Choisir une photo",
+    "capture": "Prendre une photo",
+    "loginPrompt": "Connectez-vous pour rechercher à partir d'une photo.",
+    "chip": "Photo",
+    "removeChip": "Retirer la photo de la recherche",
+    "similarity": "Résultats visuellement proches de votre photo. Saisissez du texte ou utilisez les filtres pour affiner.",
+    "expired": "Cette recherche par photo a expiré. Renvoyez la photo pour la relancer."
   }
 }

@@ -2,6 +2,8 @@ import { test } from '@japa/runner'
 import searchConfig from '#config/search'
 import MeilisearchEngine, {
   buildEmbedders,
+  buildHybridOptions,
+  withRemovedEmbedders,
   buildProductFilter,
   ceilingClauses,
   buildProductSort,
@@ -9,6 +11,7 @@ import MeilisearchEngine, {
 } from '#services/search/meilisearch_engine'
 import { SearchTaskFailedException } from '#exceptions/search_errors'
 import { SEARCH_EMBEDDER, type ProductSearchDocument } from '#shared/types/search'
+import { IMAGE_EMBEDDER, type ImageEmbedderConfig } from '#shared/types/image_search'
 
 /**
  * Pilote Meilisearch (#112), sans serveur : `fetch` est remplacé par un double
@@ -30,6 +33,8 @@ function stubMeilisearch(
     unreachable?: boolean
     /** Identifiants que contient l'index (`GET /indexes/:uid/documents`). */
     documentIds?: number[]
+    /** Embedders déjà configurés sur l'index (`GET …/settings/embedders`). */
+    embedders?: Record<string, unknown>
   } = {}
 ) {
   const calls: Recorded[] = []
@@ -74,6 +79,10 @@ function stubMeilisearch(
         from: 9,
         next: null,
       })
+    }
+
+    if (method === 'GET' && path.endsWith('/settings/embedders')) {
+      return json(200, options.embedders ?? {})
     }
 
     const stats = path.match(/^\/indexes\/([^/]+)\/stats$/)
@@ -651,6 +660,46 @@ test.group('Meilisearch — recherche', (group) => {
     }
   })
 
+  test('recherche par image : vecteur de l’application sur l’embedder image, sans mots-clés', async ({
+    assert,
+  }) => {
+    const stub = stubMeilisearch()
+    try {
+      await new MeilisearchEngine().search({
+        query: '',
+        semanticRatio: 1,
+        vector: [0.1, 0.2, 0.3],
+        rankingScoreThreshold: 0.6,
+        filter: { categoryId: 2 },
+        page: 1,
+        perPage: 12,
+      })
+
+      const call = stub.calls.find((entry) => entry.path.endsWith('/search'))!
+      assert.deepInclude(call.body as object, {
+        q: '',
+        filter: 'categoryId = 2',
+        vector: [0.1, 0.2, 0.3],
+        hybrid: { embedder: IMAGE_EMBEDDER, semanticRatio: 1 },
+        rankingScoreThreshold: 0.6,
+      })
+    } finally {
+      stub.restore()
+    }
+  })
+
+  test('buildHybridOptions : vecteur fourni, texte hybride, ou mots-clés seuls', ({ assert }) => {
+    assert.deepEqual(buildHybridOptions({ vector: [1, 0], semanticRatio: 0 }, false), {
+      vector: [1, 0],
+      hybrid: { embedder: IMAGE_EMBEDDER, semanticRatio: 1 },
+    })
+    assert.deepEqual(buildHybridOptions({ semanticRatio: 0.4 }, true), {
+      hybrid: { embedder: SEARCH_EMBEDDER, semanticRatio: 0.4 },
+    })
+    assert.deepEqual(buildHybridOptions({ semanticRatio: 0.4 }, false), {})
+    assert.deepEqual(buildHybridOptions({ semanticRatio: 0 }, true), {})
+  })
+
   test('distributions de facettes : facets demandés, limit 0, lecture de facetDistribution', async ({
     assert,
   }) => {
@@ -798,6 +847,103 @@ test.group('Meilisearch — embedder', (group) => {
     dimensions: 1024,
     distribution: null,
   }
+
+  const IMAGE: ImageEmbedderConfig = {
+    enabled: true,
+    model: 'multimodal-embed',
+    url: 'https://api.mistral.ai/v1/embeddings',
+    apiKey: 'secret',
+    dimensions: 1024,
+    timeoutMs: 15_000,
+    textTimeoutMs: 3_000,
+    textWeight: 0.35,
+    scoreThreshold: 0,
+    distribution: null,
+  }
+
+  test('embedder image : userProvided, dimension déclarée, à côté de celui du texte', ({
+    assert,
+  }) => {
+    const embedders = buildEmbedders(HUGGING_FACE, IMAGE)!
+
+    assert.deepEqual(embedders[IMAGE_EMBEDDER], { source: 'userProvided', dimensions: 1024 })
+    assert.equal(embedders[SEARCH_EMBEDDER]?.source, 'huggingFace')
+  })
+
+  test('embedder image seul : le texte coupé ne le retire pas', ({ assert }) => {
+    const embedders = buildEmbedders({ ...HUGGING_FACE, enabled: false }, IMAGE)!
+
+    assert.deepEqual(Object.keys(embedders), [IMAGE_EMBEDDER])
+  })
+
+  test('embedder image : la distribution mesurée est déclarée, éteint il est absent', ({
+    assert,
+  }) => {
+    const measured = buildEmbedders(HUGGING_FACE, {
+      ...IMAGE,
+      distribution: { mean: 0.4, sigma: 0.1 },
+    })!
+    assert.deepEqual(measured[IMAGE_EMBEDDER], {
+      source: 'userProvided',
+      dimensions: 1024,
+      distribution: { mean: 0.4, sigma: 0.1 },
+    })
+
+    const off = buildEmbedders(HUGGING_FACE, { ...IMAGE, enabled: false })!
+    assert.notProperty(off, IMAGE_EMBEDDER)
+  })
+
+  test('withRemovedEmbedders : un embedder coupé depuis est retiré nommément', ({ assert }) => {
+    const text = buildEmbedders(HUGGING_FACE, { ...IMAGE, enabled: false })!
+
+    // Index neuf : rien à retirer, les réglages partent tels quels.
+    assert.deepEqual(withRemovedEmbedders(text, []), text)
+    // La similarité a été coupée : l'embedder `image` encore en place reçoit `null`.
+    assert.deepEqual(withRemovedEmbedders(text, [SEARCH_EMBEDDER, IMAGE_EMBEDDER]), {
+      [IMAGE_EMBEDDER]: null,
+      ...text,
+    })
+    // Symétrique : le texte coupé, l'image gardée.
+    const image = buildEmbedders({ ...HUGGING_FACE, enabled: false }, IMAGE)!
+    assert.deepEqual(withRemovedEmbedders(image, [SEARCH_EMBEDDER, IMAGE_EMBEDDER]), {
+      [SEARCH_EMBEDDER]: null,
+      ...image,
+    })
+    // Tous coupés : `null` retire tout.
+    assert.isNull(withRemovedEmbedders(null, [SEARCH_EMBEDDER, IMAGE_EMBEDDER]))
+  })
+
+  test('réglages réappliqués : l’embedder image resté sur l’index est retiré', async ({
+    assert,
+  }) => {
+    const stub = stubMeilisearch({
+      existing: [searchConfig.index],
+      embedders: { [SEARCH_EMBEDDER]: {}, [IMAGE_EMBEDDER]: {} },
+    })
+    const saved = {
+      host: searchConfig.host,
+      text: { ...searchConfig.embedder },
+      image: { ...searchConfig.imageEmbedder },
+    }
+    searchConfig.host = 'http://meili.test'
+    Object.assign(searchConfig.embedder, HUGGING_FACE)
+    searchConfig.imageEmbedder.enabled = false
+    try {
+      await new MeilisearchEngine().refreshSettings()
+
+      const call = stub.calls.find(
+        (entry) => entry.method === 'PATCH' && entry.path.endsWith('/settings')
+      )!
+      const embedders = (call.body as { embedders: Record<string, unknown> }).embedders
+      assert.isNull(embedders[IMAGE_EMBEDDER])
+      assert.property(embedders, SEARCH_EMBEDDER)
+    } finally {
+      searchConfig.host = saved.host
+      Object.assign(searchConfig.embedder, saved.text)
+      Object.assign(searchConfig.imageEmbedder, saved.image)
+      stub.restore()
+    }
+  })
 
   test('coupé, aucun embedder : le réglage est retiré', ({ assert }) => {
     assert.isNull(buildEmbedders({ ...HUGGING_FACE, enabled: false }))

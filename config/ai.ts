@@ -21,8 +21,8 @@ const MODELS: Record<LlmProvider, LlmModels> = {
   mistral: {
     translation: env.get('MISTRAL_TRANSLATION_MODEL', 'mistral-small-latest'),
     vision: env.get('MISTRAL_VISION_MODEL', 'pixtral-12b-latest'),
-    // Quelques mots-clés suffisent : réponse courte.
-    visionMaxTokens: 200,
+    // Quelques mots-clés et identifiants de filtres : réponse courte.
+    visionMaxTokens: 300,
     search: env.get('MISTRAL_SEARCH_MODEL', 'mistral-small-latest'),
     searchMaxTokens: 400,
   },

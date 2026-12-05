@@ -37,6 +37,7 @@ const OPTIONS = {
   priceMax: null,
   moqMax: null,
   leadTimeMax: null,
+  imageSearchId: null,
   page: 1,
   perPage: 12,
 }

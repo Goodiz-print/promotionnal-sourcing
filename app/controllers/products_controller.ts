@@ -2,7 +2,7 @@ import type { HttpContext } from '@adonisjs/core/http'
 import { inject } from '@adonisjs/core'
 import ActivityEventService from '#services/activity_event_service'
 import ProductCatalogueService from '#services/product_catalogue_service'
-import ProductSearchService from '#services/product_search_service'
+import ProductSearchService, { type CatalogueSearchOptions } from '#services/product_search_service'
 import CatalogueFacetBarService from '#services/catalogue_facet_bar_service'
 import CatalogueCertificationFacetService from '#services/catalogue_certification_facet_service'
 import CatalogueMarkingFacetService from '#services/catalogue_marking_facet_service'
@@ -10,7 +10,8 @@ import CatalogueEnumFacetService from '#services/catalogue_enum_facet_service'
 import CatalogueNumericFacetService from '#services/catalogue_numeric_facet_service'
 import DocumentService from '#services/document_service'
 import OrganizationContextService from '#services/organization_context_service'
-import { isImageSearchAvailable } from '#services/vision/image_search_availability'
+import ImageSearchService from '#services/image_search_service'
+import type { ImageSearchContext } from '#shared/types/image_search'
 import QuoteCartService from '#services/quote_cart_service'
 import SearchEventService from '#services/search_event_service'
 import SearchFallbackService from '#services/search/search_fallback_service'
@@ -24,7 +25,6 @@ import CategoryTransformer from '#transformers/category_transformer'
 import { ProductNotFoundException } from '#exceptions/catalogue_errors'
 import { NoCurrentOrganizationException } from '#exceptions/organization_errors'
 import type { Locale } from '#shared/types/i18n'
-import { IMAGE_SEARCH_FLASH_KEY } from '#shared/types/image_search'
 import type { SearchTrace } from '#shared/types/search_event'
 import {
   parsePage,
@@ -33,6 +33,7 @@ import {
 } from '#shared/helpers/product_search_params'
 import type { ProductRfqContextType } from '#shared/types/rfq'
 import { catalogueQuery } from '#shared/helpers/catalogue_filters'
+import { facetFilters } from '#shared/helpers/image_search'
 import { interpretationVisitorKey } from '#shared/helpers/search_interpretation'
 import { SEARCH_INTERPRET_PARAM } from '#shared/types/search_interpretation'
 
@@ -56,7 +57,8 @@ export default class ProductsController {
     private sponsoredProducts: SponsoredProductService,
     private interpretation: SearchInterpretationService,
     private reference: SearchReferenceService,
-    private fallback: SearchFallbackService
+    private fallback: SearchFallbackService,
+    private imageSearch: ImageSearchService
   ) {}
 
   /**
@@ -86,23 +88,21 @@ export default class ProductsController {
         .withQs(catalogueQuery(interpreted, sort))
         .toRoute('products.index', { locale })
     }
-    // Terme issu d'une photo (recherche par image) : le contrôleur d'envoi le pose en
-    // flash le temps de la redirection. Ce n'est pas un paramètre d'URL, donc non falsifiable.
-    const imageSearch =
-      filters.search !== null &&
-      session.flashMessages.get(IMAGE_SEARCH_FLASH_KEY) === filters.search
+    // Photo envoyée (recherche par image, lot 3) : l'URL porte le jeton de sa
+    // session, honoré seulement pour l'utilisateur qui l'a créée et pendant une heure.
+    const image = await this.imageSearch.resolve(filters, auth.user ?? null)
 
-    // Avec un terme : Meilisearch (ADR 0002). Sans terme, simple navigation par
-    // catégories et filtres, servie par PostgreSQL. Moteur indisponible : la
-    // recherche l'est aussi, la page le dit au lieu de répondre « aucun résultat ».
+    // Photo : similarité visuelle. Terme : Meilisearch (ADR 0002). Sinon, simple
+    // navigation par catégories et filtres, servie par PostgreSQL. Moteur
+    // indisponible : la recherche l'est aussi, la page le dit au lieu de répondre
+    // « aucun résultat ».
     const trace: SearchTrace = {}
-    const searched = filters.search
-      ? await this.productSearch.search({ ...filters, page, perPage: PER_PAGE, sort }, trace)
-      : undefined
-    const searchUnavailable = searched === null
-    const paginator = filters.search
-      ? searched
-      : await this.service.list({ ...filters, page, perPage: PER_PAGE, sort })
+    const paginator = await this.results(
+      { ...filters, page, perPage: PER_PAGE, sort },
+      image,
+      trace
+    )
+    const searchUnavailable = paginator === null
     // Journal des recherches (#171) : mis en file, n'échoue jamais.
     await this.searchEvents.trackCatalogue({
       filters,
@@ -111,7 +111,8 @@ export default class ProductsController {
       total: paginator?.total ?? 0,
       user: auth.user ?? null,
       locale,
-      fromImage: imageSearch,
+      fromImage: image.state.active,
+      byVector: image.vector !== null,
       sessionId: session.sessionId,
     })
 
@@ -132,6 +133,9 @@ export default class ProductsController {
     //   uniquement ceux qui respectent le terme cherché et tous les filtres.
     const shown = paginator?.all() ?? []
     const searchChips = await this.reference.chips(filters, locale)
+    // Compteurs de facettes : par similarité, le terme saisi est fondu dans le
+    // vecteur — le compter par mots-clés décrirait d'autres résultats que la grille.
+    const counted = facetFilters(filters, image.vector !== null)
     const [
       categories,
       facetBar,
@@ -144,13 +148,13 @@ export default class ProductsController {
     ] = await Promise.all([
       this.service.availableCategories(),
       this.facetBar.forCategory(filters.categoryId, locale, {
-        search: filters.search,
+        search: counted.search,
         madeInEurope: filters.madeInEurope,
       }),
-      this.certificationFacets.forCatalogue(filters, locale),
-      this.markingFacets.forCatalogue(filters, locale),
-      this.numericFacets.forCatalogue(filters),
-      this.enumFacets.forCatalogue(filters),
+      this.certificationFacets.forCatalogue(counted, locale),
+      this.markingFacets.forCatalogue(counted, locale),
+      this.numericFacets.forCatalogue(counted),
+      this.enumFacets.forCatalogue(counted),
       searchUnavailable ? [] : this.sponsoredProducts.forCatalogue(filters, page),
       // Zéro ou peu de résultats : filtres à relâcher, produits proches, catégories.
       this.fallback.forCatalogue({
@@ -162,6 +166,7 @@ export default class ProductsController {
         unavailable: searchUnavailable,
         shownIds: shown.map((product) => product.id),
         locale,
+        byVector: image.vector !== null,
       }),
     ])
 
@@ -181,10 +186,8 @@ export default class ProductsController {
       searchUnavailable,
       filters,
       sort,
-      imageSearch,
-      // Bouton d'envoi de photo : fonction active, acheteur connecté et e-mail vérifié
-      // (la route l'exige, sinon le clic mènerait à l'écran de vérification).
-      imageSearchEnabled: Boolean(auth.user?.emailVerifiedAt) && isImageSearchAvailable(),
+      // Pastille « photo » de la barre de recherche et bandeau du catalogue.
+      imageSearch: image.state,
       categories: categories.map((category) =>
         new CategoryTransformer(category, locale).toObject()
       ),
@@ -197,6 +200,24 @@ export default class ProductsController {
       searchChips,
       searchFallback,
     })
+  }
+
+  /**
+   * Résultats de la page : similarité visuelle quand une photo est attachée
+   * (combinée au terme saisi), recherche par terme, sinon navigation. `null` :
+   * recherche indisponible.
+   */
+  private async results(
+    options: CatalogueSearchOptions,
+    image: ImageSearchContext,
+    trace: SearchTrace
+  ) {
+    if (image.vector) {
+      const vector = await this.imageSearch.queryVector(image.vector, options.search)
+      return this.productSearch.similar(options, vector, trace)
+    }
+    if (options.search) return this.productSearch.search(options, trace)
+    return this.service.list(options)
   }
 
   /**
