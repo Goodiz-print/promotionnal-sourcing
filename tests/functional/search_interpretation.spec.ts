@@ -98,6 +98,7 @@ test.group('Recherche — référentiel de l’interprétation', (group) => {
         attributeValueIds: [],
         certificationIds: [certification.id],
         markingTechniqueIds: [],
+        supplierIds: [],
       },
       'fr'
     )

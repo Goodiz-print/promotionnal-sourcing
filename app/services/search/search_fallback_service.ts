@@ -73,7 +73,13 @@ export default class SearchFallbackService {
     if (counts.length === 0) return []
 
     const { categories } = await this.reference.labels(
-      { categoryId: null, attributeValueIds: [], certificationIds: [], markingTechniqueIds: [] },
+      {
+        categoryId: null,
+        attributeValueIds: [],
+        certificationIds: [],
+        markingTechniqueIds: [],
+        supplierIds: [],
+      },
       locale,
       counts.map(({ categoryId }) => categoryId)
     )

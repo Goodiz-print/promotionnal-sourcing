@@ -58,9 +58,10 @@ test.group('Paramètres du catalogue — lecture tolérante', () => {
 
   test('tri : valeur connue gardée, sinon pertinence', ({ assert }) => {
     assert.equal(parseProductSearchSort('price_asc'), 'price_asc')
+    assert.equal(parseProductSearchSort('price_desc'), 'price_desc')
     assert.equal(parseProductSearchSort('newest'), 'newest')
     assert.equal(parseProductSearchSort('moq_asc'), 'moq_asc')
-    assert.equal(parseProductSearchSort('price_desc'), 'relevance')
+    assert.equal(parseProductSearchSort('rating_desc'), 'relevance')
     assert.equal(parseProductSearchSort(undefined), 'relevance')
   })
 
@@ -79,6 +80,7 @@ test.group('Paramètres du catalogue — lecture tolérante', () => {
       attributeValueIds: [],
       certificationIds: [],
       markingTechniqueIds: [],
+      supplierIds: [],
       originZones: [],
       stockStatuses: [],
       priceBuckets: [],
@@ -108,6 +110,7 @@ test.group('Paramètres du catalogue — lecture tolérante', () => {
       attributeValueIds: ['5', 'zzz'],
       certificationIds: '2',
       markingTechniqueIds: ['8', '9'],
+      supplierIds: ['4', 'abc', '-2', '6'],
       originZones: ['france', 'lune'],
       stockStatuses: 'in_stock',
       priceBuckets: ['0'],
@@ -126,6 +129,8 @@ test.group('Paramètres du catalogue — lecture tolérante', () => {
     assert.deepEqual(filters.attributeValueIds, [5])
     assert.deepEqual(filters.certificationIds, [2])
     assert.deepEqual(filters.markingTechniqueIds, [8, 9])
+    // Fournisseurs : seuls les identifiants entiers positifs sont gardés.
+    assert.deepEqual(filters.supplierIds, [4, 6])
     assert.deepEqual(filters.originZones, ['france'])
     assert.deepEqual(filters.stockStatuses, ['in_stock'])
     assert.deepEqual(filters.priceBuckets, [0])

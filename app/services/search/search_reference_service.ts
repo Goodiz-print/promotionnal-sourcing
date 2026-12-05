@@ -1,12 +1,14 @@
 import db from '@adonisjs/lucid/services/db'
 import { ENTITY_TRANSLATION_TABLES, type TranslatableEntity } from '#shared/types/ai'
 import { ORIGIN_ZONES, type ProductDirectoryFilters } from '#shared/types/product'
+import { latestDecisionIsRejectedSql } from '#shared/helpers/moderation'
 import { buildFilterChips } from '#shared/helpers/search_chips'
 import type {
   LabelledFilters,
   SearchFilterChipType,
   SearchFilterLabels,
   SearchLabelScope,
+  SupplierLabelScope,
   SearchVocabulary,
   SearchVocabularyEntry,
 } from '#shared/types/search_interpretation'
@@ -52,13 +54,55 @@ export default class SearchReferenceService {
     extraCategoryIds: number[] = []
   ): Promise<SearchFilterLabels> {
     const categoryIds = [...(filters.categoryId ? [filters.categoryId] : []), ...extraCategoryIds]
-    const [categories, attributeValues, certifications, markingTechniques] = await Promise.all([
-      this.byId('category', locale, categoryIds),
-      this.byId('attribute_value', locale, filters.attributeValueIds),
-      this.byId('certification', locale, filters.certificationIds),
-      this.byId('marking_technique', locale, filters.markingTechniqueIds),
-    ])
-    return { categories, attributeValues, certifications, markingTechniques }
+    const [categories, attributeValues, certifications, markingTechniques, suppliers] =
+      await Promise.all([
+        this.byId('category', locale, categoryIds),
+        this.byId('attribute_value', locale, filters.attributeValueIds),
+        this.byId('certification', locale, filters.certificationIds),
+        this.byId('marking_technique', locale, filters.markingTechniqueIds),
+        this.supplierNames(locale, { ids: filters.supplierIds }),
+      ])
+    return { categories, attributeValues, certifications, markingTechniques, suppliers }
+  }
+
+  /** Noms publics des fiches fournisseur visées par `scope`, par identifiant. */
+  async supplierNames(locale: string, scope: SupplierLabelScope): Promise<Record<number, string>> {
+    if (scope.ids?.length === 0) return {}
+    const rows: Array<{ id: number; label: string }> = await this.publishedSuppliers(locale, scope)
+    return Object.fromEntries(rows.map((row) => [Number(row.id), row.label]))
+  }
+
+  /**
+   * Fiches fournisseur **publiées** (organisation ni archivée ni rejetée, même
+   * règle que `Supplier.fromLiveOrganization`) avec leur nom dans `locale`, sinon
+   * dans leur première langue, sinon leur slug. Une fiche masquée n'est jamais
+   * nommée. `scope.ids` : ces fiches ; `scope.limit` : les premières par nom,
+   * parmi celles qui ont au moins un produit actif.
+   */
+  private publishedSuppliers(locale: string, scope: SupplierLabelScope) {
+    const name = (where: string, order: string) =>
+      `(SELECT t.name FROM supplier_translations t WHERE t.supplier_id = e.id ${where} ORDER BY ${order} LIMIT 1)`
+    const query = db
+      .from('suppliers as e')
+      .join('organizations as o', 'o.id', 'e.organization_id')
+      .whereNull('o.archived_at')
+      .whereRaw(`NOT ${latestDecisionIsRejectedSql('organization', 'o.id')}`)
+      .select(
+        'e.id as id',
+        db.raw(
+          `coalesce(${name('AND t.locale = ?', 't.id')}, ${name('', 't.id')}, e.slug) as label`,
+          [locale]
+        )
+      )
+      .orderBy('label')
+      .orderBy('e.id')
+
+    if (scope.ids) return query.whereIn('e.id', scope.ids)
+    return query
+      .whereExists((products) =>
+        products.from('products as p').whereRaw('p.supplier_id = e.id').where('p.is_active', true)
+      )
+      .limit(scope.limit ?? 0)
   }
 
   /** Pastilles des filtres actifs, libellées dans `locale` (barre de recherche). */

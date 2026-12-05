@@ -26,6 +26,7 @@ import type { Paginated } from '#shared/types/pagination'
 import type { CategoryType, CategoryFacetBarType } from '#shared/types/category'
 import type { CertificationFacetBarType } from '#shared/types/certification'
 import type { MarkingFacetBarType } from '#shared/types/marking'
+import type { SupplierFacetBarType } from '#shared/types/supplier'
 import type { ProductSearchSort } from '#shared/types/search'
 import type { SearchFallbackType } from '#shared/types/search_fallback'
 import type { SearchFilterChipType } from '#shared/types/search_interpretation'
@@ -51,6 +52,7 @@ defineProps<{
   facetBar: CategoryFacetBarType
   certificationFacet: CertificationFacetBarType
   markingFacet?: MarkingFacetBarType
+  supplierFacet?: SupplierFacetBarType
   numericFacets: CatalogueNumericFacetsType
   enumFacets?: CatalogueEnumFacetsType
   // Pastilles des filtres actifs : rendues par le layout, sous la barre de recherche.
@@ -95,6 +97,7 @@ function visit(filters: ProductDirectoryFilters, sort: ProductSearchSort, page =
               :facet-bar="facetBar"
               :certification-facet="certificationFacet"
               :marking-facet="markingFacet"
+              :supplier-facet="supplierFacet"
               :numeric-facets="numericFacets"
               :enum-facets="enumFacets"
               @apply="visit($event, sort)"

@@ -6,6 +6,7 @@ import ProductSearchService, { type CatalogueSearchOptions } from '#services/pro
 import CatalogueFacetBarService from '#services/catalogue_facet_bar_service'
 import CatalogueCertificationFacetService from '#services/catalogue_certification_facet_service'
 import CatalogueMarkingFacetService from '#services/catalogue_marking_facet_service'
+import CatalogueSupplierFacetService from '#services/catalogue_supplier_facet_service'
 import CatalogueEnumFacetService from '#services/catalogue_enum_facet_service'
 import CatalogueNumericFacetService from '#services/catalogue_numeric_facet_service'
 import DocumentService from '#services/document_service'
@@ -47,6 +48,7 @@ export default class ProductsController {
     private facetBar: CatalogueFacetBarService,
     private certificationFacets: CatalogueCertificationFacetService,
     private markingFacets: CatalogueMarkingFacetService,
+    private supplierFacets: CatalogueSupplierFacetService,
     private numericFacets: CatalogueNumericFacetService,
     private enumFacets: CatalogueEnumFacetService,
     private documents: DocumentService,
@@ -126,6 +128,7 @@ export default class ProductsController {
     //   (écart 4, ÉTAPE 6), donc globale — disponible même sans catégorie.
     // - `markingFacet` : barre techniques de marquage, transverse aux catégories,
     //   donc globale — disponible même sans catégorie.
+    // - `supplierFacet` : fournisseurs les plus fournis pour ces filtres, globale.
     // - `numericFacets` : facettes transverses prix / MOQ à buckets (plan L125),
     //   globales (comme certifications), avec compteurs par tranche.
     // - `enumFacets` : compteurs provenance / stock, pour masquer les options vides.
@@ -141,6 +144,7 @@ export default class ProductsController {
       facetBar,
       certificationFacet,
       markingFacet,
+      supplierFacet,
       numericFacets,
       enumFacets,
       sponsored,
@@ -153,6 +157,7 @@ export default class ProductsController {
       }),
       this.certificationFacets.forCatalogue(counted, locale),
       this.markingFacets.forCatalogue(counted, locale),
+      this.supplierFacets.forCatalogue(counted, locale),
       this.numericFacets.forCatalogue(counted),
       this.enumFacets.forCatalogue(counted),
       searchUnavailable ? [] : this.sponsoredProducts.forCatalogue(filters, page),
@@ -194,6 +199,7 @@ export default class ProductsController {
       facetBar,
       certificationFacet,
       markingFacet,
+      supplierFacet,
       numericFacets,
       enumFacets,
       // Pastilles des filtres actifs, dans la barre de recherche.

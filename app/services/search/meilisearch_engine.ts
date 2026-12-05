@@ -25,6 +25,7 @@ import {
   PRICE_FACET_FIELD,
   MOQ_FACET_FIELD,
   MARKING_TECHNIQUE_FACET_FIELD,
+  SUPPLIER_FACET_FIELD,
   LEAD_TIME_FIELD,
   RELEASED_AT_FIELD,
   facetField,
@@ -184,6 +185,7 @@ const SEARCHABLE_ATTRIBUTES = [
 const SORT_RULES: Record<ProductSearchSort, string[] | undefined> = {
   relevance: undefined,
   price_asc: [`${PRICE_FACET_FIELD}:asc`],
+  price_desc: [`${PRICE_FACET_FIELD}:desc`],
   newest: [`${RELEASED_AT_FIELD}:desc`],
   moq_asc: [`${MOQ_FACET_FIELD}:asc`],
 }
@@ -307,6 +309,15 @@ export function ceilingClauses(filter: ProductSearchFilter): string[] {
 }
 
 /**
+ * Clause « fournisseur » : un produit n'a qu'un fournisseur, donc les fiches
+ * cochées se combinent en OU (`IN`). Identifiants entiers, jamais du texte.
+ */
+export function supplierClauses(supplierIds: number[] | undefined): string[] {
+  const ids = (supplierIds ?? []).map((id) => Number(id)).filter((id) => Number.isInteger(id))
+  return ids.length > 0 ? [`${SUPPLIER_FACET_FIELD} IN [${ids.join(', ')}]`] : []
+}
+
+/**
  * Filtre Meilisearch d'une recherche : une clause par critère, jointes par `AND`.
  * Les valeurs sont des entiers et des booléens construits ici — jamais du texte
  * de l'utilisateur —, donc sans échappement à prévoir. `attributeValueIds = 3
@@ -340,6 +351,7 @@ export function buildProductFilter(filter: ProductSearchFilter): string | undefi
       (techniqueId) => `${MARKING_TECHNIQUE_FACET_FIELD} = ${Number(techniqueId)}`
     )
   )
+  clauses.push(...supplierClauses(filter.supplierIds))
   // Provenance (écart 9) : les zones cochées se combinent en OU (France OU
   // Europe), groupées pour rester en ET avec les autres critères. Les valeurs
   // sont des littéraux de l'enum construits ici, jamais du texte utilisateur.

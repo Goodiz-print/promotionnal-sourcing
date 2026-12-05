@@ -7,12 +7,14 @@ const translations: Record<string, string> = {
   'products.index.sort.label': 'Trier par',
   'products.index.sort.relevance': 'Pertinence',
   'products.index.sort.price_asc': 'Prix croissant',
+  'products.index.sort.price_desc': 'Prix décroissant',
   'products.index.sort.newest': 'Nouveautés',
   'products.index.sort.moq_asc': 'Quantité minimum',
   'products.index.filtersButton': '{count, plural, =0 {Filtres} other {Filtres (#)}}',
   'products.index.filtersTitle': 'Filtres',
   'products.index.closeFilters': 'Fermer les filtres',
   'products.index.marking.title': 'Techniques de marquage',
+  'products.index.supplier.title': 'Fournisseur',
 }
 
 vi.mock('@inertiajs/vue3', async () => {
@@ -23,9 +25,10 @@ vi.mock('@inertiajs/vue3', async () => {
 const { default: CatalogueToolbar } = await import('~/components/catalogue/catalogue_toolbar.vue')
 const { default: BaseDrawer } = await import('~/components/base/base_drawer.vue')
 const { default: MarkingFacet } = await import('~/components/catalogue/marking_facet.vue')
+const { default: SupplierFacet } = await import('~/components/catalogue/supplier_facet.vue')
 
 describe('CatalogueToolbar', () => {
-  it('annonce le nombre de résultats et propose les quatre tris', () => {
+  it('annonce le nombre de résultats et propose les cinq tris', () => {
     const wrapper = mount(CatalogueToolbar, {
       props: { total: 12, sort: 'price_asc', activeFilters: 0 },
     })
@@ -40,6 +43,7 @@ describe('CatalogueToolbar', () => {
     expect(wrapper.findAll('option').map((option) => option.text())).toEqual([
       'Pertinence',
       'Prix croissant',
+      'Prix décroissant',
       'Nouveautés',
       'Quantité minimum',
     ])
@@ -151,5 +155,56 @@ describe('MarkingFacet', () => {
     })
 
     expect(wrapper.find('fieldset').exists()).toBe(false)
+  })
+})
+
+describe('SupplierFacet', () => {
+  const supplier = (id: number, name: string, count: number | null) => ({ id, name, count })
+
+  it('liste les fournisseurs avec leur compteur, masque ceux sans produit sauf cochés', () => {
+    const wrapper = mount(SupplierFacet, {
+      props: {
+        facet: {
+          suppliers: [supplier(1, 'EuroGoods', 4), supplier(2, 'Nordic Promo', 0)],
+          hasCounts: true,
+        },
+        selectedIds: [],
+      },
+    })
+
+    expect(wrapper.text()).toContain('Fournisseur')
+    expect(wrapper.text()).toContain('EuroGoods')
+    expect(wrapper.find('#supplier-1').exists()).toBe(true)
+    expect(wrapper.find('#supplier-2').exists()).toBe(false)
+  })
+
+  it('garde un fournisseur coché sans produit et remonte la décoche', async () => {
+    const wrapper = mount(SupplierFacet, {
+      props: {
+        facet: { suppliers: [supplier(2, 'Nordic Promo', 0)], hasCounts: true },
+        selectedIds: [2],
+      },
+    })
+
+    const checkbox = wrapper.get('#supplier-2')
+    expect((checkbox.element as HTMLInputElement).checked).toBe(true)
+    await checkbox.setValue(false)
+
+    expect(wrapper.emitted('toggle')).toEqual([[2, false]])
+  })
+
+  it('sans compteur, affiche tous les fournisseurs ; sans fournisseur, ne rend rien', () => {
+    const listed = mount(SupplierFacet, {
+      props: {
+        facet: { suppliers: [supplier(1, 'EuroGoods', null)], hasCounts: false },
+        selectedIds: [],
+      },
+    })
+    const empty = mount(SupplierFacet, {
+      props: { facet: { suppliers: [], hasCounts: true }, selectedIds: [] },
+    })
+
+    expect(listed.find('#supplier-1').exists()).toBe(true)
+    expect(empty.find('fieldset').exists()).toBe(false)
   })
 })

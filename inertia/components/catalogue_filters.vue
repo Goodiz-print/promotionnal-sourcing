@@ -7,12 +7,14 @@ import FacetSection from '~/components/catalogue/facet_section.vue'
 import FacetGroup from '~/components/catalogue/facet_group.vue'
 import CertificationFacet from '~/components/catalogue/certification_facet.vue'
 import MarkingFacet from '~/components/catalogue/marking_facet.vue'
+import SupplierFacet from '~/components/catalogue/supplier_facet.vue'
 import NumericFacetGroup from '~/components/catalogue/numeric_facet_group.vue'
 import EnumFacetGroup from '~/components/catalogue/enum_facet_group.vue'
 import { CATALOGUE_FLAGS, useCatalogueFilters } from '~/composables/use_catalogue_filters'
 import type { CategoryType, CategoryFacetBarType } from '#shared/types/category'
 import type { CertificationFacetBarType } from '#shared/types/certification'
 import type { MarkingFacetBarType } from '#shared/types/marking'
+import type { SupplierFacetBarType } from '#shared/types/supplier'
 import {
   ORIGIN_ZONES,
   PRODUCT_STOCK_STATUSES,
@@ -30,6 +32,8 @@ const props = defineProps<{
   certificationFacet: CertificationFacetBarType
   // Techniques de marquage ; absente = facette non affichée.
   markingFacet?: MarkingFacetBarType
+  // Fournisseurs les plus fournis ; absente = facette non affichée.
+  supplierFacet?: SupplierFacetBarType
   numericFacets: CatalogueNumericFacetsType
   // Compteurs provenance / stock ; absents = toutes les options affichées.
   enumFacets?: CatalogueEnumFacetsType
@@ -56,6 +60,7 @@ const {
   toggleValue,
   toggleCertification,
   toggleMarkingTechnique,
+  toggleSupplier,
   toggleBucket,
   toggleAttributeRange,
   reset,
@@ -148,6 +153,13 @@ const {
       :facet="markingFacet"
       :selected-ids="state.markingTechniqueIds"
       @toggle="toggleMarkingTechnique"
+    />
+
+    <SupplierFacet
+      v-if="supplierFacet"
+      :facet="supplierFacet"
+      :selected-ids="state.supplierIds"
+      @toggle="toggleSupplier"
     />
 
     <p

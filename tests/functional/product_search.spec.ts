@@ -5,6 +5,7 @@ import searchConfig from '#config/search'
 import AttributeValue from '#models/attribute_value'
 import Category from '#models/category'
 import Product from '#models/product'
+import Supplier from '#models/supplier'
 import { UserFactory } from '#database/factories/user_factory'
 import { MarkingTechniqueFactory } from '#database/factories/marking_technique_factory'
 import { ProductMarkingPositionFactory } from '#database/factories/product_marking_position_factory'
@@ -27,6 +28,7 @@ const OPTIONS = {
   attributeValueIds: [],
   certificationIds: [],
   markingTechniqueIds: [],
+  supplierIds: [],
   originZones: [],
   stockStatuses: [],
   priceBuckets: [],
@@ -106,6 +108,7 @@ test.group('Recherche — rechargement depuis PostgreSQL', (group) => {
         attributeValueIds: [blue.id],
         certificationIds: [],
         markingTechniqueIds: [],
+        supplierIds: [],
         originZones: [],
         stockStatuses: [],
         priceRanges: [],
@@ -151,6 +154,24 @@ test.group('Recherche — rechargement depuis PostgreSQL', (group) => {
     assert.deepEqual(
       page!.all().map((product) => product.id),
       [marked]
+    )
+  })
+
+  test('fournisseurs : transmis au moteur, puis revérifiés en base', async ({ assert }) => {
+    const [mine, other] = await ids('crayon-hb-rouge', 'crayon-hb-bleu')
+    const { supplierId } = await Product.findOrFail(mine)
+    const elsewhere = await Supplier.query().whereNot('id', supplierId).firstOrFail()
+    await Product.query().where('id', other).update({ supplierId: elsewhere.id })
+    // Index en retard : le moteur renvoie aussi un produit passé chez un autre fournisseur.
+    handle.engine.hits = { ids: [mine, other], total: 2 }
+
+    const search = await service()
+    const page = await search.search({ ...OPTIONS, supplierIds: [supplierId] })
+
+    assert.deepEqual(handle.engine.requests[0].filter.supplierIds, [supplierId])
+    assert.deepEqual(
+      page!.all().map((product) => product.id),
+      [mine]
     )
   })
 
@@ -469,6 +490,58 @@ test.group('Recherche — écrans', (group) => {
       [both]
     )
     assert.deepEqual(response.inertiaProps.filters.markingTechniqueIds, [laser.id, embroidery.id])
+  })
+
+  test('sans terme, le filtre fournisseur garde les produits des fiches cochées (OU)', async ({
+    client,
+    assert,
+  }) => {
+    const [euro, nordic, iberia] = await Promise.all(
+      ['eurogoods', 'nordic-promo', 'iberia-gifts'].map((slug) =>
+        Supplier.findByOrFail('slug', slug)
+      )
+    )
+
+    const response = await client
+      .get('/fr/products')
+      .qs({ supplierIds: [euro.id, nordic.id, 'abc'] })
+      .withInertia()
+
+    const { products, filters, searchChips, supplierFacet } = response.inertiaProps
+    const expected = await Product.query()
+      .whereIn('supplierId', [euro.id, nordic.id])
+      .where('isActive', true)
+    assert.isAbove(expected.length, 0)
+    assert.equal(products.meta.total, expected.length)
+    const iberiaProducts = await Product.query().where('supplierId', iberia.id)
+    const iberiaIds = iberiaProducts.map(({ id }) => id)
+    assert.notIncludeMembers(
+      products.data.map((product: { id: number }) => product.id),
+      iberiaIds
+    )
+    // Valeur illisible ignorée ; pastilles libellées ; facette livrée à la page.
+    assert.deepEqual(filters.supplierIds, [euro.id, nordic.id])
+    assert.deepEqual(
+      searchChips.map((chip: { kind: string; label: string }) => [chip.kind, chip.label]),
+      [
+        ['supplier', 'EuroGoods'],
+        ['supplier', 'Nordic Promo'],
+      ]
+    )
+    assert.isArray(supplierFacet.suppliers)
+  })
+
+  test('un fournisseur inconnu ne provoque pas d’erreur : aucun produit', async ({
+    client,
+    assert,
+  }) => {
+    const response = await client
+      .get('/fr/products')
+      .qs({ supplierIds: [999999] })
+      .withInertia()
+
+    response.assertStatus(200)
+    assert.equal(response.inertiaProps.products.meta.total, 0)
   })
 
   test('moteur injoignable : la page le dit au lieu d’afficher « aucun résultat »', async ({

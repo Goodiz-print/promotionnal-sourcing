@@ -56,6 +56,7 @@
       "label": "Sortieren nach",
       "relevance": "Relevanz",
       "price_asc": "Preis aufsteigend",
+      "price_desc": "Preis absteigend",
       "newest": "Neuheiten",
       "moq_asc": "Mindestmenge"
     },
@@ -63,6 +64,9 @@
     "closeFilters": "Filter schließen",
     "marking": {
       "title": "Veredelungstechniken"
+    },
+    "supplier": {
+      "title": "Lieferant"
     }
   },
   "show": {

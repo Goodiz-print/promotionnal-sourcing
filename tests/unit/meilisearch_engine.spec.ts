@@ -5,6 +5,7 @@ import MeilisearchEngine, {
   buildHybridOptions,
   withRemovedEmbedders,
   buildProductFilter,
+  supplierClauses,
   ceilingClauses,
   buildProductSort,
   productIndexSettings,
@@ -559,10 +560,21 @@ test.group('Meilisearch — recherche', (group) => {
     assert.isUndefined(buildProductFilter({ markingTechniqueIds: [] }))
   })
 
+  test('fournisseurs : OU entre les fiches cochées, en ET avec le reste', ({ assert }) => {
+    assert.equal(buildProductFilter({ supplierIds: [3, 8] }), 'supplierId IN [3, 8]')
+    assert.equal(
+      buildProductFilter({ categoryId: 2, supplierIds: [3] }),
+      'categoryId = 2 AND supplierId IN [3]'
+    )
+    assert.isUndefined(buildProductFilter({ supplierIds: [] }))
+    assert.deepEqual(supplierClauses(undefined), [])
+  })
+
   test('tri : une règle par tri proposé, aucune pour la pertinence', ({ assert }) => {
     assert.isUndefined(buildProductSort(undefined))
     assert.isUndefined(buildProductSort('relevance'))
     assert.deepEqual(buildProductSort('price_asc'), ['priceMin:asc'])
+    assert.deepEqual(buildProductSort('price_desc'), ['priceMin:desc'])
     assert.deepEqual(buildProductSort('newest'), ['releasedAt:desc'])
     assert.deepEqual(buildProductSort('moq_asc'), ['moq:asc'])
   })

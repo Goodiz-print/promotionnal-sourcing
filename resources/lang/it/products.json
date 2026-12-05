@@ -56,6 +56,7 @@
       "label": "Ordina per",
       "relevance": "Pertinenza",
       "price_asc": "Prezzo crescente",
+      "price_desc": "Prezzo decrescente",
       "newest": "Novità",
       "moq_asc": "Quantità minima"
     },
@@ -63,6 +64,9 @@
     "closeFilters": "Chiudi i filtri",
     "marking": {
       "title": "Tecniche di personalizzazione"
+    },
+    "supplier": {
+      "title": "Fornitore"
     }
   },
   "show": {

@@ -14,6 +14,7 @@ const NO_FILTERS: ProductDirectoryFilters = {
   attributeValueIds: [],
   certificationIds: [],
   markingTechniqueIds: [],
+  supplierIds: [],
   originZones: [],
   stockStatuses: [],
   priceBuckets: [],

@@ -56,6 +56,7 @@
       "label": "Sort by",
       "relevance": "Relevance",
       "price_asc": "Price: low to high",
+      "price_desc": "Price: high to low",
       "newest": "Newest",
       "moq_asc": "Minimum quantity"
     },
@@ -63,6 +64,9 @@
     "closeFilters": "Close filters",
     "marking": {
       "title": "Marking techniques"
+    },
+    "supplier": {
+      "title": "Supplier"
     }
   },
   "show": {

@@ -153,3 +153,21 @@ export type SupplierContactsPageProps = {
   showAllContacts: boolean
   isSubscribed: boolean
 }
+
+/**
+ * Fournisseur proposé par la **facette du catalogue**, avec le nombre de produits
+ * qui correspondent aux autres filtres. `count` vaut `null` quand le moteur de
+ * recherche ne donne pas de compteurs. Aucune donnée interne : identifiant et
+ * nom public de la fiche. Déclaré en `type` (contrainte props Inertia).
+ */
+export type SupplierFacetType = {
+  id: number
+  name: string
+  count: number | null
+}
+
+/** Facette « Fournisseur » du catalogue, transverse aux catégories. */
+export type SupplierFacetBarType = {
+  suppliers: SupplierFacetType[]
+  hasCounts: boolean
+}

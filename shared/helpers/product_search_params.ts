@@ -141,6 +141,7 @@ export function parseProductDirectoryFilters(qs: QueryString): ProductDirectoryF
     attributeValueIds: parsePositiveIds(qs.attributeValueIds),
     certificationIds: parsePositiveIds(qs.certificationIds),
     markingTechniqueIds: parsePositiveIds(qs.markingTechniqueIds),
+    supplierIds: parsePositiveIds(qs.supplierIds),
     originZones: parseEnumValues<OriginZone>(qs.originZones, ORIGIN_ZONES),
     stockStatuses: parseEnumValues<ProductStockStatus>(qs.stockStatuses, PRODUCT_STOCK_STATUSES),
     priceBuckets: parseBucketIndexes(qs.priceBuckets, PRICE_BUCKETS),

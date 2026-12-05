@@ -15,6 +15,7 @@ const CHIP_KEYS: Record<SearchChipKind, string> = {
   attributeValue: 'common.search.chips.attributeValue',
   certification: 'common.search.chips.certification',
   markingTechnique: 'common.search.chips.markingTechnique',
+  supplier: 'common.search.chips.supplier',
   eco: 'common.search.chips.eco',
 }
 

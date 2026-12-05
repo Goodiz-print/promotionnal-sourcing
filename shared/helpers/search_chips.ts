@@ -28,6 +28,7 @@ const ID_LIST_CHIPS = [
   { key: 'attributeValueIds', kind: 'attributeValue', labels: 'attributeValues' },
   { key: 'certificationIds', kind: 'certification', labels: 'certifications' },
   { key: 'markingTechniqueIds', kind: 'markingTechnique', labels: 'markingTechniques' },
+  { key: 'supplierIds', kind: 'supplier', labels: 'suppliers' },
 ] as const
 
 type ChipSource = Pick<SearchFilterChipType, 'kind' | 'param'> & Partial<SearchFilterChipType>
@@ -60,8 +61,8 @@ function idListChips(
 /**
  * Pastilles des filtres actifs montrées dans la barre de recherche : catégorie,
  * plafonds (prix, MOQ, délai), provenance, valeurs d'attribut, certifications,
- * techniques de marquage, éco-responsable — les filtres qu'une requête en langage
- * naturel peut poser. Un identifiant sans libellé (entité supprimée) garde sa
+ * techniques de marquage, fournisseurs, éco-responsable — les filtres qu'une
+ * requête en langage naturel peut poser, et le fournisseur coché à la main. Un identifiant sans libellé (entité supprimée) garde sa
  * pastille, pour rester retirable.
  */
 export function buildFilterChips(
