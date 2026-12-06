@@ -13,6 +13,7 @@ import {
   type ProductDirectoryFilters,
   type ProductStockStatus,
 } from '../types/product.js'
+import { SEARCH_EXPANDED_FROM_PARAM } from '../types/search_interpretation.js'
 import {
   DEFAULT_PRODUCT_SEARCH_SORT,
   PRODUCT_SEARCH_SORTS,
@@ -44,13 +45,21 @@ export function parseSearchTerm(raw: unknown): string | null {
 export const MAX_ENTITY_ID = 2_147_483_647
 
 /**
+ * Nombre d'identifiants lus par filtre de liste. Aucun écran n'en pose autant :
+ * au-delà, les suivants sont ignorés, pour borner la taille des requêtes qu'une
+ * URL forgée peut provoquer.
+ */
+export const MAX_FILTER_IDS = 100
+
+/**
  * Paramètre répété ou unique d'identifiants → entiers strictement positifs, dans
- * les bornes d'une clé primaire (`MAX_ENTITY_ID`).
+ * les bornes d'une clé primaire (`MAX_ENTITY_ID`), `MAX_FILTER_IDS` au plus.
  */
 export function parsePositiveIds(raw: unknown): number[] {
   return toArray(raw)
     .map((value) => Number.parseInt(String(value), 10))
     .filter((value) => Number.isInteger(value) && value > 0 && value <= MAX_ENTITY_ID)
+    .slice(0, MAX_FILTER_IDS)
 }
 
 /** Paramètre répété ou unique → valeurs appartenant à l'enum fermé `allowed`. */
@@ -141,6 +150,7 @@ export function parseProductDirectoryFilters(qs: QueryString): ProductDirectoryF
     attributeValueIds: parsePositiveIds(qs.attributeValueIds),
     certificationIds: parsePositiveIds(qs.certificationIds),
     markingTechniqueIds: parsePositiveIds(qs.markingTechniqueIds),
+    supplierIds: parsePositiveIds(qs.supplierIds),
     originZones: parseEnumValues<OriginZone>(qs.originZones, ORIGIN_ZONES),
     stockStatuses: parseEnumValues<ProductStockStatus>(qs.stockStatuses, PRODUCT_STOCK_STATUSES),
     priceBuckets: parseBucketIndexes(qs.priceBuckets, PRICE_BUCKETS),
@@ -152,5 +162,7 @@ export function parseProductDirectoryFilters(qs: QueryString): ProductDirectoryF
     moqMax: parseCeiling(qs.moqMax, true),
     leadTimeMax: parseCeiling(qs.leadTimeMax, true),
     imageSearchId: parseImageSearchId(qs[IMAGE_SEARCH_PARAM]),
+    // Phrase d'origine d'une recherche élargie : même lecture qu'un terme, et rien sans terme.
+    expandedFrom: qs.search ? parseSearchTerm(qs[SEARCH_EXPANDED_FROM_PARAM]) : null,
   }
 }

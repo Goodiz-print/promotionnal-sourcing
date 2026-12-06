@@ -156,6 +156,11 @@ export interface ProductSearchDocument {
    * Meilisearch à partir de `embeddingText`.
    */
   _vectors?: { image: number[][] | null }
+  /**
+   * La fiche a au moins une image vectorisée (`IMAGE_VECTOR_FIELD`) : filtre des
+   * recherches par photo. Absent quand la similarité visuelle est éteinte.
+   */
+  hasImageVector?: boolean
 }
 
 /** Résultat d'une synchronisation de produits vers l'index. */
@@ -190,6 +195,11 @@ export interface ProductSearchFilter {
    * produit doit proposer **toutes** les techniques cochées.
    */
   markingTechniqueIds?: number[]
+  /**
+   * Fournisseurs : les fiches demandées se combinent en **OU** (un produit n'a
+   * qu'un fournisseur). Vide/absent = pas de filtre fournisseur.
+   */
+  supplierIds?: number[]
   /**
    * Provenance à 3 états (écart 9) : les zones demandées se combinent en **OU**
    * (France OU Europe), car les cases ne s'excluent pas. Vide/absent = pas de
@@ -308,6 +318,15 @@ export const MOQ_FACET_FIELD = 'moq'
  */
 export const MARKING_TECHNIQUE_FACET_FIELD = 'markingTechniqueIds'
 
+/** Champ de l'index qui porte le fournisseur d'un produit (facette « Fournisseur »). */
+export const SUPPLIER_FACET_FIELD = 'supplierId'
+
+/** Nombre de fournisseurs envoyés à la facette (les plus fournis d'abord). */
+export const SUPPLIER_FACET_LIMIT = 100
+
+/** Fournisseurs affichés d'emblée ; les autres se trouvent par le champ de recherche. */
+export const SUPPLIER_FACET_VISIBLE = 8
+
 /** Champ d'index de la catégorie : filtrable, et facettable pour les catégories suggérées. */
 export const CATEGORY_FACET_FIELD = 'categoryId'
 
@@ -321,7 +340,13 @@ export const RELEASED_AT_FIELD = 'releasedAt'
  * Tris proposés sur les résultats d'une recherche. `relevance` (défaut) laisse
  * le classement du moteur ; les autres trient sur un champ `sortableAttributes`.
  */
-export const PRODUCT_SEARCH_SORTS = ['relevance', 'price_asc', 'newest', 'moq_asc'] as const
+export const PRODUCT_SEARCH_SORTS = [
+  'relevance',
+  'price_asc',
+  'price_desc',
+  'newest',
+  'moq_asc',
+] as const
 
 export type ProductSearchSort = (typeof PRODUCT_SEARCH_SORTS)[number]
 

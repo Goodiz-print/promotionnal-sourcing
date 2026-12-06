@@ -2,6 +2,7 @@ import { test } from '@japa/runner'
 import {
   applyInterpretation,
   countWords,
+  expandedSearchTerm,
   hasInterpretedFilters,
   interpretationCacheKey,
   interpretationInstructions,
@@ -9,7 +10,9 @@ import {
   interpretationUserMessage,
   interpretationVisitorKey,
   sanitizeInterpretation,
+  searchExpansion,
   shouldInterpretQuery,
+  suggestedTerms,
 } from '#shared/helpers/search_interpretation'
 import { EMPTY_CATALOGUE_FILTERS } from '#shared/helpers/catalogue_filters'
 import type { SearchInterpretation, SearchVocabulary } from '#shared/types/search_interpretation'
@@ -120,6 +123,7 @@ test.group('Interprétation de requête — helpers', () => {
 
     assert.deepEqual(interpretation, {
       term: 'mug céramique',
+      suggestedTerms: [],
       filters: {
         categoryId: 1,
         priceMax: 2,
@@ -154,6 +158,7 @@ test.group('Interprétation de requête — helpers', () => {
 
     assert.deepEqual(interpretation, {
       term: '',
+      suggestedTerms: [],
       filters: { ...NO_FILTERS, originZones: ['europe'], attributeValueIds: [10] },
     })
   })
@@ -173,11 +178,27 @@ test.group('Interprétation de requête — helpers', () => {
   })
 
   test('hasInterpretedFilters : vrai dès qu’un filtre est posé', ({ assert }) => {
-    assert.isFalse(hasInterpretedFilters({ term: 'mug', filters: NO_FILTERS }))
-    assert.isTrue(hasInterpretedFilters({ term: 'mug', filters: { ...NO_FILTERS, priceMax: 2 } }))
-    assert.isTrue(hasInterpretedFilters({ term: '', filters: { ...NO_FILTERS, ecoOnly: true } }))
+    assert.isFalse(hasInterpretedFilters({ term: 'mug', suggestedTerms: [], filters: NO_FILTERS }))
     assert.isTrue(
-      hasInterpretedFilters({ term: '', filters: { ...NO_FILTERS, originZones: ['france'] } })
+      hasInterpretedFilters({
+        term: 'mug',
+        suggestedTerms: [],
+        filters: { ...NO_FILTERS, priceMax: 2 },
+      })
+    )
+    assert.isTrue(
+      hasInterpretedFilters({
+        term: '',
+        suggestedTerms: [],
+        filters: { ...NO_FILTERS, ecoOnly: true },
+      })
+    )
+    assert.isTrue(
+      hasInterpretedFilters({
+        term: '',
+        suggestedTerms: [],
+        filters: { ...NO_FILTERS, originZones: ['france'] },
+      })
     )
   })
 
@@ -194,6 +215,7 @@ test.group('Interprétation de requête — helpers', () => {
 
     const applied = applyInterpretation(filters, {
       term: 'mug céramique',
+      suggestedTerms: [],
       filters: {
         ...NO_FILTERS,
         categoryId: 1,
@@ -218,7 +240,7 @@ test.group('Interprétation de requête — helpers', () => {
   }) => {
     const applied = applyInterpretation(
       { ...EMPTY_CATALOGUE_FILTERS, search: 'moins de 2 euros' },
-      { term: '', filters: { ...NO_FILTERS, priceMax: 2 } }
+      { term: '', suggestedTerms: [], filters: { ...NO_FILTERS, priceMax: 2 } }
     )
     assert.isNull(applied.search)
     assert.equal(applied.priceMax, 2)
@@ -227,13 +249,16 @@ test.group('Interprétation de requête — helpers', () => {
   test('applyInterpretation ne touche à rien sans interprétation ou sans filtre', ({ assert }) => {
     const filters = { ...EMPTY_CATALOGUE_FILTERS, search: 'mug bleu marine', categoryId: 2 }
     assert.strictEqual(applyInterpretation(filters, null), filters)
-    assert.strictEqual(applyInterpretation(filters, { term: 'mug', filters: NO_FILTERS }), filters)
+    assert.strictEqual(
+      applyInterpretation(filters, { term: 'mug', suggestedTerms: [], filters: NO_FILTERS }),
+      filters
+    )
   })
 
   test('applyInterpretation garde un filtre déjà posé quand rien ne le remplace', ({ assert }) => {
     const applied = applyInterpretation(
       { ...EMPTY_CATALOGUE_FILTERS, search: 'mug éco pas cher', categoryId: 2, priceMax: 5 },
-      { term: 'mug', filters: { ...NO_FILTERS, ecoOnly: true } }
+      { term: 'mug', suggestedTerms: [], filters: { ...NO_FILTERS, ecoOnly: true } }
     )
     assert.equal(applied.categoryId, 2)
     assert.equal(applied.priceMax, 5)
@@ -273,6 +298,7 @@ test.group('Interprétation de requête — helpers', () => {
 
     const applied = applyInterpretation(filters, {
       term: 'stylo bambou',
+      suggestedTerms: [],
       filters: { ...NO_FILTERS, categoryId: 2, priceMax: 2, attributeValueIds: [20] },
     })
 
@@ -296,10 +322,12 @@ test.group('Interprétation de requête — helpers', () => {
     }
     const same = applyInterpretation(filters, {
       term: 'mug bleu',
+      suggestedTerms: [],
       filters: { ...NO_FILTERS, categoryId: 1, priceMax: 2 },
     })
     const none = applyInterpretation(filters, {
       term: 'mug bleu',
+      suggestedTerms: [],
       filters: { ...NO_FILTERS, priceMax: 2 },
     })
 
@@ -308,5 +336,103 @@ test.group('Interprétation de requête — helpers', () => {
       assert.deepEqual(applied.attributeValueIds, [10])
       assert.deepEqual(applied.attributeRanges, filters.attributeRanges)
     })
+  })
+})
+
+test.group('Interprétation de requête — demandes vagues', () => {
+  test('le schéma et la consigne demandent des produits proposés', ({ assert }) => {
+    const schema = interpretationSchema() as { properties: Record<string, unknown> }
+    assert.deepEqual(schema.properties.suggestedTerms, { type: 'array', items: { type: 'string' } })
+    assert.include(interpretationInstructions('fr'), '"suggestedTerms"')
+  })
+
+  test('suggestedTerms nettoie, dédoublonne et borne les propositions du modèle', ({ assert }) => {
+    assert.deepEqual(suggestedTerms(['  tote   bag ', 'Gourde', 'gourde', 42, '', null]), [
+      'tote bag',
+      'Gourde',
+    ])
+    assert.deepEqual(suggestedTerms(['sac, cabas']), ['sac cabas'])
+    assert.lengthOf(suggestedTerms(['a', 'b', 'c', 'd', 'e', 'f', 'g']), 5)
+    assert.lengthOf(suggestedTerms(['x'.repeat(200)])[0], 40)
+    assert.deepEqual(suggestedTerms('gourde'), [])
+    assert.deepEqual(suggestedTerms(undefined), [])
+  })
+
+  test('sanitizeInterpretation ne garde les propositions que sans terme résiduel', ({ assert }) => {
+    const vague = sanitizeInterpretation(
+      rawInterpretation({ ecoOnly: true, suggestedTerms: ['tote bag', 'gourde', 'carnet'] }),
+      VOCABULARY
+    )
+    assert.deepEqual(vague!.suggestedTerms, ['tote bag', 'gourde', 'carnet'])
+    assert.isTrue(vague!.filters.ecoOnly)
+
+    const named = sanitizeInterpretation(
+      rawInterpretation({ term: 'mug', suggestedTerms: ['tasse', 'gobelet'] }),
+      VOCABULARY
+    )
+    assert.deepEqual(named!.suggestedTerms, [])
+
+    const missing = sanitizeInterpretation({ term: '' }, VOCABULARY)
+    assert.deepEqual(missing!.suggestedTerms, [])
+  })
+
+  test('expandedSearchTerm joint les produits et respecte la longueur d’un terme', ({ assert }) => {
+    assert.equal(expandedSearchTerm(['tote bag', 'gourde']), 'tote bag, gourde')
+    assert.equal(expandedSearchTerm([]), '')
+    assert.isAtMost(expandedSearchTerm(Array.from({ length: 9 }, () => 'x'.repeat(40))).length, 200)
+  })
+
+  test('applyInterpretation : une demande vague devient les produits proposés', ({ assert }) => {
+    const filters = { ...EMPTY_CATALOGUE_FILTERS, search: 'cadeau pour un salon écolo' }
+    const applied = applyInterpretation(filters, {
+      term: '',
+      suggestedTerms: ['tote bag', 'gourde', 'carnet'],
+      filters: { ...NO_FILTERS, ecoOnly: true },
+    })
+
+    assert.equal(applied.search, 'tote bag, gourde, carnet')
+    assert.equal(applied.expandedFrom, 'cadeau pour un salon écolo')
+    assert.isTrue(applied.ecoOnly)
+  })
+
+  test('applyInterpretation : des propositions sans aucun filtre élargissent quand même', ({
+    assert,
+  }) => {
+    const filters = { ...EMPTY_CATALOGUE_FILTERS, search: 'de quoi écrire' }
+    const applied = applyInterpretation(filters, {
+      term: '',
+      suggestedTerms: ['stylo', 'crayon'],
+      filters: NO_FILTERS,
+    })
+
+    assert.equal(applied.search, 'stylo, crayon')
+    assert.equal(applied.expandedFrom, 'de quoi écrire')
+  })
+
+  test('applyInterpretation : sans proposition, une ancienne phrase d’origine est oubliée', ({
+    assert,
+  }) => {
+    const filters = {
+      ...EMPTY_CATALOGUE_FILTERS,
+      search: 'mug moins de 2 €',
+      expandedFrom: 'ancienne phrase',
+    }
+    const applied = applyInterpretation(filters, {
+      term: 'mug',
+      suggestedTerms: [],
+      filters: { ...NO_FILTERS, priceMax: 2 },
+    })
+
+    assert.equal(applied.search, 'mug')
+    assert.isNull(applied.expandedFrom)
+  })
+
+  test('searchExpansion rend la phrase d’origine et les produits cherchés', ({ assert }) => {
+    assert.deepEqual(
+      searchExpansion({ search: 'tote bag, gourde ,carnet', expandedFrom: 'cadeau écolo' }),
+      { from: 'cadeau écolo', terms: ['tote bag', 'gourde', 'carnet'] }
+    )
+    assert.isNull(searchExpansion({ search: 'mug', expandedFrom: null }))
+    assert.isNull(searchExpansion({ search: null, expandedFrom: 'cadeau écolo' }))
   })
 })

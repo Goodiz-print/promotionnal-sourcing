@@ -16,9 +16,9 @@ test.group('Catalogue — contenu multilingue', (group) => {
   // aussi chaque seeder isolément (dev_user avant les rôles => échec).
   useDatabase(group, { seed: 'full', perTest: false })
 
-  test('le seed crée 7 produits, chacun traduit en fr et en', async ({ assert }) => {
-    assert.lengthOf(await Product.all(), 7)
-    assert.lengthOf(await ProductTranslation.all(), 14)
+  test('le seed crée 12 produits, chacun nommé dans les 9 langues du site', async ({ assert }) => {
+    assert.lengthOf(await Product.all(), 12)
+    assert.lengthOf(await ProductTranslation.all(), 108)
   })
 
   test('ProductTransformer résout le nom dans la locale demandée', async ({ assert }) => {

@@ -257,6 +257,9 @@ export type ProductDirectoryFilters = {
   // Techniques de marquage : facette transverse, combinée en ET fiable (le
   // produit doit proposer *toutes* les techniques cochées). Vide = pas de filtre.
   markingTechniqueIds: number[]
+  // Fournisseurs : facette transverse. Un produit n'a qu'un fournisseur, donc les
+  // fournisseurs cochés se combinent en OU. Vide = pas de filtre fournisseur.
+  supplierIds: number[]
   // Provenance à 3 états (écart 9) : les zones cochées se combinent en OU
   // (France OU Europe). Vide = pas de filtre de provenance.
   originZones: OriginZone[]
@@ -291,6 +294,11 @@ export type ProductDirectoryFilters = {
   // qui porte le vecteur de la photo envoyée. Ce n'est pas un filtre : il désigne
   // ce qu'on cherche, comme `search`. `null` = pas de photo.
   imageSearchId: string | null
+  /**
+   * Phrase d'origine d'une demande vague élargie à des noms de produits (lot 3 de
+   * la recherche) : ce n'est pas un filtre, seulement de quoi l'afficher et y revenir.
+   */
+  expandedFrom: string | null
 }
 
 /**

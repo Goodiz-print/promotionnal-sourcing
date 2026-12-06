@@ -5,6 +5,8 @@ import MeilisearchEngine, {
   buildHybridOptions,
   withRemovedEmbedders,
   buildProductFilter,
+  buildSearchFilter,
+  supplierClauses,
   ceilingClauses,
   buildProductSort,
   productIndexSettings,
@@ -280,6 +282,10 @@ test.group('Meilisearch — pilote', (group) => {
       assert.deepEqual(stub.calls.find((call) => call.path === '/swap-indexes')!.body, [
         { indexes: [searchConfig.index, staging], rename: false },
       ])
+      // Les réglages vont à l'index temporaire seul : réappliqués à l'index actif,
+      // un embedder `image` tout juste allumé serait refusé (documents sans vecteur).
+      assert.include(order, `PATCH /indexes/${staging}/settings`)
+      assert.notInclude(order, `PATCH /indexes/${searchConfig.index}/settings`)
       // L'index temporaire est supprimé à la fin, succès ou non.
       assert.equal(order[order.length - 1], `DELETE /indexes/${staging}`)
     } finally {
@@ -424,6 +430,20 @@ test.group('Meilisearch — recherche', (group) => {
     }
   })
 
+  test('recherche par photo : seules les fiches à image vectorisée sont candidates', ({
+    assert,
+  }) => {
+    assert.equal(buildSearchFilter({ vector: [0.1], filter: {} }), 'hasImageVector = true')
+    assert.equal(
+      buildSearchFilter({ vector: [0.1], filter: { categoryId: 4 } }),
+      'categoryId = 4 AND hasImageVector = true'
+    )
+    // Recherche par texte : le filtre du catalogue, inchangé.
+    assert.isUndefined(buildSearchFilter({ filter: {} }))
+    assert.equal(buildSearchFilter({ filter: { categoryId: 4 } }), 'categoryId = 4')
+    assert.include(productIndexSettings().filterableAttributes ?? [], 'hasImageVector')
+  })
+
   test('le filtre combine les critères en ET, une clause par valeur de facette', ({ assert }) => {
     assert.isUndefined(buildProductFilter({}))
     assert.isUndefined(buildProductFilter({ categoryId: null, attributeValueIds: [] }))
@@ -559,10 +579,21 @@ test.group('Meilisearch — recherche', (group) => {
     assert.isUndefined(buildProductFilter({ markingTechniqueIds: [] }))
   })
 
+  test('fournisseurs : OU entre les fiches cochées, en ET avec le reste', ({ assert }) => {
+    assert.equal(buildProductFilter({ supplierIds: [3, 8] }), 'supplierId IN [3, 8]')
+    assert.equal(
+      buildProductFilter({ categoryId: 2, supplierIds: [3] }),
+      'categoryId = 2 AND supplierId IN [3]'
+    )
+    assert.isUndefined(buildProductFilter({ supplierIds: [] }))
+    assert.deepEqual(supplierClauses(undefined), [])
+  })
+
   test('tri : une règle par tri proposé, aucune pour la pertinence', ({ assert }) => {
     assert.isUndefined(buildProductSort(undefined))
     assert.isUndefined(buildProductSort('relevance'))
     assert.deepEqual(buildProductSort('price_asc'), ['priceMin:asc'])
+    assert.deepEqual(buildProductSort('price_desc'), ['priceMin:desc'])
     assert.deepEqual(buildProductSort('newest'), ['releasedAt:desc'])
     assert.deepEqual(buildProductSort('moq_asc'), ['moq:asc'])
   })
@@ -678,7 +709,7 @@ test.group('Meilisearch — recherche', (group) => {
       const call = stub.calls.find((entry) => entry.path.endsWith('/search'))!
       assert.deepInclude(call.body as object, {
         q: '',
-        filter: 'categoryId = 2',
+        filter: 'categoryId = 2 AND hasImageVector = true',
         vector: [0.1, 0.2, 0.3],
         hybrid: { embedder: IMAGE_EMBEDDER, semanticRatio: 1 },
         rankingScoreThreshold: 0.6,
@@ -850,7 +881,10 @@ test.group('Meilisearch — embedder', (group) => {
 
   const IMAGE: ImageEmbedderConfig = {
     enabled: true,
+    provider: 'mistral',
     model: 'multimodal-embed',
+    revision: 'main',
+    cacheDir: 'tmp/models',
     url: 'https://api.mistral.ai/v1/embeddings',
     apiKey: 'secret',
     dimensions: 1024,
@@ -1020,6 +1054,11 @@ test.group('Meilisearch — embedder', (group) => {
       'leadTimeDays',
       'attributes.color',
     ])
+    // Fournisseurs triés par nombre de produits : le plafond garde les plus fournis.
+    assert.deepEqual(settings.faceting, {
+      maxValuesPerFacet: 1000,
+      sortFacetValuesBy: { supplierId: 'count' },
+    })
   })
 
   test('réglages : les synonymes du référentiel sont appliqués, vides par défaut', ({ assert }) => {

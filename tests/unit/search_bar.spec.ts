@@ -85,4 +85,16 @@ test.group('Barre de recherche — helpers', () => {
     // Terme vide : rien à interpréter.
     assert.equal(catalogueUrlWithSearch('/fr/products', '  ', true), '/fr/products')
   })
+
+  test('catalogueUrlWithSearch : un nouveau terme oublie la phrase d’origine élargie', ({
+    assert,
+  }) => {
+    assert.equal(
+      catalogueUrlWithSearch(
+        '/fr/products?search=tote+bag%2C+gourde&expandedFrom=cadeau+%C3%A9colo&ecoOnly=true',
+        'cadeau écolo'
+      ),
+      '/fr/products?search=cadeau+%C3%A9colo&ecoOnly=true'
+    )
+  })
 })

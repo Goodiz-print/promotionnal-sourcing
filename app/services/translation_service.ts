@@ -6,6 +6,7 @@ import ProductChanged from '#events/product_changed'
 import aiConfig from '#config/ai'
 import { MissingTranslationSourceError, TranslationTruncatedError } from '#exceptions/ai_errors'
 import { idempotencyKey, textHash } from '#shared/helpers/idempotency'
+import { filledFields } from '#shared/helpers/translation_fields'
 import TranslationProvider from '#services/translation/translation_provider'
 import AiCallService from '#services/ai_call_service'
 import {
@@ -50,11 +51,7 @@ export default class TranslationService {
       .first()
     if (!source) throw new MissingTranslationSourceError(entity, entityId, sourceLocale)
 
-    const sourceFields: Record<string, string> = {}
-    for (const field of fields) {
-      const value = source[field]
-      if (typeof value === 'string' && value.trim()) sourceFields[field] = value
-    }
+    const sourceFields = filledFields(source, fields)
     if (Object.keys(sourceFields).length === 0) return 'skipped'
 
     const targetLocales = [...new Set(target.targetLocales)].filter(

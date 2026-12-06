@@ -1,6 +1,8 @@
 import { test } from '@japa/runner'
 import searchConfig from '#config/search'
 import { ImageEmbeddingFailedError } from '#exceptions/image_search_errors'
+import LocalImageEmbeddingProvider from '#services/image_embedding/local_image_embedding_provider'
+import type LocalImageEmbeddingRuntime from '#services/image_embedding/local_image_embedding_runtime'
 import MistralImageEmbeddingProvider from '#services/image_embedding/mistral_image_embedding_provider'
 import NullImageEmbeddingProvider from '#services/image_embedding/null_image_embedding_provider'
 import type { HttpFetch, HttpResponseLike } from '#shared/types/image_embedding'
@@ -103,5 +105,85 @@ test.group('NullImageEmbeddingProvider', () => {
     await assert.rejects(() => provider.embedImage(Buffer.from('x')), ImageEmbeddingFailedError)
     await assert.rejects(() => provider.embedText('gourde'), /disabled/)
     assert.equal(provider.model, '')
+  })
+})
+
+test.group('LocalImageEmbeddingProvider', (group) => {
+  group.each.setup(() => {
+    const previous = { ...searchConfig.imageEmbedder }
+    Object.assign(searchConfig.imageEmbedder, { model: 'siglip-test', dimensions: 2 })
+    return () => {
+      Object.assign(searchConfig.imageEmbedder, previous)
+    }
+  })
+
+  /** Faux modèle : rend les vecteurs donnés et note les textes reçus. */
+  function runtime(
+    vector: number[] | Error,
+    texts: string[] = [],
+    pixels = 224 * 224
+  ): LocalImageEmbeddingRuntime {
+    const answer = async () => {
+      if (vector instanceof Error) throw vector
+      return vector
+    }
+    return {
+      pixelCount: async () => pixels,
+      embedImage: answer,
+      embedText: async (text: string) => {
+        texts.push(text)
+        return answer()
+      },
+    }
+  }
+
+  test('porte le modèle et la dimension configurés', ({ assert }) => {
+    const provider = new LocalImageEmbeddingProvider(runtime([3, 4]))
+
+    assert.equal(provider.model, 'siglip-test')
+    assert.equal(provider.dimensions, 2)
+  })
+
+  test('embedImage rend le vecteur du modèle, normalisé', async ({ assert }) => {
+    const provider = new LocalImageEmbeddingProvider(runtime([3, 4]))
+
+    assert.deepEqual(await provider.embedImage(Buffer.from('jpeg')), [0.6, 0.8])
+  })
+
+  test('embedText prépare le texte (minuscules) avant le modèle', async ({ assert }) => {
+    const texts: string[] = []
+    const provider = new LocalImageEmbeddingProvider(runtime([0, 2], texts))
+
+    assert.deepEqual(await provider.embedText('  Blauer  Regenschirm '), [0, 1])
+    assert.deepEqual(texts, ['blauer regenschirm'])
+  })
+
+  test('une panne du modèle devient une ImageEmbeddingFailedError', async ({ assert }) => {
+    const provider = new LocalImageEmbeddingProvider(runtime(new Error('model download failed')))
+
+    await assert.rejects(() => provider.embedImage(Buffer.from('x')), /model download failed/)
+    await assert.rejects(() => provider.embedText('stylo'), ImageEmbeddingFailedError)
+  })
+
+  test('une image démesurée ou illisible est refusée avant le modèle', async ({ assert }) => {
+    const huge = new LocalImageEmbeddingProvider(runtime([3, 4], [], 50_000_001))
+    const unreadable = new LocalImageEmbeddingProvider(runtime([3, 4], [], 0))
+
+    await assert.rejects(() => huge.embedImage(Buffer.from('x')), /image too large/)
+    await assert.rejects(() => unreadable.embedImage(Buffer.from('x')), ImageEmbeddingFailedError)
+    // À la limite exacte : acceptée.
+    const limit = new LocalImageEmbeddingProvider(runtime([3, 4], [], 50_000_000))
+    assert.deepEqual(await limit.embedImage(Buffer.from('x')), [0.6, 0.8])
+  })
+
+  test('un vecteur de mauvaise dimension ou non fini est refusé', async ({ assert }) => {
+    await assert.rejects(
+      () => new LocalImageEmbeddingProvider(runtime([1, 2, 3])).embedImage(Buffer.from('x')),
+      /unexpected vector shape/
+    )
+    await assert.rejects(
+      () => new LocalImageEmbeddingProvider(runtime([Number.NaN, 1])).embedText('stylo'),
+      /unexpected vector shape/
+    )
   })
 })

@@ -3,11 +3,16 @@ import {
   isScoreDistributionMisconfigured,
   resolveEmbeddingsEnabled,
   resolveImageEmbeddingEnabled,
+  resolveImageEmbeddingProvider,
   resolveScoreDistribution,
 } from '#shared/helpers/embeddings_activation'
 import {
+  DEFAULT_IMAGE_EMBEDDING_CACHE_DIR,
   DEFAULT_IMAGE_TEXT_WEIGHT,
+  DEFAULT_LOCAL_IMAGE_EMBED_MODEL,
+  DEFAULT_LOCAL_IMAGE_EMBED_REVISION,
   IMAGE_EMBEDDING_DIMENSIONS,
+  LOCAL_IMAGE_EMBEDDING_DIMENSIONS,
   type ImageEmbedderConfig,
 } from '#shared/types/image_search'
 import {
@@ -71,19 +76,31 @@ function embedderModel(): string {
  * du catalogue à l'indexation, photo de l'acheteur à la recherche) et fournis à
  * Meilisearch par un second embedder en source `userProvided`. Éteints par
  * défaut : sans eux, la recherche par image retombe sur les mots-clés de la
- * description. `url` permet de viser un déploiement privé du modèle (poids
- * ouverts servis derrière une API compatible) au lieu de l'API Mistral.
+ * description. Fournisseur `local` par défaut : un modèle ouvert exécuté dans
+ * l'application, sans clé. Avec `mistral`, `url` permet de viser un déploiement
+ * privé du modèle (poids ouverts servis derrière une API compatible).
  */
+const imageProvider = resolveImageEmbeddingProvider(env.get('IMAGE_EMBEDDING_PROVIDER'))
+const imageModel =
+  imageProvider === 'local'
+    ? env.get('LOCAL_IMAGE_EMBED_MODEL', DEFAULT_LOCAL_IMAGE_EMBED_MODEL)
+    : env.get('MISTRAL_IMAGE_EMBED_MODEL', '')
+
 const imageEmbedder: ImageEmbedderConfig = {
   enabled: resolveImageEmbeddingEnabled({
     requested: env.get('IMAGE_EMBEDDING_ENABLED'),
-    model: env.get('MISTRAL_IMAGE_EMBED_MODEL'),
+    provider: imageProvider,
+    model: imageModel,
     apiKey: env.get('MISTRAL_API_KEY'),
   }),
-  model: env.get('MISTRAL_IMAGE_EMBED_MODEL', ''),
+  provider: imageProvider,
+  model: imageModel,
+  revision: env.get('LOCAL_IMAGE_EMBED_REVISION', DEFAULT_LOCAL_IMAGE_EMBED_REVISION),
+  cacheDir: env.get('IMAGE_EMBEDDING_CACHE_DIR', DEFAULT_IMAGE_EMBEDDING_CACHE_DIR),
   url: env.get('MISTRAL_IMAGE_EMBED_URL', MISTRAL_EMBEDDINGS_URL),
   apiKey: env.get('MISTRAL_API_KEY'),
-  dimensions: IMAGE_EMBEDDING_DIMENSIONS,
+  dimensions:
+    imageProvider === 'local' ? LOCAL_IMAGE_EMBEDDING_DIMENSIONS : IMAGE_EMBEDDING_DIMENSIONS,
   // Appel fait pendant la requête HTTP de l'acheteur : délai court.
   timeoutMs: 15_000,
   // Affinage par texte, à chaque page du catalogue : délai bien plus court.
@@ -94,7 +111,7 @@ const imageEmbedder: ImageEmbedderConfig = {
   scoreThreshold: env.get('SEARCH_IMAGE_SCORE_THRESHOLD', 0),
   distribution: resolveScoreDistribution({
     provider: 'image',
-    model: env.get('MISTRAL_IMAGE_EMBED_MODEL', ''),
+    model: imageModel,
     mean: env.get('IMAGE_EMBEDDING_SCORE_MEAN'),
     sigma: env.get('IMAGE_EMBEDDING_SCORE_SIGMA'),
   }),

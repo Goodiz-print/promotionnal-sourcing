@@ -20,6 +20,7 @@ const NO_FILTERS: ProductDirectoryFilters = {
   attributeValueIds: [],
   certificationIds: [],
   markingTechniqueIds: [],
+  supplierIds: [],
   originZones: [],
   stockStatuses: [],
   priceBuckets: [],
@@ -31,6 +32,7 @@ const NO_FILTERS: ProductDirectoryFilters = {
   moqMax: null,
   leadTimeMax: null,
   imageSearchId: null,
+  expandedFrom: null,
 }
 
 test.group('Barre de filtres certifications', (group) => {

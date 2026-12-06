@@ -48,6 +48,7 @@ export function rawInterpretation(overrides: Record<string, unknown> = {}) {
     certificationIds: [],
     markingTechniqueIds: [],
     ecoOnly: false,
+    suggestedTerms: [],
     ...overrides,
   }
 }

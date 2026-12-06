@@ -4,6 +4,7 @@ import { DEFAULT_HUGGINGFACE_MODEL } from '#shared/types/search'
 import {
   isScoreDistributionMisconfigured,
   resolveImageEmbeddingEnabled,
+  resolveImageEmbeddingProvider,
   resolveScoreDistribution,
   resolveEmbeddingsEnabled,
   type EmbeddingsActivationInput,
@@ -159,23 +160,52 @@ test.group('Recherche — distribution des scores sémantiques', () => {
 })
 
 test.group('Recherche — activation des embeddings d’image', () => {
+  const MISTRAL = { provider: 'mistral' as const, model: 'm', apiKey: 'k' }
+
   test('éteints tant qu’ils ne sont pas demandés', ({ assert }) => {
-    assert.isFalse(resolveImageEmbeddingEnabled({ requested: undefined, model: 'm', apiKey: 'k' }))
-    assert.isFalse(resolveImageEmbeddingEnabled({ requested: false, model: 'm', apiKey: 'k' }))
+    assert.isFalse(resolveImageEmbeddingEnabled({ ...MISTRAL, requested: undefined }))
+    assert.isFalse(resolveImageEmbeddingEnabled({ ...MISTRAL, requested: false }))
+    assert.isFalse(
+      resolveImageEmbeddingEnabled({
+        provider: 'local',
+        requested: undefined,
+        model: 'm',
+        apiKey: undefined,
+      })
+    )
   })
 
-  test('demandés avec modèle et clé : actifs', ({ assert }) => {
-    assert.isTrue(resolveImageEmbeddingEnabled({ requested: true, model: 'm', apiKey: 'k' }))
+  test('mistral, demandés avec modèle et clé : actifs', ({ assert }) => {
+    assert.isTrue(resolveImageEmbeddingEnabled({ ...MISTRAL, requested: true }))
   })
 
-  test('demandés sans modèle ou sans clé : échec au démarrage', ({ assert }) => {
+  test('mistral, demandés sans modèle ou sans clé : échec au démarrage', ({ assert }) => {
     assert.throws(
-      () => resolveImageEmbeddingEnabled({ requested: true, model: undefined, apiKey: 'k' }),
+      () => resolveImageEmbeddingEnabled({ ...MISTRAL, requested: true, model: undefined }),
       /MISTRAL_IMAGE_EMBED_MODEL manquant/
     )
     assert.throws(
-      () => resolveImageEmbeddingEnabled({ requested: true, model: '', apiKey: undefined }),
+      () =>
+        resolveImageEmbeddingEnabled({ ...MISTRAL, requested: true, model: '', apiKey: undefined }),
       /MISTRAL_IMAGE_EMBED_MODEL et MISTRAL_API_KEY manquant/
     )
+  })
+
+  test('local, demandés : actifs sans clé ni modèle à fournir', ({ assert }) => {
+    assert.isTrue(
+      resolveImageEmbeddingEnabled({
+        provider: 'local',
+        requested: true,
+        model: undefined,
+        apiKey: undefined,
+      })
+    )
+  })
+
+  test('fournisseur : local par défaut, mistral sur demande, inconnu refusé', ({ assert }) => {
+    assert.equal(resolveImageEmbeddingProvider(undefined), 'local')
+    assert.equal(resolveImageEmbeddingProvider(''), 'local')
+    assert.equal(resolveImageEmbeddingProvider('mistral'), 'mistral')
+    assert.throws(() => resolveImageEmbeddingProvider('openai'), /IMAGE_EMBEDDING_PROVIDER=openai/)
   })
 })

@@ -22,6 +22,7 @@ import SupplierReferenceService from '#services/supplier_feed/supplier_reference
 import { SupplierFeedIncompleteException } from '#exceptions/supplier_feed_errors'
 import { isEuEeaCountry } from '#shared/types/country'
 import { stockStatusFromQuantity } from '#shared/helpers/supplier_feed'
+import { sourceTextChanged, type SourceText } from '#shared/helpers/translation_fields'
 import {
   firstFreeSlug,
   numberedSlugRegex,
@@ -29,6 +30,7 @@ import {
   truncateSlugBase,
 } from '#shared/helpers/slug'
 import { retryOnceOnUniqueViolation, violatedConstraint } from '#shared/helpers/database'
+import TranslationQueueService from '#services/translation_queue_service'
 import type Supplier from '#models/supplier'
 import type SupplierConnector from '#services/supplier_feed/supplier_connector'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
@@ -43,6 +45,7 @@ import type {
   ResolvedSupplierImage,
   SupplierImportOptions,
   SupplierImportSummary,
+  SupplierProductWrite,
   SupplierReferences,
 } from '#shared/types/supplier_feed'
 
@@ -98,7 +101,8 @@ export default class SupplierCatalogueImporter {
     protected eco: ProductEcoService,
     protected stock: ProductStockService,
     protected storage: StorageService,
-    protected http: SupplierHttpClient
+    protected http: SupplierHttpClient,
+    protected translations: TranslationQueueService
   ) {}
 
   async import(
@@ -295,7 +299,64 @@ export default class SupplierCatalogueImporter {
 
     await this.storage.dispatchDeletions(result.tombstones)
     await emitter.emit(ProductChanged, new ProductChanged(result.productId))
+    await this.queueTranslation(result, options.locale)
     return result.created
+  }
+
+  /**
+   * Fiche traduite comme une saisie fournisseur (tous les champs, toutes les langues
+   * de contenu), par un job : sans cela, une fiche importée ne se trouve que dans
+   * sa langue (`docs/search.md`). Jamais pour une fiche désactivée ; idempotent,
+   * donc sans appel au modèle quand le texte source n'a pas changé.
+   */
+  private async queueTranslation(
+    result: SupplierProductWrite,
+    locale: SupplierImportOptions['locale']
+  ) {
+    if (!result.isActive || !result.needsTranslation) return
+    await this.translations.queue('product', result.productId, locale)
+  }
+
+  /**
+   * Écrit le texte de la fiche dans sa langue source et dit s'il est à traduire
+   * (`needsTranslation`, évalué avant l'écriture).
+   */
+  private async writeSourceText(
+    trx: TransactionClientContract,
+    product: Product,
+    normalized: NormalizedProduct
+  ): Promise<boolean> {
+    const sourceText = {
+      name: normalized.name.slice(0, 255),
+      description: normalized.description,
+      keywords: normalized.keywords.length > 0 ? normalized.keywords : null,
+    }
+    const needsTranslation = await this.needsTranslation(trx, product, sourceText)
+    await ProductTranslation.updateOrCreate(
+      { productId: product.id, locale: product.sourceLocale },
+      { ...sourceText, isAuto: false },
+      { client: trx }
+    )
+    return needsTranslation
+  }
+
+  /**
+   * La fiche est-elle à traduire ? Oui si son texte source est nouveau ou a changé,
+   * ou si elle n'a encore aucune traduction automatique (job précédent en échec,
+   * traduction coupée à l'époque). Sinon l'import ne met rien en file : un flux
+   * de dizaines de milliers de fiches inchangées n'encombre pas la queue.
+   * À appeler **avant** d'écrire le nouveau texte source.
+   */
+  private async needsTranslation(
+    trx: TransactionClientContract,
+    product: Product,
+    next: SourceText
+  ): Promise<boolean> {
+    const rows = await ProductTranslation.query({ client: trx })
+      .where('productId', product.id)
+      .select('locale', 'name', 'description', 'keywords', 'isAuto')
+    const previous = rows.find((row) => row.locale === product.sourceLocale) ?? null
+    return sourceTextChanged(previous, next) || !rows.some((row) => row.isAuto)
   }
 
   /**
@@ -318,7 +379,7 @@ export default class SupplierCatalogueImporter {
     refs: SupplierReferences,
     options: SupplierImportOptions,
     images: ResolvedSupplierImage[] | null
-  ): Promise<{ productId: number; created: boolean; tombstones: Array<number | null> }> {
+  ): Promise<SupplierProductWrite> {
     const existing = await Product.query({ client: trx })
       .where('supplierId', supplier.id)
       .where('externalId', normalized.externalId)
@@ -372,16 +433,7 @@ export default class SupplierCatalogueImporter {
       )
     }
 
-    await ProductTranslation.updateOrCreate(
-      { productId: product.id, locale: options.locale },
-      {
-        name: normalized.name.slice(0, 255),
-        description: normalized.description,
-        keywords: normalized.keywords.length > 0 ? normalized.keywords : null,
-        isAuto: false,
-      },
-      { client: trx }
-    )
+    const needsTranslation = await this.writeSourceText(trx, product, normalized)
 
     // Facettes : couleurs des variantes (nuance + famille) et matières.
     // Une nuance reconnue entraîne sa famille (attributs distincts `color-shade` / `color`).
@@ -434,7 +486,13 @@ export default class SupplierCatalogueImporter {
     })
     await product.save()
 
-    return { productId: product.id, created: !existing, tombstones }
+    return {
+      productId: product.id,
+      created: !existing,
+      isActive: product.isActive,
+      needsTranslation,
+      tombstones,
+    }
   }
 
   /**

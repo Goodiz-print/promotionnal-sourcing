@@ -56,6 +56,7 @@
       "label": "Sort by",
       "relevance": "Relevance",
       "price_asc": "Price: low to high",
+      "price_desc": "Price: high to low",
       "newest": "Newest",
       "moq_asc": "Minimum quantity"
     },
@@ -63,6 +64,11 @@
     "closeFilters": "Close filters",
     "marking": {
       "title": "Marking techniques"
+    },
+    "supplier": {
+      "title": "Supplier",
+      "search": "Search for a supplier",
+      "empty": "No supplier matches."
     }
   },
   "show": {
@@ -254,5 +260,9 @@
     "removeChip": "Remove the photo from the search",
     "similarity": "Results visually similar to your photo. Type some text or use the filters to refine.",
     "expired": "This photo search has expired. Send the photo again to restart it."
+  },
+  "searchExpansion": {
+    "notice": "Search broadened to: {terms}.",
+    "revert": "Back to “{query}”"
   }
 }

@@ -1,5 +1,8 @@
 import { SEARCH_MIN_QUERY_LENGTH } from '../types/search.js'
-import { SEARCH_INTERPRET_PARAM } from '../types/search_interpretation.js'
+import {
+  SEARCH_EXPANDED_FROM_PARAM,
+  SEARCH_INTERPRET_PARAM,
+} from '../types/search_interpretation.js'
 
 /** Base factice : seuls le chemin et la query string des URL relatives nous intéressent. */
 const BASE = 'http://local'
@@ -34,6 +37,9 @@ export function searchTermFromUrl(url: string): string {
  * `interpret` (validation d'une phrase, jamais pendant la frappe) ajoute
  * `interpret=1` : le serveur extrait alors les filtres de la phrase puis redirige
  * vers l'URL qui les porte — le paramètre ne reste jamais dans l'URL affichée.
+ *
+ * Un nouveau terme n'est plus la recherche élargie d'une demande vague : la phrase
+ * d'origine (`expandedFrom`) quitte l'URL.
  */
 export function catalogueUrlWithSearch(
   currentUrl: string,
@@ -47,6 +53,7 @@ export function catalogueUrlWithSearch(
   if (normalized) url.searchParams.set(SEARCH_PARAM, normalized)
   else url.searchParams.delete(SEARCH_PARAM)
   url.searchParams.delete(SEARCH_INTERPRET_PARAM)
+  url.searchParams.delete(SEARCH_EXPANDED_FROM_PARAM)
   if (interpret && normalized) url.searchParams.set(SEARCH_INTERPRET_PARAM, '1')
 
   const query = url.searchParams.toString()

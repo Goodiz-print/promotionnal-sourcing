@@ -368,6 +368,9 @@ test.group('Embeddings d’image du catalogue', (group) => {
     assert.deepEqual(byId.get(owner.id)?._vectors, { image: [VECTOR, VECTOR] })
     // L'embedder `userProvided` exige que chaque document se prononce.
     assert.deepEqual(byId.get(bare.id)?._vectors, { image: null })
+    // Seule la fiche à image vectorisée est candidate d'une recherche par photo.
+    assert.isTrue(byId.get(owner.id)?.hasImageVector)
+    assert.isFalse(byId.get(bare.id)?.hasImageVector)
   })
 
   test('similarité éteinte : le document n’a pas de champ _vectors', async ({ assert }) => {
@@ -378,6 +381,7 @@ test.group('Embeddings d’image du catalogue', (group) => {
     await index.sync([owner.id])
 
     assert.notProperty(handle.engine.upserted[0][0], '_vectors')
+    assert.notProperty(handle.engine.upserted[0][0], 'hasImageVector')
   })
 
   test('ProductChanged vectorise les images puis réindexe le produit avec ses vecteurs', async ({

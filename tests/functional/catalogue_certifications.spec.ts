@@ -133,6 +133,7 @@ test.group('Catalogue — filtre certifications (moteur)', (group) => {
       attributeValueIds: [],
       certificationIds: [gots.id],
       markingTechniqueIds: [],
+      supplierIds: [],
       originZones: [],
       stockStatuses: [],
       priceBuckets: [],
@@ -144,6 +145,7 @@ test.group('Catalogue — filtre certifications (moteur)', (group) => {
       moqMax: null,
       leadTimeMax: null,
       imageSearchId: null,
+      expandedFrom: null,
       page: 1,
       perPage: 12,
     })
@@ -174,6 +176,7 @@ test.group('Catalogue — filtre certifications (moteur)', (group) => {
       attributeValueIds: [],
       certificationIds: [gots.id],
       markingTechniqueIds: [],
+      supplierIds: [],
       originZones: [],
       stockStatuses: [],
       priceBuckets: [],
@@ -185,6 +188,7 @@ test.group('Catalogue — filtre certifications (moteur)', (group) => {
       moqMax: null,
       leadTimeMax: null,
       imageSearchId: null,
+      expandedFrom: null,
       page: 1,
       perPage: 12,
     })

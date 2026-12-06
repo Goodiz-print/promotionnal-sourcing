@@ -56,6 +56,7 @@
       "label": "Sortera efter",
       "relevance": "Relevans",
       "price_asc": "Pris stigande",
+      "price_desc": "Pris fallande",
       "newest": "Nyheter",
       "moq_asc": "Minsta antal"
     },
@@ -63,6 +64,11 @@
     "closeFilters": "Stäng filtren",
     "marking": {
       "title": "Märkningstekniker"
+    },
+    "supplier": {
+      "title": "Leverantör",
+      "search": "Sök leverantör",
+      "empty": "Ingen leverantör matchar."
     }
   },
   "show": {
@@ -254,5 +260,9 @@
     "removeChip": "Ta bort fotot från sökningen",
     "similarity": "Resultat som visuellt liknar ditt foto. Skriv text eller använd filtren för att förfina.",
     "expired": "Den här fotosökningen har gått ut. Skicka fotot igen för att starta om den."
+  },
+  "searchExpansion": {
+    "notice": "Sökningen har breddats till: {terms}.",
+    "revert": "Tillbaka till ”{query}”"
   }
 }

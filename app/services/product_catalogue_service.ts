@@ -19,11 +19,14 @@ interface ListOptions extends ProductDirectoryFilters {
 /**
  * Ordre SQL de chaque tri de la navigation sans terme (les valeurs absentes en
  * fin de liste). `relevance` n'a pas de sens sans terme : ordre par slug seul.
- * `price_asc` : prix unitaire du premier palier (plus petite quantité).
+ * `price_asc` / `price_desc` : prix unitaire du premier palier (plus petite quantité).
  */
+const FIRST_TIER_PRICE = `(SELECT unit_price FROM product_price_tiers t WHERE t.product_id = products.id ORDER BY t.min_quantity, t.unit_price LIMIT 1)`
+
 const BROWSE_ORDER: Record<ProductSearchSort, string | null> = {
   relevance: null,
-  price_asc: `(SELECT unit_price FROM product_price_tiers t WHERE t.product_id = products.id ORDER BY t.min_quantity, t.unit_price LIMIT 1) ASC NULLS LAST`,
+  price_asc: `${FIRST_TIER_PRICE} ASC NULLS LAST`,
+  price_desc: `${FIRST_TIER_PRICE} DESC NULLS LAST`,
   newest: 'products.released_at DESC NULLS LAST',
   moq_asc: 'products.min_quantity ASC NULLS LAST',
 }
@@ -79,6 +82,7 @@ export default class ProductCatalogueService {
       attributeValueIds,
       certificationIds,
       markingTechniqueIds,
+      supplierIds,
       originZones,
       stockStatuses,
       priceBuckets,
@@ -125,6 +129,8 @@ export default class ProductCatalogueService {
             )
           )
         )
+        // Fournisseurs : OU entre les fiches cochées.
+        .if(supplierIds.length > 0, (q) => q.whereIn('supplierId', supplierIds))
         // Provenance à 3 états (écart 9) : OU entre les zones cochées.
         .if(originZones.length > 0, (q) => q.whereIn('originZone', originZones))
         // Statut de stock (plan L98) : OU entre les statuts cochés ; colonne dérivée

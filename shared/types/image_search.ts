@@ -36,8 +36,64 @@ export const IMAGE_SEARCH_SESSION_TTL_MINUTES = 60
 /** Nom du second embedder Meilisearch, en source `userProvided` (ADR 0007). */
 export const IMAGE_EMBEDDER = 'image'
 
+/**
+ * Champ booléen du document : la fiche a au moins une image vectorisée. Une
+ * recherche par photo filtre dessus, sans quoi Meilisearch ajoute à la suite des
+ * résultats les fiches sans vecteur, que rien ne rapproche de la photo.
+ */
+export const IMAGE_VECTOR_FIELD = 'hasImageVector'
+
 /** Dimension des vecteurs d'image (Mistral Multimodal Embed : 1024). */
 export const IMAGE_EMBEDDING_DIMENSIONS = 1024
+
+/**
+ * Fournisseurs d'embeddings d'image (`IMAGE_EMBEDDING_PROVIDER`) : `local`, un
+ * modèle ouvert exécuté dans l'application (aucune photo ne sort, pas de clé) ;
+ * `mistral`, l'API Mistral ou un déploiement privé de même format.
+ */
+export const IMAGE_EMBEDDING_PROVIDERS = ['local', 'mistral'] as const
+
+export type ImageEmbeddingProviderName = (typeof IMAGE_EMBEDDING_PROVIDERS)[number]
+
+export const DEFAULT_IMAGE_EMBEDDING_PROVIDER: ImageEmbeddingProviderName = 'local'
+
+/**
+ * Modèle local par défaut : SigLIP 2 base (Google, Apache 2.0, multilingue),
+ * converti en ONNX. Image et texte dans le même espace, 768 dimensions.
+ */
+export const DEFAULT_LOCAL_IMAGE_EMBED_MODEL = 'onnx-community/siglip2-base-patch16-224-ONNX'
+
+/**
+ * Révision (commit Hugging Face) du modèle local par défaut. Épinglée : si le
+ * dépôt change, les vecteurs calculés ensuite ne seraient plus comparables à ceux
+ * déjà stockés, sans aucune erreur. Changer de révision, c'est changer de modèle :
+ * `search:embed-images` puis `search:reindex`.
+ */
+export const DEFAULT_LOCAL_IMAGE_EMBED_REVISION = 'ba1f3b0843f24bc5417d38e19c37b287d719b2f4'
+
+/**
+ * Nombre maximal de pixels d'une image confiée au modèle local (50 mégapixels :
+ * au-delà des photos de téléphone courantes). Un fichier de quelques Mo peut
+ * déclarer des dimensions énormes et saturer la mémoire au décodage.
+ */
+export const LOCAL_IMAGE_MAX_PIXELS = 50_000_000
+
+/** Dimension des vecteurs du modèle local par défaut. */
+export const LOCAL_IMAGE_EMBEDDING_DIMENSIONS = 768
+
+/** Dossier où le modèle local est téléchargé une fois, puis relu. */
+export const DEFAULT_IMAGE_EMBEDDING_CACHE_DIR = 'tmp/models'
+
+/**
+ * Précision des deux tours du modèle local. Le texte est quantifié sur 8 bits
+ * (283 Mo au lieu de 1,1 Go, à cause du vocabulaire multilingue) sans perte
+ * mesurée ; la vision reste en 32 bits (372 Mo).
+ */
+export const LOCAL_IMAGE_TEXT_PRECISION = 'q8'
+export const LOCAL_IMAGE_VISION_PRECISION = 'fp32'
+
+/** Longueur fixe du texte donné à SigLIP, en jetons (celle de son entraînement). */
+export const LOCAL_IMAGE_TEXT_MAX_TOKENS = 64
 
 /** Rôles d'image indexés : la photo du produit seul, pas les mises en scène ni les marquages. */
 export const IMAGE_EMBEDDING_ROLES = ['primary', 'view'] as const
@@ -127,7 +183,12 @@ export type ImageSearchAccess = 'off' | 'login' | 'enabled'
 /** Réglages du fournisseur d'embeddings d'image (`config/search.ts`). */
 export interface ImageEmbedderConfig {
   enabled: boolean
+  provider: ImageEmbeddingProviderName
   model: string
+  /** Révision épinglée du modèle local ; sans effet avec `mistral`. */
+  revision: string
+  /** Dossier de cache du modèle local ; sans effet avec `mistral`. */
+  cacheDir: string
   url: string
   apiKey: string | undefined
   dimensions: number

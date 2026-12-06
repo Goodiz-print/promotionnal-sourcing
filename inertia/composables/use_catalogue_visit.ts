@@ -24,9 +24,11 @@ export const CATALOGUE_PARTIAL_PROPS = [
   'facetBar',
   'certificationFacet',
   'markingFacet',
+  'supplierFacet',
   'numericFacets',
   'enumFacets',
   'searchChips',
+  'searchExpansion',
   'searchFallback',
 ]
 

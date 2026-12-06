@@ -61,3 +61,19 @@ Les scores bruts d'un embedder d'image ont leur propre distribution, différente
 | Un autre fournisseur d'embeddings d'image (CLIP hébergé, etc.)           | Enverrait les photos à un prestataire non encore utilisé : exclu par la décision produit.                                                                    |
 | Vecteurs d'image dans pgvector, recherche en SQL                         | Deux moteurs de recherche à maintenir, et les filtres du catalogue à réécrire en SQL ; l'ADR 0002 a retiré la recherche PostgreSQL.                          |
 | Conserver la photo le temps de la session                                | Inutile : le vecteur suffit à affiner, et ne pas la garder réduit le risque.                                                                                 |
+
+## Addendum du 5 décembre 2026 — modèle exécuté dans l'application
+
+**Décision** : le fournisseur par défaut des vecteurs d'image devient un modèle ouvert exécuté dans le processus de l'application (`IMAGE_EMBEDDING_PROVIDER=local`, pilote `LocalImageEmbeddingProvider`), SigLIP 2 base (`onnx-community/siglip2-base-patch16-224-ONNX`, Apache 2.0, multilingue, 768 dimensions) via `@huggingface/transformers` (ONNX, CPU). Le pilote Mistral reste disponible (`IMAGE_EMBEDDING_PROVIDER=mistral`).
+
+**Raisons** :
+
+- la décision produit « aucune photo chez un prestataire tiers » est tenue sans dépendre de l'exposition d'un modèle par une API : la photo du visiteur et celles du catalogue sont vectorisées chez nous ;
+- le modèle est multilingue et place texte et image dans le même espace : une photo affinée par des mots dans n'importe quelle langue du site ne demande aucune traduction ;
+- aucun coût à l'appel ; le coût est la mémoire (environ 1,4 Go par processus qui charge le modèle, web et worker) et 430 Mo de dépendance dans l'image Docker.
+
+**Ce qui ne change pas** : l'embedder `image` reste `userProvided` dans Meilisearch, avec le même job, la même table et les mêmes sessions ; la similarité reste **éteinte par défaut**. Changer de pilote change le modèle, donc les dimensions : `search:embed-images` puis `search:reindex`.
+
+**Non mesuré à cette date** : qualité du classement sur de vraies photos de produits (les fiches de démo n'en ont pas) et distribution des scores ; pas de seuil tant que ce n'est pas fait. Détail des mesures et des limites : `docs/search.md`, « Modèle local ».
+
+**Alternative écartée** : faire exécuter le modèle d'image par Meilisearch (embedder multimodal) — toujours expérimental, voir le tableau ci-dessus.
