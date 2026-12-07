@@ -106,5 +106,9 @@
       "nearbyTitle": "Liknande produkter",
       "nearbyHint": "De matchar inte din sökning exakt, men ligger nära."
     }
+  },
+  "passwordVisibility": {
+    "show": "Visa lösenordet",
+    "hide": "Dölj lösenordet"
   }
 }

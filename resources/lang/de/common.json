@@ -106,5 +106,9 @@
       "nearbyTitle": "Ähnliche Produkte",
       "nearbyHint": "Sie entsprechen Ihrer Suche nicht genau, kommen ihr aber nahe."
     }
+  },
+  "passwordVisibility": {
+    "show": "Passwort anzeigen",
+    "hide": "Passwort verbergen"
   }
 }

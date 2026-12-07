@@ -106,5 +106,9 @@
       "nearbyTitle": "Vergelijkbare producten",
       "nearbyHint": "Ze komen niet exact overeen met uw zoekopdracht, maar liggen er dicht bij."
     }
+  },
+  "passwordVisibility": {
+    "show": "Wachtwoord tonen",
+    "hide": "Wachtwoord verbergen"
   }
 }
