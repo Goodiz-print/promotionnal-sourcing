@@ -220,14 +220,23 @@ function createTranslationQueueSpy() {
  */
 function createSearchSyncSpy() {
   const productIds: number[] = []
+  let settingsCount = 0
   const spy = {
     async queueProduct(productId: number) {
       productIds.push(productId)
     },
     async queueOrganization() {},
-    async queueSettings() {},
+    async queueSettings() {
+      settingsCount++
+    },
   } as unknown as SearchSyncService
-  return { spy, productIds }
+  return {
+    spy,
+    productIds,
+    get settingsCount() {
+      return settingsCount
+    },
+  }
 }
 
 test.group('Administration des certifications - no-op', (group) => {
@@ -345,6 +354,70 @@ test.group('Administration des certifications - reindexation', (group) => {
       for (const product of products) {
         assert.include(productIds, product.id, `Le produit ${product.id} doit etre reindexe`)
       }
+    } finally {
+      app.container.restore(SearchSyncService)
+    }
+  })
+})
+
+// ─────────────────────────────────────────────────────────────────────────────
+// queueSettings : rafraichissement des synonymes de l'index
+// ─────────────────────────────────────────────────────────────────────────────
+
+test.group('Administration des certifications - queueSettings', (group) => {
+  useDatabase(group)
+
+  test("creation d'une certification declenche queueSettings", async ({ client, assert }) => {
+    const admin = await platformAdmin()
+    const sync = createSearchSyncSpy()
+    app.container.swap(SearchSyncService, () => sync.spy)
+
+    try {
+      const response = await client
+        .post('/fr/admin/certifications')
+        .withInertia()
+        .withCsrfToken()
+        .loginAs(admin)
+        .json({
+          slug: 'queuetest-cert',
+          domain: 'environment',
+          isEco: false,
+          sourceLocale: 'fr',
+          translations: { fr: { name: 'Test Create' } },
+        })
+
+      response.assertStatus(200)
+      assert.equal(sync.settingsCount, 1, 'queueSettings doit etre appele a la creation')
+    } finally {
+      app.container.restore(SearchSyncService)
+    }
+  })
+
+  test("mise a jour d'une certification declenche queueSettings", async ({ client, assert }) => {
+    const admin = await platformAdmin()
+    const cert = await CertificationFactory.merge({ domain: 'textile', isEco: false }).create()
+    await CertificationTranslationFactory.merge({
+      certificationId: cert.id,
+      locale: 'fr',
+      name: 'Original',
+    }).create()
+
+    const sync = createSearchSyncSpy()
+    app.container.swap(SearchSyncService, () => sync.spy)
+
+    try {
+      const response = await client
+        .patch(`/fr/admin/certifications/${cert.id}`)
+        .withInertia()
+        .withCsrfToken()
+        .loginAs(admin)
+        .json({
+          domain: 'environment',
+          translations: { fr: { name: 'Modifie' } },
+        })
+
+      response.assertStatus(200)
+      assert.equal(sync.settingsCount, 1, 'queueSettings doit etre appele a la mise a jour')
     } finally {
       app.container.restore(SearchSyncService)
     }

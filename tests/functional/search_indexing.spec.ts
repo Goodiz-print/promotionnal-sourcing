@@ -4,6 +4,12 @@ import db from '@adonisjs/lucid/services/db'
 import emitter from '@adonisjs/core/services/emitter'
 import searchConfig from '#config/search'
 import { UserFactory } from '#database/factories/user_factory'
+import { ProductTranslationFactory } from '#database/factories/product_translation_factory'
+import { MarkingTechniqueFactory } from '#database/factories/marking_technique_factory'
+import { MarkingTechniqueTranslationFactory } from '#database/factories/marking_technique_translation_factory'
+import { ProductMarkingPositionFactory } from '#database/factories/product_marking_position_factory'
+import { ProductMarkingPositionTechniqueFactory } from '#database/factories/product_marking_position_technique_factory'
+import { ProductVariantFactory } from '#database/factories/product_variant_factory'
 import ProductChanged from '#events/product_changed'
 import Organization from '#models/organization'
 import Product from '#models/product'
@@ -116,6 +122,97 @@ test.group('Recherche — documents d’index', (group) => {
     assert.isAbove(document.certificationIds.length, 0)
   })
 
+  test('le document porte marque, mots-clés, arguments, délai et références de variantes', async ({
+    assert,
+  }) => {
+    const product = await Product.findByOrFail('slug', 'crayon-hb-bleu')
+    await db.from('products').where('id', product.id).update({ brand: 'Faber', lead_time_days: 12 })
+    await db
+      .from('product_translations')
+      .where({ product_id: product.id, locale: 'fr' })
+      .update({
+        keywords: ['écriture', 'bois'],
+        marketing_points: ['Mine incassable'],
+      })
+    await db.from('product_variants').where('product_id', product.id).delete()
+    await ProductVariantFactory.merge({
+      productId: product.id,
+      sku: 'CRAY-01',
+      gtin: '3760001',
+    }).create()
+    await ProductVariantFactory.merge({
+      productId: product.id,
+      sku: 'CRAY-OLD',
+      isActive: false,
+    }).create()
+
+    const index = await service()
+    await index.sync([product.id])
+
+    const document = fake.engine.upserted[0][0]
+    assert.equal(document.brand, 'Faber')
+    assert.equal(document.leadTimeDays, 12)
+    assert.deepEqual(document.keywords.fr, ['écriture', 'bois'])
+    assert.deepEqual(document.marketingPoints.fr, ['Mine incassable'])
+    // Seules les variantes actives sont cherchables.
+    assert.deepEqual(document.skus, ['CRAY-01'])
+    assert.deepEqual(document.gtins, ['3760001'])
+    // La marque entre dans le texte vectorisé, pas les mots-clés (bruit sémantique).
+    assert.include(document.embeddingText, 'Faber')
+    assert.notInclude(document.embeddingText, 'écriture')
+  })
+
+  test('le document porte les techniques de marquage, dédoublonnées entre positions', async ({
+    assert,
+  }) => {
+    const product = await Product.findByOrFail('slug', 'crayon-hb-bleu')
+    await db.from('product_marking_positions').where('product_id', product.id).delete()
+    const technique = await MarkingTechniqueFactory.create()
+    await MarkingTechniqueTranslationFactory.merge({
+      markingTechniqueId: technique.id,
+      locale: 'fr',
+      name: 'Gravure laser',
+    }).create()
+    await MarkingTechniqueTranslationFactory.merge({
+      markingTechniqueId: technique.id,
+      locale: 'en',
+      name: 'Laser engraving',
+    }).create()
+    const [front, back] = await ProductMarkingPositionFactory.merge([
+      { productId: product.id, name: 'Devant' },
+      { productId: product.id, name: 'Dos', position: 1 },
+    ]).createMany(2)
+    await ProductMarkingPositionTechniqueFactory.merge([
+      { markingPositionId: front.id, markingTechniqueId: technique.id },
+      { markingPositionId: back.id, markingTechniqueId: technique.id },
+    ]).createMany(2)
+
+    const index = await service()
+    await index.sync([product.id])
+
+    const document = fake.engine.upserted[0][0]
+    assert.deepEqual(document.markingTechniqueIds, [technique.id])
+    assert.deepEqual(document.markingTechniques, {
+      fr: ['Gravure laser'],
+      en: ['Laser engraving'],
+    })
+  })
+
+  test('sans marquage ni variante, les champs sont vides, jamais absents', async ({ assert }) => {
+    const product = await Product.findByOrFail('slug', 'crayon-hb-bleu')
+    await db.from('product_marking_positions').where('product_id', product.id).delete()
+    await db.from('product_variants').where('product_id', product.id).delete()
+
+    const index = await service()
+    await index.sync([product.id])
+
+    const document = fake.engine.upserted[0][0]
+    assert.deepEqual(document.markingTechniqueIds, [])
+    assert.deepEqual(document.markingTechniques, {})
+    assert.deepEqual(document.skus, [])
+    assert.deepEqual(document.gtins, [])
+  })
+
   test('le document porte la zone de provenance et la date de sortie (timestamp)', async ({
     assert,
   }) => {
@@ -148,7 +245,7 @@ test.group('Recherche — documents d’index', (group) => {
     assert.equal(product.originZone, 'france')
   })
 
-  test('le texte vectorisé : nom source, catégorie, facettes, début de description', async ({
+  test('le texte vectorisé : noms, catégorie, facettes, début de description', async ({
     assert,
   }) => {
     const product = await Product.findByOrFail('slug', 'crayon-hb-bleu')
@@ -157,15 +254,16 @@ test.group('Recherche — documents d’index', (group) => {
     await index.sync([product.id])
 
     const lines = fake.engine.upserted[0][0].embeddingText.split('\n')
-    assert.equal(lines[0], 'Crayon HB Bleu')
-    assert.equal(lines[1], 'Crayon')
+    // Le nom source d'abord, puis les noms des langues du site, dans leur ordre.
+    assert.deepEqual(lines.slice(0, 3), ['Crayon HB Bleu', 'Blue HB Pencil', 'Blauer HB-Bleistift'])
+    assert.equal(lines[9], 'Crayon')
     // Facettes « attribut : valeur », dans la langue source.
     const facets = lines.filter((line) => line.includes(' : '))
     assert.lengthOf(facets, 2)
     assert.isTrue(facets.some((line) => /bleu/i.test(line)))
     assert.include(lines[lines.length - 1], 'Crayon graphite laque bleu')
-    // Une seule langue : la traduction anglaise n'entre pas dans le texte.
-    assert.notInclude(fake.engine.upserted[0][0].embeddingText, 'Blue HB Pencil')
+    // Seule la description de la langue source entre dans le texte.
+    assert.notInclude(fake.engine.upserted[0][0].embeddingText, 'Blue-lacquered')
   })
 
   test('le texte vectorisé suit la langue source de la fiche', async ({ assert }) => {
@@ -176,8 +274,22 @@ test.group('Recherche — documents d’index', (group) => {
     await index.sync([product.id])
 
     const lines = fake.engine.upserted[0][0].embeddingText.split('\n')
-    assert.equal(lines[0], 'Blue HB Pencil')
-    assert.equal(lines[1], 'Pencil')
+    assert.deepEqual(lines.slice(0, 2), ['Blue HB Pencil', 'Crayon HB Bleu'])
+    assert.equal(lines[9], 'Pencil')
+  })
+
+  test('le texte vectorisé ignore les noms des langues hors du site', async ({ assert }) => {
+    const product = await Product.findByOrFail('slug', 'crayon-hb-bleu')
+    await ProductTranslationFactory.merge({
+      productId: product.id,
+      locale: 'uk',
+      name: 'Синій олівець',
+    }).create()
+
+    const index = await service()
+    await index.sync([product.id])
+
+    assert.notInclude(fake.engine.upserted[0][0].embeddingText, 'Синій олівець')
   })
 
   test('la description est tronquée, le texte reste borné', async ({ assert }) => {
@@ -191,7 +303,7 @@ test.group('Recherche — documents d’index', (group) => {
     const index = await service()
     await index.sync([product.id])
 
-    assert.isBelow(fake.engine.upserted[0][0].embeddingText.length, 500)
+    assert.isBelow(fake.engine.upserted[0][0].embeddingText.length, 800)
   })
 
   test('un produit inactif, rejeté ou inexistant est retiré de l’index', async ({ assert }) => {

@@ -9,6 +9,7 @@ import type {
   BuyerDashboardType,
   BuyerRfqCountsType,
   DashboardType,
+  DashboardWidgetKey,
   SupplierDashboardType,
 } from '#shared/types/dashboard'
 
@@ -16,13 +17,16 @@ const RECENT_RESPONSES_LIMIT = 5
 
 /**
  * Données du tableau de bord de l'organisation courante. Un bloc par rôle
- * métier : une organisation `both` reçoit les deux.
+ * métier : une organisation `both` reçoit les deux. Seuls les blocs des
+ * `widgets` demandés (ceux que l'utilisateur affiche) sont calculés.
  */
 export default class DashboardService {
-  async forOrganization(organization: Organization): Promise<DashboardType> {
-    const { organizationType } = organization
-    const wantsBuyer = organizationType === 'buyer' || organizationType === 'both'
-    const wantsSupplier = organizationType === 'supplier' || organizationType === 'both'
+  async forOrganization(
+    organization: Organization,
+    widgets: readonly DashboardWidgetKey[]
+  ): Promise<DashboardType> {
+    const wantsBuyer = widgets.includes('buyerSummary')
+    const wantsSupplier = widgets.includes('supplierSummary')
 
     const [buyer, supplier] = await Promise.all([
       wantsBuyer ? this.buyerBlock(organization.id) : undefined,

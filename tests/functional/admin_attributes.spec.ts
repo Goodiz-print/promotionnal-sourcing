@@ -1,4 +1,5 @@
 import { test } from '@japa/runner'
+import app from '@adonisjs/core/services/app'
 import db from '@adonisjs/lucid/services/db'
 import { OrganizationFactory } from '#database/factories/organization_factory'
 import { UserFactory } from '#database/factories/user_factory'
@@ -7,6 +8,7 @@ import Attribute from '#models/attribute'
 import AttributeTranslation from '#models/attribute_translation'
 import AttributeValue from '#models/attribute_value'
 import AttributeValueTranslation from '#models/attribute_value_translation'
+import SearchSyncService from '#services/search_sync_service'
 import { createMember } from '#tests/utils/organizations'
 import { useDatabase } from '#tests/utils/setup'
 import type { RoleSlug } from '#shared/types/role'
@@ -434,5 +436,89 @@ test.group('Administration des valeurs d’attribut', (group) => {
 
     response.assertStatus(302)
     assert.isNotNull(await AttributeValue.find(family.id))
+  })
+})
+
+// ─────────────────────────────────────────────────────────────────────────────
+// queueSettings : rafraichissement des synonymes de l'index
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Cree un espion pour SearchSyncService qui enregistre les appels.
+ */
+function createSearchSyncSpy() {
+  const calls = {
+    queueProduct: [] as number[],
+    queueOrganization: [] as number[],
+    queueSettings: 0,
+  }
+  const spy = {
+    queueProduct: async (productId: number) => {
+      calls.queueProduct.push(productId)
+    },
+    queueOrganization: async (organizationId: number) => {
+      calls.queueOrganization.push(organizationId)
+    },
+    queueSettings: async () => {
+      calls.queueSettings++
+    },
+  } as unknown as SearchSyncService
+  return { spy, calls }
+}
+
+test.group("Administration des valeurs d'attribut - queueSettings", (group) => {
+  useDatabase(group, { seed: 'full' })
+
+  test("creation d'une valeur declenche queueSettings", async ({ client, assert }) => {
+    const admin = await platformAdmin()
+    const color = await Attribute.findByOrFail('slug', 'color')
+
+    const { spy, calls } = createSearchSyncSpy()
+    app.container.swap(SearchSyncService, () => spy)
+
+    try {
+      const response = await client
+        .post(`/fr/admin/attributes/${color.id}/values`)
+        .withInertia()
+        .withCsrfToken()
+        .loginAs(admin)
+        .json({
+          slug: 'queuetest-value',
+          sourceLocale: 'fr',
+          synonyms: [],
+          translations: { fr: { label: 'Test Create' } },
+        })
+
+      response.assertStatus(200)
+      assert.equal(calls.queueSettings, 1, 'queueSettings doit etre appele a la creation')
+    } finally {
+      app.container.restore(SearchSyncService)
+    }
+  })
+
+  test("mise a jour d'une valeur declenche queueSettings", async ({ client, assert }) => {
+    const admin = await platformAdmin()
+    const value = await usedValue()
+
+    const { spy, calls } = createSearchSyncSpy()
+    app.container.swap(SearchSyncService, () => spy)
+
+    try {
+      const response = await client
+        .patch(`/fr/admin/attributes/${value.attributeId}/values/${value.id}`)
+        .withInertia()
+        .withCsrfToken()
+        .loginAs(admin)
+        .json({
+          sourceLocale: value.sourceLocale,
+          synonyms: ['queuetest-synonym'],
+          translations: { [value.sourceLocale]: { label: 'QueueTest Modifie' } },
+        })
+
+      response.assertStatus(200)
+      assert.equal(calls.queueSettings, 1, 'queueSettings doit etre appele a la mise a jour')
+    } finally {
+      app.container.restore(SearchSyncService)
+    }
   })
 })

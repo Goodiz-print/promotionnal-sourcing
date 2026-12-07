@@ -2,8 +2,6 @@
   "index": {
     "title": "Product catalogue",
     "subtitle": "Search and filter promotional products from European suppliers.",
-    "searchLabel": "Search",
-    "searchPlaceholder": "Name, material, colour…",
     "category": "Category",
     "allCategories": "All categories",
     "madeInEurope": "Made in Europe",
@@ -53,7 +51,25 @@
     "filtersTitle": "Filters",
     "reset": "Reset",
     "quickFilters": "Quick filters",
-    "emptyHint": "Broaden your criteria or reset the filters."
+    "emptyHint": "Broaden your criteria or reset the filters.",
+    "sort": {
+      "label": "Sort by",
+      "relevance": "Relevance",
+      "price_asc": "Price: low to high",
+      "price_desc": "Price: high to low",
+      "newest": "Newest",
+      "moq_asc": "Minimum quantity"
+    },
+    "filtersButton": "{count, plural, =0 {Filters} other {Filters (#)}}",
+    "closeFilters": "Close filters",
+    "marking": {
+      "title": "Marking techniques"
+    },
+    "supplier": {
+      "title": "Supplier",
+      "search": "Search for a supplier",
+      "empty": "No supplier matches."
+    }
   },
   "show": {
     "backToCatalogue": "Back to catalogue",
@@ -235,6 +251,18 @@
     "disabled": "Image search is not available right now.",
     "invalid": "This file is not a usable image.",
     "failed": "We could not analyse this photo. Try again or type your search.",
-    "privacy": "The server does not keep the photo; it is analysed by our AI provider."
+    "privacy": "The photo is not kept: it is analysed by our AI provider, and only a digital fingerprint (which cannot be turned back into an image) is stored for one hour to refine your search.",
+    "drop": "Drop a photo here",
+    "choose": "Choose a photo",
+    "capture": "Take a photo",
+    "loginPrompt": "Log in to search from a photo.",
+    "chip": "Photo",
+    "removeChip": "Remove the photo from the search",
+    "similarity": "Results visually similar to your photo. Type some text or use the filters to refine.",
+    "expired": "This photo search has expired. Send the photo again to restart it."
+  },
+  "searchExpansion": {
+    "notice": "Search broadened to: {terms}.",
+    "revert": "Back to “{query}”"
   }
 }

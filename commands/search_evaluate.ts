@@ -4,6 +4,7 @@ import type { CommandOptions } from '@adonisjs/core/types/ace'
 import searchConfig from '#config/search'
 import ProductIndexService from '#services/product_index_service'
 import SearchEvaluationService from '#services/search/search_evaluation_service'
+import { formatScoredResults } from '#shared/helpers/search_evaluation'
 
 /**
  * Rejoue le jeu de requêtes de référence sur l'index (ADR 0002, décision 8) et
@@ -51,9 +52,19 @@ export default class SearchEvaluate extends BaseCommand {
 
     for (const result of report.results.filter((entry) => entry.status === 'failed')) {
       this.logger.error(
-        `${result.id} : manque [${result.missing.join(', ')}], en trop [${result.unexpected.join(', ')}]`
+        `${result.id} : manque [${result.missing.join(', ')}], en trop [${result.unexpected.join(', ')}], ` +
+          `reçu [${formatScoredResults(result)}]`
       )
     }
+
+    // Requêtes image : les scores bruts servent à mesurer la distribution de
+    // l'embedder `image` (IMAGE_EMBEDDING_SCORE_MEAN / _SIGMA) et son seuil.
+    const imageResults = report.results.filter(
+      (entry) => entry.kind === 'image' && entry.status !== 'skipped'
+    )
+    imageResults.forEach((result) =>
+      this.logger.info(`${result.id} : [${formatScoredResults(result)}]`)
+    )
 
     this.logger.info(
       `Rappel@10 moyen ${report.recallAt10.toFixed(2)} — ${report.passed} réussie(s), ` +

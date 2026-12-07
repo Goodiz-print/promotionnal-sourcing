@@ -1,6 +1,6 @@
 import { test } from '@japa/runner'
 import { useBrowserApp } from '#tests/browser/utils/browser_setup'
-import { assertToast, button, fillByLabel } from '#tests/browser/utils/pages'
+import { assertToast, button, confirmButton, fillByLabel } from '#tests/browser/utils/pages'
 import { lastMailLink } from '#tests/browser/utils/mail_links'
 import { createSupplierOrg } from '#tests/browser/utils/supplier'
 import QuoteEmailVerificationNotification from '#mails/quote_email_verification_notification'
@@ -68,7 +68,7 @@ test.group('Espace fournisseur — Profil et documents', (group) => {
     // Act : supprime le document
     await page.getByRole('button', { name: 'Retirer' }).first().click()
     // Dialogue de confirmation
-    await page.getByRole('button', { name: 'Retirer', exact: true }).last().click()
+    await confirmButton(page, 'Retirer').click()
 
     await assertToast(page, 'Document supprimé.')
   })

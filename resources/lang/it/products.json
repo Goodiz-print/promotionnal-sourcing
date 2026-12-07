@@ -2,8 +2,6 @@
   "index": {
     "title": "Catalogo prodotti",
     "subtitle": "Cerchi e filtri i prodotti promozionali dei fornitori europei.",
-    "searchLabel": "Ricerca",
-    "searchPlaceholder": "Nome, materiale, colore…",
     "category": "Categoria",
     "allCategories": "Tutte le categorie",
     "madeInEurope": "Prodotto in Europa",
@@ -53,7 +51,25 @@
     "filtersTitle": "Filtri",
     "reset": "Reimposta",
     "quickFilters": "Filtri rapidi",
-    "emptyHint": "Ampli i Suoi criteri o reimposti i filtri."
+    "emptyHint": "Ampli i Suoi criteri o reimposti i filtri.",
+    "sort": {
+      "label": "Ordina per",
+      "relevance": "Pertinenza",
+      "price_asc": "Prezzo crescente",
+      "price_desc": "Prezzo decrescente",
+      "newest": "Novità",
+      "moq_asc": "Quantità minima"
+    },
+    "filtersButton": "{count, plural, =0 {Filtri} other {Filtri (#)}}",
+    "closeFilters": "Chiudi i filtri",
+    "marking": {
+      "title": "Tecniche di personalizzazione"
+    },
+    "supplier": {
+      "title": "Fornitore",
+      "search": "Cerca un fornitore",
+      "empty": "Nessun fornitore corrisponde."
+    }
   },
   "show": {
     "backToCatalogue": "Torna al catalogo",
@@ -235,6 +251,18 @@
     "disabled": "La ricerca per immagine non è disponibile al momento.",
     "invalid": "Questo file non è un'immagine utilizzabile.",
     "failed": "Non siamo riusciti ad analizzare questa foto. Riprova o digita la tua ricerca.",
-    "privacy": "Il server non conserva la foto; viene analizzata dal nostro fornitore di IA."
+    "privacy": "La foto non viene conservata: è analizzata dal nostro fornitore di IA, e solo un'impronta digitale (non riconvertibile in immagine) viene conservata per un'ora per affinare la tua ricerca.",
+    "drop": "Trascina qui una foto",
+    "choose": "Scegli una foto",
+    "capture": "Scatta una foto",
+    "loginPrompt": "Accedi per cercare a partire da una foto.",
+    "chip": "Foto",
+    "removeChip": "Rimuovi la foto dalla ricerca",
+    "similarity": "Risultati visivamente simili alla tua foto. Inserisci del testo o usa i filtri per affinare.",
+    "expired": "Questa ricerca per foto è scaduta. Invia di nuovo la foto per rilanciarla."
+  },
+  "searchExpansion": {
+    "notice": "Ricerca estesa a: {terms}.",
+    "revert": "Torna a «{query}»"
   }
 }

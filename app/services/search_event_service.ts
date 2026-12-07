@@ -4,11 +4,13 @@ import type User from '#models/user'
 import type { ProductDirectoryFilters } from '#shared/types/product'
 import type { SupplierDirectoryFilters } from '#shared/types/supplier'
 import {
+  SEARCH_EVENT_EXPANDED_FROM_KEY,
   SEARCH_EVENT_QUERY_MAX_LENGTH,
   type SearchEventFilters,
   type SearchEventMode,
   type SearchEventPayload,
 } from '#shared/types/search_event'
+import { searchSessionKey } from '#shared/helpers/search_events'
 
 /**
  * Journal des recherches des clients (#171).
@@ -37,25 +39,34 @@ export default class SearchEventService {
     total: number
     user: User | null
     locale: string
-    /** Terme généré depuis une photo (recherche par image). */
+    /** Recherche attachée à une photo (session de recherche par image valide). */
     fromImage?: boolean
+    /** La photo a été cherchée par son vecteur : une recherche, même sans terme. */
+    byVector?: boolean
+    /** Identifiant de la session du visiteur ; seule son empreinte est conservée. */
+    sessionId?: string | null
   }): Promise<void> {
-    const { filters, page, mode, total, user, locale, fromImage } = options
+    const { filters, page, mode, total, user, locale } = options
     const { search, categoryId, ...rest } = filters
-    const active = this.activeFilters(rest)
+    // Ni le jeton d'image ni la phrase d'origine d'une recherche élargie ne sont des filtres.
+    const active = this.activeFilters({ ...rest, imageSearchId: null, expandedFrom: null })
     const query = this.normalizeQuery(search)
-    if (page !== 1 || (!query && !categoryId && Object.keys(active).length === 0)) return
+    // Une photo cherchée par son vecteur est une recherche, même sans terme.
+    const searched = Boolean(query) || Boolean(options.byVector)
+    const filtered = Boolean(categoryId) || Object.keys(active).length > 0
+    if (page !== 1 || (!searched && !filtered)) return
 
     await this.track({
-      source: fromImage && query ? 'catalogue_image' : 'catalogue',
+      source: options.fromImage && searched ? 'catalogue_image' : 'catalogue',
       query,
-      filters: active,
+      filters: this.withTypedPhrase(active, filters),
       categoryId,
-      mode: query ? mode : 'browse',
+      mode: searched ? mode : 'browse',
       resultsCount: total,
       userId: user?.id ?? null,
       organizationId: user?.currentOrganizationId ?? null,
       locale,
+      sessionKey: searchSessionKey(options.sessionId),
     })
   }
 
@@ -120,6 +131,19 @@ export default class SearchEventService {
   }
 
   /** Ne garde que les filtres posés : tableaux non vides, booléens vrais, valeurs non nulles. */
+  /**
+   * Demande vague élargie à des produits : la phrase tapée par l'acheteur est
+   * gardée à côté des filtres (`query` porte les produits cherchés à sa place).
+   * Étape d'assemblage de l'événement, elle dépend de `normalizeQuery`.
+   */
+  private withTypedPhrase(
+    active: SearchEventFilters,
+    filters: Pick<ProductDirectoryFilters, 'search' | 'expandedFrom'>
+  ): SearchEventFilters {
+    const typed = filters.search ? this.normalizeQuery(filters.expandedFrom) : null
+    return typed ? { ...active, [SEARCH_EVENT_EXPANDED_FROM_KEY]: typed } : active
+  }
+
   private activeFilters(filters: object): SearchEventFilters {
     const active: SearchEventFilters = {}
     for (const [key, value] of Object.entries(filters)) {

@@ -22,12 +22,14 @@ import ExpireRfqsJob from '#jobs/expire_rfqs_job'
 import RemindRfqSuppliersJob from '#jobs/remind_rfq_suppliers_job'
 import SendNotificationRemindersJob from '#jobs/send_notification_reminders_job'
 import PurgeSearchEventsJob from '#jobs/purge_search_events_job'
+import PurgeImageSearchSessionsJob from '#jobs/purge_image_search_sessions_job'
 import PurgeAiCallsJob from '#jobs/purge_ai_calls_job'
 import PurgeActivityEventsJob from '#jobs/purge_activity_events_job'
 import CheckPlatformHealthJob from '#jobs/check_platform_health_job'
 import RecoverInboundMailsJob from '#jobs/recover_inbound_mails_job'
 import PurgeStripeWebhookEventsJob from '#jobs/purge_stripe_webhook_events_job'
 import SyncSubscriptionsJob from '#jobs/sync_subscriptions_job'
+import RefreshPopularSearchesJob from '#jobs/refresh_popular_searches_job'
 
 /**
  * Purge quotidienne des invitations d'organisation (bascule `pending` échues en
@@ -78,6 +80,16 @@ await RemindRfqSuppliersJob.schedule({})
 await PurgeSearchEventsJob.schedule({})
   .id('purge-search-events')
   .cron('50 3 * * *')
+  .timezone('Europe/Paris')
+  .run()
+
+/**
+ * Purge nocturne des sessions de recherche par image échues (vecteur de la photo
+ * et filtres déduits, valables une heure) — cf. `ImageSearchSessionStore#purge`.
+ */
+await PurgeImageSearchSessionsJob.schedule({})
+  .id('purge-image-search-sessions')
+  .cron('55 3 * * *')
   .timezone('Europe/Paris')
   .run()
 
@@ -147,3 +159,14 @@ await SendNotificationRemindersJob.schedule({})
  * abonnement échu, le passage horaire aligne statut et formule courante.
  */
 await SyncSubscriptionsJob.schedule({}).id('sync-subscriptions').cron('5 * * * *').run()
+
+/**
+ * Recalcul quotidien des recherches populaires (barre de recherche vide) à partir
+ * du journal des recherches. De nuit, après la purge du journal : cf.
+ * `SearchSuggestionService#refreshPopular`.
+ */
+await RefreshPopularSearchesJob.schedule({})
+  .id('refresh-popular-searches')
+  .cron('20 4 * * *')
+  .timezone('Europe/Paris')
+  .run()

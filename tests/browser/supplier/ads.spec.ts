@@ -1,6 +1,6 @@
 import { test } from '@japa/runner'
 import { useBrowserApp } from '#tests/browser/utils/browser_setup'
-import { assertToast, button } from '#tests/browser/utils/pages'
+import { assertToast, button, confirmButton } from '#tests/browser/utils/pages'
 import { createSupplierOrgWithProduct } from '#tests/browser/utils/supplier'
 import { AdCampaignFactory } from '#database/factories/ad_campaign_factory'
 
@@ -87,7 +87,7 @@ test.group('Espace fournisseur — Campagnes publicitaires', (group) => {
 
     await page.getByRole('button', { name: 'Supprimer' }).first().click()
     // Confirme dans la boîte de dialogue
-    await page.getByRole('button', { name: 'Supprimer', exact: true }).last().click()
+    await confirmButton(page, 'Supprimer').click()
 
     await assertToast(page, 'Campagne supprimée')
   })

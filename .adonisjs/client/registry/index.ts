@@ -120,6 +120,18 @@ const routes = {
     tokens: [[1,"locale"],[0,"products"],[1,"slug"]],
     types: placeholder as Registry['products.show']['types'],
   },
+  'search.preview': {
+    methods: ["GET","HEAD"],
+    pattern: '/:locale/search/preview',
+    tokens: [[1,"locale"],[0,"search"],[0,"preview"]],
+    types: placeholder as Registry['search.preview']['types'],
+  },
+  'search.suggestions': {
+    methods: ["GET","HEAD"],
+    pattern: '/:locale/search/suggestions',
+    tokens: [[1,"locale"],[0,"search"],[0,"suggestions"]],
+    types: placeholder as Registry['search.suggestions']['types'],
+  },
   'ads.click': {
     methods: ["GET","HEAD"],
     pattern: '/:locale/ads/click/:id',
@@ -311,6 +323,12 @@ const routes = {
     pattern: '/:locale/dashboard',
     tokens: [[1,"locale"],[0,"dashboard"]],
     types: placeholder as Registry['dashboard.show']['types'],
+  },
+  'dashboard.widgets.update': {
+    methods: ["PUT"],
+    pattern: '/:locale/dashboard/widgets',
+    tokens: [[1,"locale"],[0,"dashboard"],[0,"widgets"]],
+    types: placeholder as Registry['dashboard.widgets.update']['types'],
   },
   'organization.settings': {
     methods: ["GET","HEAD"],
@@ -887,6 +905,12 @@ const routes = {
     pattern: '/:locale/admin',
     tokens: [[1,"locale"],[0,"admin"]],
     types: placeholder as Registry['admin.dashboard']['types'],
+  },
+  'admin.dashboard.widgets.update': {
+    methods: ["PUT"],
+    pattern: '/:locale/admin/widgets',
+    tokens: [[1,"locale"],[0,"admin"],[0,"widgets"]],
+    types: placeholder as Registry['admin.dashboard.widgets.update']['types'],
   },
   'admin.ads.index': {
     methods: ["GET","HEAD"],

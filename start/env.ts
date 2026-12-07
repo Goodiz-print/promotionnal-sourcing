@@ -100,17 +100,25 @@ export default await Env.create(new URL('../', import.meta.url), {
   MEILISEARCH_API_KEY: Env.schema.string.optional(),
   // Poids du sémantique dans la recherche hybride, de 0 à 1 (défaut 0,5).
   SEARCH_SEMANTIC_RATIO: Env.schema.number.optional(),
+  // Score de pertinence minimal d'un résultat (0 à 1 ; 0 = pas de seuil).
+  SEARCH_RANKING_SCORE_THRESHOLD: Env.schema.number.optional(),
+  // Moyenne et écart-type des scores sémantiques bruts du modèle d'embeddings.
+  SEARCH_EMBEDDER_SCORE_MEAN: Env.schema.number.optional(),
+  SEARCH_EMBEDDER_SCORE_SIGMA: Env.schema.number.optional(),
 
   /*
   |----------------------------------------------------------
   | IA — embeddings produits (recherche sémantique)
   |----------------------------------------------------------
-  | Provider-agnostique : `AI_PROVIDER` choisit le driver
-  | (`mistral` | `openai-compatible`). Toutes optionnelles :
-  | la génération est désactivée par défaut (AI_EMBEDDINGS_ENABLED).
+  | Calculés par Meilisearch. `AI_PROVIDER` choisit le driver :
+  | `huggingface` (défaut : modèle ouvert exécuté par Meilisearch,
+  | sans clé), `mistral` ou `openai-compatible`. Toutes
+  | optionnelles ; `AI_EMBEDDINGS_ENABLED=false` coupe les vecteurs.
   */
   AI_PROVIDER: Env.schema.string.optional(),
   AI_EMBEDDINGS_ENABLED: Env.schema.boolean.optional(),
+  // Driver huggingface (défaut) : modèle exécuté par Meilisearch
+  HF_EMBED_MODEL: Env.schema.string.optional(),
   // Driver Mistral (natif)
   MISTRAL_API_KEY: Env.schema.string.optional(),
   MISTRAL_EMBED_MODEL: Env.schema.string.optional(),
@@ -123,6 +131,26 @@ export default await Env.create(new URL('../', import.meta.url), {
   // Recherche par image (modèle vision Mistral)
   AI_VISION_ENABLED: Env.schema.boolean.optional(),
   MISTRAL_VISION_MODEL: Env.schema.string.optional(),
+  // Interprétation des requêtes de recherche en langage naturel (lot 2)
+  AI_SEARCH_INTERPRETATION_ENABLED: Env.schema.boolean.optional(),
+  MISTRAL_SEARCH_MODEL: Env.schema.string.optional(),
+  CLAUDE_SEARCH_MODEL: Env.schema.string.optional(),
+  // Seuil de pertinence de la section « Produits proches » (0 = aucun)
+  SEARCH_NEARBY_SCORE_THRESHOLD: Env.schema.number.optional(),
+  // Similarité visuelle de la recherche par image (lot 3, ADR 0007) : éteinte par
+  // défaut. Fournisseur `local` (défaut) : modèle ouvert exécuté dans l'application,
+  // sans clé. Fournisseur `mistral` : exige un modèle et MISTRAL_API_KEY.
+  IMAGE_EMBEDDING_ENABLED: Env.schema.boolean.optional(),
+  IMAGE_EMBEDDING_PROVIDER: Env.schema.enum.optional(['local', 'mistral'] as const),
+  LOCAL_IMAGE_EMBED_MODEL: Env.schema.string.optional(),
+  LOCAL_IMAGE_EMBED_REVISION: Env.schema.string.optional(),
+  IMAGE_EMBEDDING_CACHE_DIR: Env.schema.string.optional(),
+  MISTRAL_IMAGE_EMBED_MODEL: Env.schema.string.optional(),
+  MISTRAL_IMAGE_EMBED_URL: Env.schema.string.optional(),
+  IMAGE_EMBEDDING_SCORE_MEAN: Env.schema.number.optional(),
+  IMAGE_EMBEDDING_SCORE_SIGMA: Env.schema.number.optional(),
+  SEARCH_IMAGE_SCORE_THRESHOLD: Env.schema.number.optional(),
+  SEARCH_IMAGE_TEXT_WEIGHT: Env.schema.number.optional(),
   // Driver Claude (API Anthropic). Sa clé présente, Claude sert à la traduction et à la
   // recherche par image ; sinon Mistral (`MISTRAL_API_KEY`). Sans effet sur les embeddings.
   ANTHROPIC_API_KEY: Env.schema.string.optional(),

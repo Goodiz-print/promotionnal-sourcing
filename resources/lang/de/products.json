@@ -2,8 +2,6 @@
   "index": {
     "title": "Produktkatalog",
     "subtitle": "Suchen und filtern Sie die Werbeartikel europäischer Lieferanten.",
-    "searchLabel": "Suche",
-    "searchPlaceholder": "Name, Material, Farbe …",
     "category": "Kategorie",
     "allCategories": "Alle Kategorien",
     "madeInEurope": "In Europa hergestellt",
@@ -53,7 +51,25 @@
     "filtersTitle": "Filter",
     "reset": "Zurücksetzen",
     "quickFilters": "Schnellfilter",
-    "emptyHint": "Erweitern Sie Ihre Kriterien oder setzen Sie die Filter zurück."
+    "emptyHint": "Erweitern Sie Ihre Kriterien oder setzen Sie die Filter zurück.",
+    "sort": {
+      "label": "Sortieren nach",
+      "relevance": "Relevanz",
+      "price_asc": "Preis aufsteigend",
+      "price_desc": "Preis absteigend",
+      "newest": "Neuheiten",
+      "moq_asc": "Mindestmenge"
+    },
+    "filtersButton": "{count, plural, =0 {Filter} other {Filter (#)}}",
+    "closeFilters": "Filter schließen",
+    "marking": {
+      "title": "Veredelungstechniken"
+    },
+    "supplier": {
+      "title": "Lieferant",
+      "search": "Lieferanten suchen",
+      "empty": "Kein Lieferant gefunden."
+    }
   },
   "show": {
     "backToCatalogue": "Zurück zum Katalog",
@@ -235,6 +251,18 @@
     "disabled": "Die Bildsuche ist derzeit nicht verfügbar.",
     "invalid": "Diese Datei ist kein verwendbares Bild.",
     "failed": "Wir konnten dieses Foto nicht analysieren. Versuchen Sie es erneut oder geben Sie Ihre Suche ein.",
-    "privacy": "Der Server speichert das Foto nicht; es wird von unserem KI-Dienstleister analysiert."
+    "privacy": "Das Foto wird nicht gespeichert: Es wird von unserem KI-Dienstleister analysiert, und nur ein digitaler Fingerabdruck (aus dem sich kein Bild wiederherstellen lässt) wird eine Stunde lang aufbewahrt, um Ihre Suche zu verfeinern.",
+    "drop": "Foto hierher ziehen",
+    "choose": "Foto auswählen",
+    "capture": "Foto aufnehmen",
+    "loginPrompt": "Melden Sie sich an, um anhand eines Fotos zu suchen.",
+    "chip": "Foto",
+    "removeChip": "Foto aus der Suche entfernen",
+    "similarity": "Ergebnisse, die Ihrem Foto optisch ähneln. Geben Sie Text ein oder nutzen Sie die Filter, um die Suche zu verfeinern.",
+    "expired": "Diese Fotosuche ist abgelaufen. Senden Sie das Foto erneut, um sie neu zu starten."
+  },
+  "searchExpansion": {
+    "notice": "Suche erweitert auf: {terms}.",
+    "revert": "Zurück zu „{query}“"
   }
 }

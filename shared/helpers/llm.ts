@@ -58,11 +58,6 @@ export function translationSchema(fields: string[], locales: string[]): JsonSche
   return strictObject(Object.fromEntries(locales.map((locale) => [locale, localized])))
 }
 
-/** Schéma de la réponse de description d'image `{ query }`. */
-export function imageQuerySchema(): JsonSchema {
-  return strictObject({ query: { type: 'string' } })
-}
-
 /**
  * Première anomalie d'une réponse de traduction (locale absente, puis champ absent
  * ou non textuel), ou `null` si chaque locale porte chaque champ.
@@ -110,6 +105,19 @@ export function claudeText(blocks: ReadonlyArray<{ type: string; text?: unknown 
     .filter((block) => block.type === 'text' && typeof block.text === 'string')
     .map((block) => block.text)
     .join('')
+}
+
+/**
+ * Tokens consommés tels que l'API Mistral les rend (`usage` de la réponse) ; zéro
+ * quand elle ne les donne pas.
+ */
+export function mistralUsage(response: {
+  usage?: { promptTokens?: number; completionTokens?: number }
+}): TranslationUsage {
+  return {
+    promptTokens: response.usage?.promptTokens ?? 0,
+    completionTokens: response.usage?.completionTokens ?? 0,
+  }
 }
 
 /** Type MIME tel que l'attend l'API Claude, ou `null` s'il n'est pas accepté. */

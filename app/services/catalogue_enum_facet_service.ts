@@ -1,3 +1,4 @@
+import { pickCeilings } from '#shared/helpers/catalogue_filters'
 import { inject } from '@adonisjs/core'
 import logger from '@adonisjs/core/services/logger'
 import SearchEngine from '#services/search/search_engine'
@@ -78,6 +79,8 @@ export default class CatalogueEnumFacetService {
       madeInEurope: filters.madeInEurope,
       attributeValueIds: filters.attributeValueIds,
       certificationIds: filters.certificationIds,
+      markingTechniqueIds: filters.markingTechniqueIds,
+      supplierIds: filters.supplierIds,
       originZones: counting === 'origin' ? [] : filters.originZones,
       stockStatuses: counting === 'stock' ? [] : filters.stockStatuses,
       priceRanges: bucketsToRanges(filters.priceBuckets, PRICE_BUCKETS),
@@ -85,6 +88,7 @@ export default class CatalogueEnumFacetService {
       attributeRanges: attributeSelectionsToFilters(filters.attributeRanges),
       releasedAfter: threshold ? Math.trunc(threshold.toSeconds()) : null,
       isEco: filters.ecoOnly,
+      ...pickCeilings(filters),
     }
   }
 }

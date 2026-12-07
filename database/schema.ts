@@ -813,6 +813,33 @@ export class HealthComponentStateSchema extends BaseModel {
   declare status: string
 }
 
+export class ImageSearchSessionSchema extends BaseModel {
+  static $columns = [
+    'createdAt',
+    'embedding',
+    'expiresAt',
+    'filters',
+    'id',
+    'model',
+    'userId',
+  ] as const
+  $columns = ImageSearchSessionSchema.$columns
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column()
+  declare embedding: any | null
+  @column.dateTime()
+  declare expiresAt: DateTime
+  @column()
+  declare filters: any
+  @column({ isPrimary: true })
+  declare id: string
+  @column()
+  declare model: string | null
+  @column()
+  declare userId: number
+}
+
 export class ImportJobSchema extends BaseModel {
   static $columns = [
     'createdAt',
@@ -1661,6 +1688,21 @@ export class PermissionSchema extends BaseModel {
   declare updatedAt: DateTime | null
 }
 
+export class PopularSearchSchema extends BaseModel {
+  static $columns = ['computedAt', 'id', 'locale', 'query', 'sessionsCount'] as const
+  $columns = PopularSearchSchema.$columns
+  @column.dateTime()
+  declare computedAt: DateTime
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare locale: string
+  @column()
+  declare query: string
+  @column()
+  declare sessionsCount: number
+}
+
 export class ProductAttributeSchema extends BaseModel {
   static $columns = [
     'attributeId',
@@ -1726,6 +1768,33 @@ export class ProductDocumentSchema extends BaseModel {
   declare storageObjectId: number | null
   @column()
   declare type: string
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime | null
+}
+
+export class ProductImageEmbeddingSchema extends BaseModel {
+  static $columns = [
+    'checksum',
+    'createdAt',
+    'embedding',
+    'id',
+    'model',
+    'productImageId',
+    'updatedAt',
+  ] as const
+  $columns = ProductImageEmbeddingSchema.$columns
+  @column()
+  declare checksum: string
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column()
+  declare embedding: any
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare model: string
+  @column()
+  declare productImageId: number
   @column.dateTime({ autoCreate: true, autoUpdate: true })
   declare updatedAt: DateTime | null
 }
@@ -2600,6 +2669,7 @@ export class SearchEventSchema extends BaseModel {
     'organizationId',
     'query',
     'resultsCount',
+    'sessionKey',
     'source',
     'userId',
     'zeroResults',
@@ -2623,6 +2693,8 @@ export class SearchEventSchema extends BaseModel {
   declare query: string | null
   @column()
   declare resultsCount: number
+  @column()
+  declare sessionKey: string | null
   @column()
   declare source: string
   @column()
@@ -2981,6 +3053,23 @@ export class SupplierSchema extends BaseModel {
   declare updatedAt: DateTime | null
   @column()
   declare website: string | null
+}
+
+export class UserDashboardPreferenceSchema extends BaseModel {
+  static $columns = ['createdAt', 'dashboard', 'id', 'updatedAt', 'userId', 'widgets'] as const
+  $columns = UserDashboardPreferenceSchema.$columns
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column()
+  declare dashboard: string
+  @column({ isPrimary: true })
+  declare id: number
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime
+  @column()
+  declare userId: number
+  @column()
+  declare widgets: any
 }
 
 export class UserSchema extends BaseModel {

@@ -28,5 +28,26 @@
       "empty": "Im Moment gibt es nichts zu erledigen.",
       "unread": "{count, plural, one {# erhaltene Anfrage zu öffnen} other {# erhaltene Anfragen zu öffnen}}"
     }
+  },
+  "widgets": {
+    "customize": "Anpassen",
+    "title": "Dashboard-Widgets",
+    "description": "Wählen Sie die anzuzeigenden Widgets und ihre Reihenfolge.",
+    "save": "Speichern",
+    "cancel": "Abbrechen",
+    "moveUp": "Nach oben",
+    "moveDown": "Nach unten",
+    "empty": {
+      "title": "Keine Widgets angezeigt",
+      "description": "Über „Anpassen“ können Sie Widgets wieder einblenden."
+    },
+    "labels": {
+      "counters": "Plattform-Zähler",
+      "platformHealth": "Plattformzustand",
+      "queueHealth": "Zustand der Warteschlange",
+      "kpis": "KPIs",
+      "buyerSummary": "Meine Angebotsanfragen",
+      "supplierSummary": "Lieferantenaktivität"
+    }
   }
 }

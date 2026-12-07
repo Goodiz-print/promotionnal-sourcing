@@ -6,6 +6,7 @@ import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import AdminAuditService from '#services/admin_audit_service'
 import ModerationService from '#services/moderation_service'
 import SearchSyncService from '#services/search_sync_service'
+import TranslationQueueService from '#services/translation_queue_service'
 import ProductChanged from '#events/product_changed'
 import Product from '#models/product'
 import User from '#models/user'
@@ -44,7 +45,8 @@ export default class AdminProductActionService {
   constructor(
     private moderation: ModerationService,
     private audit: AdminAuditService,
-    private searchSync: SearchSyncService
+    private searchSync: SearchSyncService,
+    private translationQueue: TranslationQueueService
   ) {}
 
   /**
@@ -159,7 +161,7 @@ export default class AdminProductActionService {
   }
 
   /**
-   * Publie un produit (is_active=true).
+   * Publie un produit (is_active=true) et met en file sa traduction.
    * Idempotence : publier un produit déjà publié renvoie 409.
    */
   async publish(productId: number, options: ActionOptions): Promise<Product> {
@@ -193,6 +195,10 @@ export default class AdminProductActionService {
 
       return p
     })
+    // Une fiche enregistrée dépubliée n'a pas été traduite (la traduction ne part
+    // que pour une fiche publiée) : elle l'est à sa publication. Sans effet si ses
+    // traductions sont à jour ; un échec de file n'annule pas la publication.
+    await this.translationQueue.queue('product', product.id, product.sourceLocale)
 
     return product
   }

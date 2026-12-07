@@ -23,44 +23,48 @@ const { t, locale } = useI18n()
 </script>
 
 <template>
-  <header
-    class="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-hairline bg-white/90 px-4 backdrop-blur-md md:px-8"
-  >
-    <BaseIconButton
-      :label="menuOpen ? t('common.nav.closeMenu') : t('common.nav.openMenu')"
-      class="md:hidden"
-      :aria-expanded="menuOpen"
-      aria-controls="app-sidebar"
-      @click="$emit('toggleMenu')"
-    >
-      <X v-if="menuOpen" :size="20" aria-hidden="true" />
-      <Menu v-else :size="20" aria-hidden="true" />
-    </BaseIconButton>
+  <header class="sticky top-0 z-30 border-b border-hairline bg-white/90 backdrop-blur-md">
+    <div class="flex h-16 items-center gap-3 px-4 md:px-8">
+      <BaseIconButton
+        :label="menuOpen ? t('common.nav.closeMenu') : t('common.nav.openMenu')"
+        class="md:hidden"
+        :aria-expanded="menuOpen"
+        aria-controls="app-sidebar"
+        @click="$emit('toggleMenu')"
+      >
+        <X v-if="menuOpen" :size="20" aria-hidden="true" />
+        <Menu v-else :size="20" aria-hidden="true" />
+      </BaseIconButton>
 
-    <div class="min-w-0 flex-1">
-      <slot />
+      <div class="min-w-0 flex-1">
+        <slot />
+      </div>
+
+      <div class="flex items-center gap-2 md:gap-3">
+        <LanguageSwitcher />
+        <template v-if="page.props.user">
+          <QuoteCartNavButton />
+          <NotificationBell />
+          <UserMenu :initials="page.props.user.initials" />
+        </template>
+        <template v-else>
+          <BaseLinkButton
+            :href="urlFor('new_account.create', { locale })"
+            variant="ghost"
+            size="sm"
+            class="hidden sm:inline-flex"
+          >
+            {{ t('common.nav.signup') }}
+          </BaseLinkButton>
+          <BaseLinkButton :href="urlFor('session.create', { locale })" size="sm">
+            {{ t('common.nav.login') }}
+          </BaseLinkButton>
+        </template>
+      </div>
     </div>
-
-    <div class="flex items-center gap-2 md:gap-3">
-      <LanguageSwitcher />
-      <template v-if="page.props.user">
-        <QuoteCartNavButton />
-        <NotificationBell />
-        <UserMenu :initials="page.props.user.initials" />
-      </template>
-      <template v-else>
-        <BaseLinkButton
-          :href="urlFor('new_account.create', { locale })"
-          variant="ghost"
-          size="sm"
-          class="hidden sm:inline-flex"
-        >
-          {{ t('common.nav.signup') }}
-        </BaseLinkButton>
-        <BaseLinkButton :href="urlFor('session.create', { locale })" size="sm">
-          {{ t('common.nav.login') }}
-        </BaseLinkButton>
-      </template>
+    <!-- Second rang facultatif sous la barre (pastilles de filtres du catalogue). -->
+    <div v-if="$slots.below" class="px-4 pb-3 md:px-8">
+      <slot name="below" />
     </div>
   </header>
 </template>

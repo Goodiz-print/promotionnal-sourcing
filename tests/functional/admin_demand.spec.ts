@@ -173,11 +173,20 @@ test.group('Ce que cherchent les clients — agrégations', (group) => {
     const admin = await UserFactory.apply('platformAdmin').create()
     await search({ mode: 'semantic', filters: { madeInEurope: true, isEco: true } })
     await search({ mode: 'semantic', filters: { madeInEurope: true } })
-    await search({ mode: 'keyword', createdAt: DateTime.now().minus({ days: 1 }) })
+    // La phrase d'origine d'une recherche élargie n'est pas un filtre utilisé.
+    await search({
+      mode: 'keyword',
+      filters: { expandedFrom: 'cadeau pour un salon écolo' },
+      createdAt: DateTime.now().minus({ days: 1 }),
+    })
 
     const response = await client.get('/fr/admin/demand').withInertia().loginAs(admin)
     const { report } = response.inertiaProps
 
+    assert.notInclude(
+      report.filters.map((row: { filter: string }) => row.filter),
+      'expandedFrom'
+    )
     assert.deepEqual(report.modes, [
       { mode: 'semantic', searches: 2 },
       { mode: 'keyword', searches: 1 },

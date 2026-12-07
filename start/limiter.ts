@@ -30,6 +30,8 @@ export const PASSKEY_LOGIN_LIMIT = { requests: 20, duration: '15 mins' } as cons
 export const HEALTH_DETAILS_LIMIT = { requests: 60, duration: '1 min' } as const
 
 export const IMAGE_SEARCH_LIMIT = { requests: 20, duration: '1 hour' } as const
+/** Aperçu de la barre de recherche : une requête par pause de frappe. */
+export const SEARCH_PREVIEW_LIMIT = { requests: 120, duration: '1 min' } as const
 
 const normalizeEmail = (value: unknown) =>
   typeof value === 'string' ? value.trim().toLowerCase() : ''
@@ -121,6 +123,14 @@ export const contactRequestThrottle = limiter.define('contact-request', ({ reque
     .allowRequests(CONTACT_REQUEST_LIMIT.requests)
     .every(CONTACT_REQUEST_LIMIT.duration)
     .usingKey(`ip_${request.ip()}`)
+)
+
+/** Aperçu de la barre de recherche : par compte, repli sur l'IP pour un visiteur. */
+export const searchPreviewThrottle = limiter.define('search-preview', ({ auth, request }) =>
+  limiter
+    .allowRequests(SEARCH_PREVIEW_LIMIT.requests)
+    .every(SEARCH_PREVIEW_LIMIT.duration)
+    .usingKey(auth.user ? `user_${auth.user.id}` : `ip_${request.ip()}`)
 )
 
 /** Recherche par image : chaque appel coûte un appel IA, donc par compte (repli sur l'IP). */

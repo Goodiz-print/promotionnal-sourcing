@@ -2,16 +2,22 @@ import type { HttpContext } from '@adonisjs/core/http'
 import { inject } from '@adonisjs/core'
 import ActivityEventService from '#services/activity_event_service'
 import ProductCatalogueService from '#services/product_catalogue_service'
-import ProductSearchService from '#services/product_search_service'
+import ProductSearchService, { type CatalogueSearchOptions } from '#services/product_search_service'
 import CatalogueFacetBarService from '#services/catalogue_facet_bar_service'
 import CatalogueCertificationFacetService from '#services/catalogue_certification_facet_service'
+import CatalogueMarkingFacetService from '#services/catalogue_marking_facet_service'
+import CatalogueSupplierFacetService from '#services/catalogue_supplier_facet_service'
 import CatalogueEnumFacetService from '#services/catalogue_enum_facet_service'
 import CatalogueNumericFacetService from '#services/catalogue_numeric_facet_service'
 import DocumentService from '#services/document_service'
 import OrganizationContextService from '#services/organization_context_service'
-import { isImageSearchAvailable } from '#services/vision/image_search_availability'
+import ImageSearchService from '#services/image_search_service'
+import type { ImageSearchContext } from '#shared/types/image_search'
 import QuoteCartService from '#services/quote_cart_service'
 import SearchEventService from '#services/search_event_service'
+import SearchFallbackService from '#services/search/search_fallback_service'
+import SearchInterpretationService from '#services/search/search_interpretation_service'
+import SearchReferenceService from '#services/search/search_reference_service'
 import SponsoredProductService from '#services/sponsored_product_service'
 import ProductTransformer from '#transformers/product_transformer'
 import SponsoredProductTransformer from '#transformers/sponsored_product_transformer'
@@ -20,21 +26,17 @@ import CategoryTransformer from '#transformers/category_transformer'
 import { ProductNotFoundException } from '#exceptions/catalogue_errors'
 import { NoCurrentOrganizationException } from '#exceptions/organization_errors'
 import type { Locale } from '#shared/types/i18n'
-import { IMAGE_SEARCH_FLASH_KEY } from '#shared/types/image_search'
 import type { SearchTrace } from '#shared/types/search_event'
 import {
-  ORIGIN_ZONES,
-  PRODUCT_STOCK_STATUSES,
-  PRICE_BUCKETS,
-  MOQ_BUCKETS,
-  type NumericBucket,
-  type OriginZone,
-  type ProductStockStatus,
-  type AttributeRangeSelectionType,
-  type ProductDirectoryFilters,
-} from '#shared/types/product'
+  parsePage,
+  parseProductDirectoryFilters,
+  parseProductSearchSort,
+} from '#shared/helpers/product_search_params'
 import type { ProductRfqContextType } from '#shared/types/rfq'
-import { toArray } from '#shared/helpers/collections'
+import { catalogueQuery } from '#shared/helpers/catalogue_filters'
+import { facetFilters } from '#shared/helpers/image_search'
+import { interpretationVisitorKey, searchExpansion } from '#shared/helpers/search_interpretation'
+import { SEARCH_INTERPRET_PARAM } from '#shared/types/search_interpretation'
 
 const PER_PAGE = 12
 
@@ -45,6 +47,8 @@ export default class ProductsController {
     private productSearch: ProductSearchService,
     private facetBar: CatalogueFacetBarService,
     private certificationFacets: CatalogueCertificationFacetService,
+    private markingFacets: CatalogueMarkingFacetService,
+    private supplierFacets: CatalogueSupplierFacetService,
     private numericFacets: CatalogueNumericFacetService,
     private enumFacets: CatalogueEnumFacetService,
     private documents: DocumentService,
@@ -52,60 +56,55 @@ export default class ProductsController {
     private quoteCart: QuoteCartService,
     private searchEvents: SearchEventService,
     private activityEvents: ActivityEventService,
-    private sponsoredProducts: SponsoredProductService
+    private sponsoredProducts: SponsoredProductService,
+    private interpretation: SearchInterpretationService,
+    private reference: SearchReferenceService,
+    private fallback: SearchFallbackService,
+    private imageSearch: ImageSearchService
   ) {}
 
   /**
    * Catalogue public paginé + filtrable : recherche par terme (Meilisearch),
    * filtre catégorie / made-in-Europe, facettes attributs en ET fiable.
    */
-  async index({ inertia, request, session, i18n, auth }: HttpContext) {
+  async index({ inertia, request, response, session, i18n, auth }: HttpContext) {
     const locale = i18n.locale as Locale
     const qs = request.qs()
 
-    const filters: ProductDirectoryFilters = {
-      search: typeof qs.search === 'string' && qs.search.trim() ? qs.search.trim() : null,
-      categoryId: Number.parseInt(qs.categoryId, 10) || null,
-      madeInEurope: qs.madeInEurope === 'true',
-      attributeValueIds: this.parseIds(qs.attributeValueIds),
-      // Labels de conformité (écart 4, ÉTAPE 6) : facette transverse aux catégories.
-      certificationIds: this.parseIds(qs.certificationIds),
-      // Provenance à 3 états (écart 9) et filtre « Nouveautés » (écart 5).
-      originZones: this.parseOriginZones(qs.originZones),
-      // Statut de stock (plan L98) : facette transverse aux catégories.
-      stockStatuses: this.parseStockStatuses(qs.stockStatuses),
-      // Tranches numériques (plan L125) : prix et MOQ (facettes transverses, index
-      // dans la liste fermée partagée), tranches d'attributs EAV (slug + bornes).
-      priceBuckets: this.parseBuckets(qs.priceBuckets, PRICE_BUCKETS),
-      moqBuckets: this.parseBuckets(qs.moqBuckets, MOQ_BUCKETS),
-      attributeRanges: this.parseAttributeRanges(qs.attributeRanges),
-      newOnly: qs.newOnly === 'true',
-      // Filtre dérivé « Éco-responsable » (écart 4).
-      ecoOnly: qs.ecoOnly === 'true',
+    // Lecture tolérante : une valeur inconnue ou malformée est ignorée, jamais
+    // une erreur (URL partagée ou mise en favori).
+    const filters = parseProductDirectoryFilters(qs)
+    const page = parsePage(qs.page)
+    const sort = parseProductSearchSort(qs.sort)
+    // Validation de la barre (`interpret=1`, jamais pendant la frappe) : la phrase
+    // est interprétée, puis on redirige vers l'URL du catalogue qui porte le terme
+    // résiduel et les filtres extraits. L'URL reste la source de vérité : les
+    // pastilles en découlent et survivent à un rechargement.
+    if (qs[SEARCH_INTERPRET_PARAM] === '1') {
+      const visitor = interpretationVisitorKey(auth.user?.id, request.ip())
+      const interpreted = await this.interpretation.apply(filters, locale, visitor)
+      // `withQs(false)` : la query string d'origine (dont `interpret`) n'est pas reportée.
+      return response
+        .redirect()
+        .withQs(false)
+        .withQs(catalogueQuery(interpreted, sort))
+        .toRoute('products.index', { locale })
     }
-    const page = Number.parseInt(qs.page, 10) || 1
-    // Terme issu d'une photo (recherche par image) : le contrôleur d'envoi le pose en
-    // flash le temps de la redirection. Ce n'est pas un paramètre d'URL, donc non falsifiable.
-    const imageSearch =
-      filters.search !== null &&
-      session.flashMessages.get(IMAGE_SEARCH_FLASH_KEY) === filters.search
+    // Photo envoyée (recherche par image, lot 3) : l'URL porte le jeton de sa
+    // session, honoré seulement pour l'utilisateur qui l'a créée et pendant une heure.
+    const image = await this.imageSearch.resolve(filters, auth.user ?? null)
 
-    // Avec un terme : Meilisearch (ADR 0002). Sans terme, simple navigation par
-    // catégories et filtres, servie par PostgreSQL. Moteur indisponible : la
-    // recherche l'est aussi, la page le dit au lieu de répondre « aucun résultat ».
+    // Photo : similarité visuelle. Terme : Meilisearch (ADR 0002). Sinon, simple
+    // navigation par catégories et filtres, servie par PostgreSQL. Moteur
+    // indisponible : la recherche l'est aussi, la page le dit au lieu de répondre
+    // « aucun résultat ».
     const trace: SearchTrace = {}
-    const searched = filters.search
-      ? await this.productSearch.search({ ...filters, page, perPage: PER_PAGE }, trace)
-      : undefined
-    const searchUnavailable = searched === null
-    const paginator = filters.search
-      ? searched
-      : await this.service.list({
-          ...filters,
-          page,
-          perPage: PER_PAGE,
-          sort: qs.sort === 'price_asc' ? 'price_asc' : null,
-        })
+    const paginator = await this.results(
+      { ...filters, page, perPage: PER_PAGE, sort },
+      image,
+      trace
+    )
+    const searchUnavailable = paginator === null
     // Journal des recherches (#171) : mis en file, n'échoue jamais.
     await this.searchEvents.trackCatalogue({
       filters,
@@ -114,40 +113,71 @@ export default class ProductsController {
       total: paginator?.total ?? 0,
       user: auth.user ?? null,
       locale,
-      fromImage: imageSearch,
+      fromImage: image.state.active,
+      byVector: image.vector !== null,
+      sessionId: session.sessionId,
     })
 
     // Lectures indépendantes, exécutées en parallèle (un round-trip Meilisearch
-    // chacune pour les deux barres) :
+    // chacune pour les barres de facettes) :
     // - `categories` : catégories disponibles ;
     // - `facetBar` : barre pilotée par la catégorie sélectionnée — attributs
     //   filtrables résolus (propres + hérités) + compteurs (distributions de
     //   facettes). Sans catégorie, pas de filtres d'attributs (bar vide) ;
     // - `certificationFacet` : barre certifications, transverse aux catégories
     //   (écart 4, ÉTAPE 6), donc globale — disponible même sans catégorie.
+    // - `markingFacet` : barre techniques de marquage, transverse aux catégories,
+    //   donc globale — disponible même sans catégorie.
+    // - `supplierFacet` : fournisseurs les plus fournis pour ces filtres, globale.
     // - `numericFacets` : facettes transverses prix / MOQ à buckets (plan L125),
     //   globales (comme certifications), avec compteurs par tranche.
     // - `enumFacets` : compteurs provenance / stock, pour masquer les options vides.
     // - `sponsored` : produits sponsorisés en tête de liste (cf. `docs/ads.md`),
     //   uniquement ceux qui respectent le terme cherché et tous les filtres.
-    const [categories, facetBar, certificationFacet, numericFacets, enumFacets, sponsored] =
-      await Promise.all([
-        this.service.availableCategories(),
-        this.facetBar.forCategory(filters.categoryId, locale, {
-          search: filters.search,
-          madeInEurope: filters.madeInEurope,
-        }),
-        this.certificationFacets.forCatalogue(filters, locale),
-        this.numericFacets.forCatalogue(filters),
-        this.enumFacets.forCatalogue(filters),
-        searchUnavailable ? [] : this.sponsoredProducts.forCatalogue(filters, page),
-      ])
+    const shown = paginator?.all() ?? []
+    const searchChips = await this.reference.chips(filters, locale)
+    // Compteurs de facettes : par similarité, le terme saisi est fondu dans le
+    // vecteur — le compter par mots-clés décrirait d'autres résultats que la grille.
+    const counted = facetFilters(filters, image.vector !== null)
+    const [
+      categories,
+      facetBar,
+      certificationFacet,
+      markingFacet,
+      supplierFacet,
+      numericFacets,
+      enumFacets,
+      sponsored,
+      searchFallback,
+    ] = await Promise.all([
+      this.service.availableCategories(),
+      this.facetBar.forCategory(filters.categoryId, locale, {
+        search: counted.search,
+        madeInEurope: filters.madeInEurope,
+      }),
+      this.certificationFacets.forCatalogue(counted, locale),
+      this.markingFacets.forCatalogue(counted, locale),
+      this.supplierFacets.forCatalogue(counted, locale),
+      this.numericFacets.forCatalogue(counted),
+      this.enumFacets.forCatalogue(counted),
+      searchUnavailable ? [] : this.sponsoredProducts.forCatalogue(filters, page),
+      // Zéro ou peu de résultats : filtres à relâcher, produits proches, catégories.
+      this.fallback.forCatalogue({
+        filters,
+        chips: searchChips,
+        sort,
+        page,
+        total: paginator?.total ?? 0,
+        unavailable: searchUnavailable,
+        shownIds: shown.map((product) => product.id),
+        locale,
+        byVector: image.vector !== null,
+      }),
+    ])
 
     return inertia.render('products/index', {
       products: {
-        data: (paginator?.all() ?? []).map((product) =>
-          new ProductTransformer(product, locale).toObject()
-        ),
+        data: shown.map((product) => new ProductTransformer(product, locale).toObject()),
         meta: {
           total: paginator?.total ?? 0,
           perPage: paginator?.perPage ?? PER_PAGE,
@@ -160,18 +190,41 @@ export default class ProductsController {
       ),
       searchUnavailable,
       filters,
-      imageSearch,
-      // Bouton d'envoi de photo : fonction active, acheteur connecté et e-mail vérifié
-      // (la route l'exige, sinon le clic mènerait à l'écran de vérification).
-      imageSearchEnabled: Boolean(auth.user?.emailVerifiedAt) && isImageSearchAvailable(),
+      sort,
+      // Pastille « photo » de la barre de recherche et bandeau du catalogue.
+      imageSearch: image.state,
       categories: categories.map((category) =>
         new CategoryTransformer(category, locale).toObject()
       ),
       facetBar,
       certificationFacet,
+      markingFacet,
+      supplierFacet,
       numericFacets,
       enumFacets,
+      // Pastilles des filtres actifs, dans la barre de recherche.
+      searchChips,
+      searchExpansion: searchExpansion(filters),
+      searchFallback,
     })
+  }
+
+  /**
+   * Résultats de la page : similarité visuelle quand une photo est attachée
+   * (combinée au terme saisi), recherche par terme, sinon navigation. `null` :
+   * recherche indisponible.
+   */
+  private async results(
+    options: CatalogueSearchOptions,
+    image: ImageSearchContext,
+    trace: SearchTrace
+  ) {
+    if (image.vector) {
+      const vector = await this.imageSearch.queryVector(image.vector, options.search)
+      return this.productSearch.similar(options, vector, trace)
+    }
+    if (options.search) return this.productSearch.search(options, trace)
+    return this.service.list(options)
   }
 
   /**
@@ -232,85 +285,5 @@ export default class ProductsController {
       canCreateRfq: true,
       inCartVariantIds: await this.quoteCart.cartVariantIds(auth.user, org, productId),
     }
-  }
-
-  /**
-   * Normalise le paramètre `attributeValueIds` (répété ou unique) en `number[]`.
-   */
-  private parseIds(raw: unknown): number[] {
-    const list = toArray(raw)
-    return list
-      .map((value) => Number.parseInt(String(value), 10))
-      .filter((value) => Number.isInteger(value) && value > 0)
-  }
-
-  /**
-   * Normalise le paramètre `originZones` (répété ou unique) en zones valides
-   * (écart 9) ; ignore toute valeur hors de l'enum.
-   */
-  private parseOriginZones(raw: unknown): OriginZone[] {
-    const list = toArray(raw)
-    const valid = new Set<string>(ORIGIN_ZONES)
-    return list
-      .map((value) => String(value))
-      .filter((value): value is OriginZone => valid.has(value))
-  }
-
-  /**
-   * Normalise le paramètre `stockStatuses` (répété ou unique) en statuts valides
-   * (plan L98) ; ignore toute valeur hors de l'enum.
-   */
-  private parseStockStatuses(raw: unknown): ProductStockStatus[] {
-    const list = toArray(raw)
-    const valid = new Set<string>(PRODUCT_STOCK_STATUSES)
-    return list
-      .map((value) => String(value))
-      .filter((value): value is ProductStockStatus => valid.has(value))
-  }
-
-  /**
-   * Normalise le paramètre d'une facette à buckets (`priceBuckets`/`moqBuckets`,
-   * plan L125) : des **index** dans la liste fermée partagée. Dédoublonne et ignore
-   * tout index non entier ou hors bornes — le serveur ne fait jamais confiance à la
-   * query string pour les bornes elles-mêmes (codées dans la constante partagée).
-   */
-  private parseBuckets(raw: unknown, buckets: readonly NumericBucket[]): number[] {
-    const list = toArray(raw)
-    const seen = new Set<number>()
-    for (const value of list) {
-      const index = Number.parseInt(String(value), 10)
-      if (Number.isInteger(index) && index >= 0 && index < buckets.length) seen.add(index)
-    }
-    return [...seen]
-  }
-
-  /**
-   * Normalise le paramètre `attributeRanges` (plan L125) : des chaînes
-   * `"<slug>:<min>:<max>"` (borne vide = ouverte). Ignore toute entrée malformée —
-   * slug invalide, borne non numérique, ou tranche entièrement ouverte.
-   */
-  private parseAttributeRanges(raw: unknown): AttributeRangeSelectionType[] {
-    const list = toArray(raw)
-    const result: AttributeRangeSelectionType[] = []
-    for (const entry of list) {
-      const parts = String(entry).split(':')
-      if (parts.length !== 3) continue
-      const [slug, rawMin, rawMax] = parts
-      if (!/^[a-z0-9-]+$/.test(slug)) continue
-      const minValue = this.parseBound(rawMin)
-      const maxValue = this.parseBound(rawMax)
-      // Borne invalide, ou tranche entièrement ouverte : on ignore.
-      if (minValue === undefined || maxValue === undefined) continue
-      if (minValue === null && maxValue === null) continue
-      result.push({ slug, minValue, maxValue })
-    }
-    return result
-  }
-
-  /** Une borne de tranche : vide = ouverte (`null`), nombre fini sinon ; `undefined` = invalide. */
-  private parseBound(raw: string): number | null | undefined {
-    if (raw === '') return null
-    const value = Number(raw)
-    return Number.isFinite(value) ? value : undefined
   }
 }

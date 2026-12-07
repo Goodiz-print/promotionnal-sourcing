@@ -2,11 +2,18 @@ import { test } from '@japa/runner'
 import searchConfig from '#config/search'
 import MeilisearchEngine, {
   buildEmbedders,
+  buildHybridOptions,
+  withRemovedEmbedders,
   buildProductFilter,
+  buildSearchFilter,
+  supplierClauses,
+  ceilingClauses,
+  buildProductSort,
   productIndexSettings,
 } from '#services/search/meilisearch_engine'
 import { SearchTaskFailedException } from '#exceptions/search_errors'
 import { SEARCH_EMBEDDER, type ProductSearchDocument } from '#shared/types/search'
+import { IMAGE_EMBEDDER, type ImageEmbedderConfig } from '#shared/types/image_search'
 
 /**
  * Pilote Meilisearch (#112), sans serveur : `fetch` est remplacé par un double
@@ -28,6 +35,8 @@ function stubMeilisearch(
     unreachable?: boolean
     /** Identifiants que contient l'index (`GET /indexes/:uid/documents`). */
     documentIds?: number[]
+    /** Embedders déjà configurés sur l'index (`GET …/settings/embedders`). */
+    embedders?: Record<string, unknown>
   } = {}
 ) {
   const calls: Recorded[] = []
@@ -74,6 +83,10 @@ function stubMeilisearch(
       })
     }
 
+    if (method === 'GET' && path.endsWith('/settings/embedders')) {
+      return json(200, options.embedders ?? {})
+    }
+
     const stats = path.match(/^\/indexes\/([^/]+)\/stats$/)
     if (method === 'GET' && stats) {
       return indexes.has(stats[1])
@@ -109,7 +122,10 @@ function stubMeilisearch(
 
     if (method === 'POST' && path.endsWith('/search')) {
       return json(200, {
-        hits: [{ id: 7 }, { id: 3 }],
+        hits: [
+          { id: 7, _rankingScore: 0.9 },
+          { id: 3, _rankingScore: 0.4 },
+        ],
         page: 1,
         hitsPerPage: 12,
         totalHits: 2,
@@ -165,6 +181,14 @@ function document(id: number): ProductSearchDocument {
     attributes: { color: [3] },
     names: { fr: 'Stylo' },
     descriptions: {},
+    brand: null,
+    keywords: {},
+    marketingPoints: {},
+    skus: [],
+    gtins: [],
+    markingTechniques: {},
+    markingTechniqueIds: [],
+    leadTimeDays: null,
     embeddingText: 'Stylo\nStylo\ncouleur : noir',
   }
 }
@@ -258,6 +282,10 @@ test.group('Meilisearch — pilote', (group) => {
       assert.deepEqual(stub.calls.find((call) => call.path === '/swap-indexes')!.body, [
         { indexes: [searchConfig.index, staging], rename: false },
       ])
+      // Les réglages vont à l'index temporaire seul : réappliqués à l'index actif,
+      // un embedder `image` tout juste allumé serait refusé (documents sans vecteur).
+      assert.include(order, `PATCH /indexes/${staging}/settings`)
+      assert.notInclude(order, `PATCH /indexes/${searchConfig.index}/settings`)
       // L'index temporaire est supprimé à la fin, succès ou non.
       assert.equal(order[order.length - 1], `DELETE /indexes/${staging}`)
     } finally {
@@ -402,12 +430,43 @@ test.group('Meilisearch — recherche', (group) => {
     }
   })
 
+  test('recherche par photo : seules les fiches à image vectorisée sont candidates', ({
+    assert,
+  }) => {
+    assert.equal(buildSearchFilter({ vector: [0.1], filter: {} }), 'hasImageVector = true')
+    assert.equal(
+      buildSearchFilter({ vector: [0.1], filter: { categoryId: 4 } }),
+      'categoryId = 4 AND hasImageVector = true'
+    )
+    // Recherche par texte : le filtre du catalogue, inchangé.
+    assert.isUndefined(buildSearchFilter({ filter: {} }))
+    assert.equal(buildSearchFilter({ filter: { categoryId: 4 } }), 'categoryId = 4')
+    assert.include(productIndexSettings().filterableAttributes ?? [], 'hasImageVector')
+  })
+
   test('le filtre combine les critères en ET, une clause par valeur de facette', ({ assert }) => {
     assert.isUndefined(buildProductFilter({}))
     assert.isUndefined(buildProductFilter({ categoryId: null, attributeValueIds: [] }))
     assert.equal(
       buildProductFilter({ categoryId: 4, madeInEurope: true, attributeValueIds: [3, 7] }),
       'categoryId = 4 AND madeInEurope = true AND attributeValueIds = 3 AND attributeValueIds = 7'
+    )
+  })
+
+  test('plafonds libres : bornes incluses, en ET avec le reste', ({ assert }) => {
+    assert.deepEqual(ceilingClauses({}), [])
+    assert.deepEqual(ceilingClauses({ priceMax: null, moqMax: undefined }), [])
+    assert.deepEqual(ceilingClauses({ priceMax: 2, moqMax: 50, leadTimeMax: 14 }), [
+      'priceMin <= 2',
+      'moq <= 50',
+      'leadTimeDays <= 14',
+    ])
+    assert.deepEqual(ceilingClauses({ priceMax: Number.NaN, leadTimeMax: 10 }), [
+      'leadTimeDays <= 10',
+    ])
+    assert.equal(
+      buildProductFilter({ categoryId: 4, priceMax: 2.5, priceRanges: [{ min: 1, max: 5 }] }),
+      'categoryId = 4 AND (priceMin >= 1 AND priceMin < 5) AND priceMin <= 2.5'
     )
   })
 
@@ -512,6 +571,94 @@ test.group('Meilisearch — recherche', (group) => {
     assert.isUndefined(buildProductFilter({ attributeRanges: [] }))
   })
 
+  test('techniques de marquage : ET exact, une clause par technique', ({ assert }) => {
+    assert.equal(
+      buildProductFilter({ markingTechniqueIds: [4, 9] }),
+      'markingTechniqueIds = 4 AND markingTechniqueIds = 9'
+    )
+    assert.isUndefined(buildProductFilter({ markingTechniqueIds: [] }))
+  })
+
+  test('fournisseurs : OU entre les fiches cochées, en ET avec le reste', ({ assert }) => {
+    assert.equal(buildProductFilter({ supplierIds: [3, 8] }), 'supplierId IN [3, 8]')
+    assert.equal(
+      buildProductFilter({ categoryId: 2, supplierIds: [3] }),
+      'categoryId = 2 AND supplierId IN [3]'
+    )
+    assert.isUndefined(buildProductFilter({ supplierIds: [] }))
+    assert.deepEqual(supplierClauses(undefined), [])
+  })
+
+  test('tri : une règle par tri proposé, aucune pour la pertinence', ({ assert }) => {
+    assert.isUndefined(buildProductSort(undefined))
+    assert.isUndefined(buildProductSort('relevance'))
+    assert.deepEqual(buildProductSort('price_asc'), ['priceMin:asc'])
+    assert.deepEqual(buildProductSort('price_desc'), ['priceMin:desc'])
+    assert.deepEqual(buildProductSort('newest'), ['releasedAt:desc'])
+    assert.deepEqual(buildProductSort('moq_asc'), ['moq:asc'])
+  })
+
+  test('seuil de pertinence transmis au moteur, pas de tri', async ({ assert }) => {
+    const stub = stubMeilisearch()
+    try {
+      await new MeilisearchEngine().search({
+        query: 'gourde',
+        semanticRatio: 0,
+        filter: {},
+        page: 1,
+        perPage: 12,
+        rankingScoreThreshold: 0.3,
+      })
+
+      const body = stub.calls.find((entry) => entry.path.endsWith('/search'))!.body as object
+      assert.propertyVal(body, 'rankingScoreThreshold', 0.3)
+      assert.notProperty(body, 'sort')
+    } finally {
+      stub.restore()
+    }
+  })
+
+  test('seuil nul ou absent : rien n’est envoyé', async ({ assert }) => {
+    const stub = stubMeilisearch()
+    try {
+      const engine = new MeilisearchEngine()
+      const request = { query: 'gourde', semanticRatio: 0, filter: {}, page: 1, perPage: 12 }
+      await engine.search(request)
+      await engine.search({ ...request, rankingScoreThreshold: 0 })
+
+      const bodies = stub.calls
+        .filter((entry) => entry.path.endsWith('/search'))
+        .map((entry) => entry.body as object)
+      assert.lengthOf(bodies, 2)
+      bodies.forEach((body) => assert.notProperty(body, 'rankingScoreThreshold'))
+    } finally {
+      stub.restore()
+    }
+  })
+
+  test('tri explicite : la règle est envoyée et le seuil de pertinence est levé', async ({
+    assert,
+  }) => {
+    const stub = stubMeilisearch()
+    try {
+      await new MeilisearchEngine().search({
+        query: 'gourde',
+        semanticRatio: 0,
+        filter: {},
+        page: 1,
+        perPage: 12,
+        sort: 'price_asc',
+        rankingScoreThreshold: 0.3,
+      })
+
+      const body = stub.calls.find((entry) => entry.path.endsWith('/search'))!.body as object
+      assert.deepPropertyVal(body, 'sort', ['priceMin:asc'])
+      assert.notProperty(body, 'rankingScoreThreshold')
+    } finally {
+      stub.restore()
+    }
+  })
+
   test('requête hybride : Meilisearch vectorise la requête, aucun vecteur n’est envoyé', async ({
     assert,
   }) => {
@@ -526,7 +673,7 @@ test.group('Meilisearch — recherche', (group) => {
         perPage: 12,
       })
 
-      assert.deepEqual(hits, { ids: [7, 3], total: 2 })
+      assert.deepEqual(hits, { ids: [7, 3], total: 2, scores: [0.9, 0.4] })
       const call = stub.calls.find((entry) => entry.path.endsWith('/search'))!
       assert.equal(call.path, `/indexes/${searchConfig.index}/search`)
       assert.deepInclude(call.body as object, {
@@ -542,6 +689,46 @@ test.group('Meilisearch — recherche', (group) => {
     } finally {
       stub.restore()
     }
+  })
+
+  test('recherche par image : vecteur de l’application sur l’embedder image, sans mots-clés', async ({
+    assert,
+  }) => {
+    const stub = stubMeilisearch()
+    try {
+      await new MeilisearchEngine().search({
+        query: '',
+        semanticRatio: 1,
+        vector: [0.1, 0.2, 0.3],
+        rankingScoreThreshold: 0.6,
+        filter: { categoryId: 2 },
+        page: 1,
+        perPage: 12,
+      })
+
+      const call = stub.calls.find((entry) => entry.path.endsWith('/search'))!
+      assert.deepInclude(call.body as object, {
+        q: '',
+        filter: 'categoryId = 2 AND hasImageVector = true',
+        vector: [0.1, 0.2, 0.3],
+        hybrid: { embedder: IMAGE_EMBEDDER, semanticRatio: 1 },
+        rankingScoreThreshold: 0.6,
+      })
+    } finally {
+      stub.restore()
+    }
+  })
+
+  test('buildHybridOptions : vecteur fourni, texte hybride, ou mots-clés seuls', ({ assert }) => {
+    assert.deepEqual(buildHybridOptions({ vector: [1, 0], semanticRatio: 0 }, false), {
+      vector: [1, 0],
+      hybrid: { embedder: IMAGE_EMBEDDER, semanticRatio: 1 },
+    })
+    assert.deepEqual(buildHybridOptions({ semanticRatio: 0.4 }, true), {
+      hybrid: { embedder: SEARCH_EMBEDDER, semanticRatio: 0.4 },
+    })
+    assert.deepEqual(buildHybridOptions({ semanticRatio: 0.4 }, false), {})
+    assert.deepEqual(buildHybridOptions({ semanticRatio: 0 }, true), {})
   })
 
   test('distributions de facettes : facets demandés, limit 0, lecture de facetDistribution', async ({
@@ -565,6 +752,51 @@ test.group('Meilisearch — recherche', (group) => {
       })
       // Une distribution de facettes ne crée ni index ni réglages.
       assert.isUndefined(stub.calls.find((entry) => entry.path.endsWith('/settings')))
+    } finally {
+      stub.restore()
+    }
+  })
+
+  test('distribution classée comme le catalogue : hybride et seuil de pertinence transmis', async ({
+    assert,
+  }) => {
+    searchConfig.embedder.enabled = true
+    const stub = stubMeilisearch()
+    try {
+      await new MeilisearchEngine().facetDistribution({
+        query: 'mug',
+        filter: {},
+        facets: ['categoryId'],
+        semanticRatio: 0.5,
+        rankingScoreThreshold: 0.3,
+      })
+
+      const call = stub.calls.find((entry) => entry.path.endsWith('/search'))!
+      assert.deepInclude(call.body as object, {
+        q: 'mug',
+        facets: ['categoryId'],
+        limit: 0,
+        hybrid: { embedder: 'default', semanticRatio: 0.5 },
+        rankingScoreThreshold: 0.3,
+      })
+    } finally {
+      stub.restore()
+    }
+  })
+
+  test('distribution sans classement demandé : mots-clés seuls, sans seuil', async ({ assert }) => {
+    searchConfig.embedder.enabled = true
+    const stub = stubMeilisearch()
+    try {
+      await new MeilisearchEngine().facetDistribution({
+        query: 'mug',
+        filter: {},
+        facets: ['categoryId'],
+      })
+
+      const body = stub.calls.find((entry) => entry.path.endsWith('/search'))!.body as object
+      assert.notProperty(body, 'hybrid')
+      assert.notProperty(body, 'rankingScoreThreshold')
     } finally {
       stub.restore()
     }
@@ -634,6 +866,7 @@ test.group('Meilisearch — embedder', (group) => {
     apiKey: undefined,
     model: 'intfloat/multilingual-e5-base',
     dimensions: 1024,
+    distribution: { mean: 0.88, sigma: 0.06 },
   }
 
   const MISTRAL: Embedder = {
@@ -643,7 +876,108 @@ test.group('Meilisearch — embedder', (group) => {
     apiKey: 'secret',
     model: 'mistral-embed',
     dimensions: 1024,
+    distribution: null,
   }
+
+  const IMAGE: ImageEmbedderConfig = {
+    enabled: true,
+    provider: 'mistral',
+    model: 'multimodal-embed',
+    revision: 'main',
+    cacheDir: 'tmp/models',
+    url: 'https://api.mistral.ai/v1/embeddings',
+    apiKey: 'secret',
+    dimensions: 1024,
+    timeoutMs: 15_000,
+    textTimeoutMs: 3_000,
+    textWeight: 0.35,
+    scoreThreshold: 0,
+    distribution: null,
+  }
+
+  test('embedder image : userProvided, dimension déclarée, à côté de celui du texte', ({
+    assert,
+  }) => {
+    const embedders = buildEmbedders(HUGGING_FACE, IMAGE)!
+
+    assert.deepEqual(embedders[IMAGE_EMBEDDER], { source: 'userProvided', dimensions: 1024 })
+    assert.equal(embedders[SEARCH_EMBEDDER]?.source, 'huggingFace')
+  })
+
+  test('embedder image seul : le texte coupé ne le retire pas', ({ assert }) => {
+    const embedders = buildEmbedders({ ...HUGGING_FACE, enabled: false }, IMAGE)!
+
+    assert.deepEqual(Object.keys(embedders), [IMAGE_EMBEDDER])
+  })
+
+  test('embedder image : la distribution mesurée est déclarée, éteint il est absent', ({
+    assert,
+  }) => {
+    const measured = buildEmbedders(HUGGING_FACE, {
+      ...IMAGE,
+      distribution: { mean: 0.4, sigma: 0.1 },
+    })!
+    assert.deepEqual(measured[IMAGE_EMBEDDER], {
+      source: 'userProvided',
+      dimensions: 1024,
+      distribution: { mean: 0.4, sigma: 0.1 },
+    })
+
+    const off = buildEmbedders(HUGGING_FACE, { ...IMAGE, enabled: false })!
+    assert.notProperty(off, IMAGE_EMBEDDER)
+  })
+
+  test('withRemovedEmbedders : un embedder coupé depuis est retiré nommément', ({ assert }) => {
+    const text = buildEmbedders(HUGGING_FACE, { ...IMAGE, enabled: false })!
+
+    // Index neuf : rien à retirer, les réglages partent tels quels.
+    assert.deepEqual(withRemovedEmbedders(text, []), text)
+    // La similarité a été coupée : l'embedder `image` encore en place reçoit `null`.
+    assert.deepEqual(withRemovedEmbedders(text, [SEARCH_EMBEDDER, IMAGE_EMBEDDER]), {
+      [IMAGE_EMBEDDER]: null,
+      ...text,
+    })
+    // Symétrique : le texte coupé, l'image gardée.
+    const image = buildEmbedders({ ...HUGGING_FACE, enabled: false }, IMAGE)!
+    assert.deepEqual(withRemovedEmbedders(image, [SEARCH_EMBEDDER, IMAGE_EMBEDDER]), {
+      [SEARCH_EMBEDDER]: null,
+      ...image,
+    })
+    // Tous coupés : `null` retire tout.
+    assert.isNull(withRemovedEmbedders(null, [SEARCH_EMBEDDER, IMAGE_EMBEDDER]))
+  })
+
+  test('réglages réappliqués : l’embedder image resté sur l’index est retiré', async ({
+    assert,
+  }) => {
+    const stub = stubMeilisearch({
+      existing: [searchConfig.index],
+      embedders: { [SEARCH_EMBEDDER]: {}, [IMAGE_EMBEDDER]: {} },
+    })
+    const saved = {
+      host: searchConfig.host,
+      text: { ...searchConfig.embedder },
+      image: { ...searchConfig.imageEmbedder },
+    }
+    searchConfig.host = 'http://meili.test'
+    Object.assign(searchConfig.embedder, HUGGING_FACE)
+    searchConfig.imageEmbedder.enabled = false
+    try {
+      await new MeilisearchEngine().refreshSettings()
+
+      const call = stub.calls.find(
+        (entry) => entry.method === 'PATCH' && entry.path.endsWith('/settings')
+      )!
+      const embedders = (call.body as { embedders: Record<string, unknown> }).embedders
+      assert.isNull(embedders[IMAGE_EMBEDDER])
+      assert.property(embedders, SEARCH_EMBEDDER)
+    } finally {
+      searchConfig.host = saved.host
+      Object.assign(searchConfig.embedder, saved.text)
+      Object.assign(searchConfig.imageEmbedder, saved.image)
+      stub.restore()
+    }
+  })
 
   test('coupé, aucun embedder : le réglage est retiré', ({ assert }) => {
     assert.isNull(buildEmbedders({ ...HUGGING_FACE, enabled: false }))
@@ -660,6 +994,8 @@ test.group('Meilisearch — embedder', (group) => {
       model: 'intfloat/multilingual-e5-base',
       documentTemplate: '{{ doc.embeddingText }}',
       documentTemplateMaxBytes: 2000,
+      // Scores sémantiques recalés pour se comparer aux scores par mots-clés.
+      distribution: { mean: 0.88, sigma: 0.06 },
     })
   })
 
@@ -693,6 +1029,42 @@ test.group('Meilisearch — embedder', (group) => {
       model: 'bge-m3',
       input: ['{{text}}', '{{..}}'],
       dimensions: 1024,
+    })
+  })
+
+  test('réglages : champs cherchables du plus au moins déterminant, tris, facettes', ({
+    assert,
+  }) => {
+    const settings = productIndexSettings({ facetSlugs: ['color'] })
+
+    assert.deepEqual(settings.searchableAttributes, [
+      'names',
+      'reference',
+      'skus',
+      'gtins',
+      'brand',
+      'keywords',
+      'markingTechniques',
+      'marketingPoints',
+      'descriptions',
+    ])
+    assert.sameMembers(settings.sortableAttributes as string[], ['priceMin', 'moq', 'releasedAt'])
+    assert.includeMembers(settings.filterableAttributes as string[], [
+      'markingTechniqueIds',
+      'leadTimeDays',
+      'attributes.color',
+    ])
+    // Fournisseurs triés par nombre de produits : le plafond garde les plus fournis.
+    assert.deepEqual(settings.faceting, {
+      maxValuesPerFacet: 1000,
+      sortFacetValuesBy: { supplierId: 'count' },
+    })
+  })
+
+  test('réglages : les synonymes du référentiel sont appliqués, vides par défaut', ({ assert }) => {
+    assert.deepEqual(productIndexSettings().synonyms, {})
+    assert.deepEqual(productIndexSettings({ synonyms: { gourde: ['bouteille'] } }).synonyms, {
+      gourde: ['bouteille'],
     })
   })
 

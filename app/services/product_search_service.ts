@@ -5,21 +5,40 @@ import type { ModelPaginatorContract } from '@adonisjs/lucid/types/model'
 import searchConfig from '#config/search'
 import Product from '#models/product'
 import SearchEngine from '#services/search/search_engine'
-import { applyProductRangeFilters } from '#services/product_range_filters'
+import { applyProductCeilings, applyProductRangeFilters } from '#services/product_range_filters'
 import { newProductThreshold } from '#services/new_product_window'
 import { MOQ_BUCKETS, PRICE_BUCKETS, type ProductDirectoryFilters } from '#shared/types/product'
 import { attributeSelectionsToFilters, bucketsToRanges } from '#shared/helpers/numeric_ranges'
-import type {
-  ProductSearchFilter,
-  ProductSearchHits,
-  ProductSearchRequest,
+import { countActiveFilters, pickCeilings } from '#shared/helpers/catalogue_filters'
+import { relaxationVariants } from '#shared/helpers/search_chips'
+import { topCategories } from '#shared/helpers/search_fallback'
+import type { CategoryCount, SearchRelaxationType } from '#shared/types/search_fallback'
+import type { SearchFilterChipType } from '#shared/types/search_interpretation'
+import {
+  CATEGORY_FACET_FIELD,
+  DEFAULT_PRODUCT_SEARCH_SORT,
+  type FacetDistribution,
+  type FacetDistributionRequest,
+  type ProductSearchFilter,
+  type ProductSearchHits,
+  type ProductSearchRequest,
+  type ProductSearchSort,
 } from '#shared/types/search'
 import type { SearchTrace } from '#shared/types/search_event'
+import { scoresById } from '#shared/helpers/search_evaluation'
 
 /** Paramètres d'une recherche du catalogue public. */
 export interface CatalogueSearchOptions extends ProductDirectoryFilters {
   page: number
   perPage: number
+  /** Tri des résultats ; absent = pertinence. */
+  sort?: ProductSearchSort
+}
+
+/** Premiers résultats d'une recherche, pour l'aperçu sous la barre. */
+export interface SearchPreview {
+  products: Product[]
+  total: number
 }
 
 /**
@@ -62,11 +81,11 @@ export default class ProductSearchService {
 
     const hits = await this.query(
       {
-        query,
-        semanticRatio: searchConfig.embedder.enabled ? searchConfig.semanticRatio : 0,
+        ...this.rankedRequest(query),
         filter: this.engineFilter(options),
         page: options.page,
         perPage: options.perPage,
+        sort: options.sort ?? DEFAULT_PRODUCT_SEARCH_SORT,
       },
       trace
     )
@@ -74,6 +93,180 @@ export default class ProductSearchService {
 
     const products = await this.reload(hits.ids, options)
     return new ModelPaginator(hits.total, options.perPage, options.page, ...products)
+  }
+
+  /**
+   * Recherche par image (ADR 0007) : produits dont une image ressemble le plus à
+   * `vector` (photo de l'acheteur, éventuellement combinée au texte saisi), avec
+   * les filtres du catalogue. Purement vectorielle : pas de repli par mots-clés.
+   * `null` : recherche indisponible.
+   */
+  async similar(
+    options: CatalogueSearchOptions,
+    vector: number[],
+    trace?: SearchTrace
+  ): Promise<ModelPaginatorContract<Product> | null> {
+    if (!this.enabled) {
+      if (trace) trace.mode = 'unavailable'
+      return null
+    }
+
+    const hits = await this.query(
+      {
+        query: '',
+        semanticRatio: 1,
+        vector,
+        rankingScoreThreshold: searchConfig.imageEmbedder.scoreThreshold,
+        filter: this.engineFilter(options),
+        page: options.page,
+        perPage: options.perPage,
+        sort: options.sort ?? DEFAULT_PRODUCT_SEARCH_SORT,
+      },
+      trace
+    )
+    if (!hits) return null
+
+    const products = await this.reload(hits.ids, options)
+    return new ModelPaginator(hits.total, options.perPage, options.page, ...products)
+  }
+
+  /**
+   * Premiers résultats d'un terme pour l'aperçu sous la barre de recherche : même
+   * classement que le catalogue (hybride, seuil de pertinence), sans filtre ni
+   * facette. `null` : recherche indisponible.
+   */
+  async preview(search: string, limit: number): Promise<SearchPreview | null> {
+    const query = search.trim()
+    if (!this.enabled || !query) return null
+
+    const hits = await this.query({
+      ...this.rankedRequest(query),
+      filter: {},
+      page: 1,
+      perPage: limit,
+    })
+    if (!hits) return null
+
+    return { products: await this.reload(hits.ids, null), total: hits.total }
+  }
+
+  /**
+   * Filtres qu'on peut relâcher quand la recherche ne trouve rien : pour chaque
+   * variante (un filtre retiré — `relaxationVariants`), le nombre de résultats
+   * qu'elle donnerait, par un comptage du moteur en mots-clés seuls (`count`).
+   * Seules les variantes qui
+   * trouvent quelque chose sont rendues, la plus fournie d'abord. Moteur
+   * indisponible : liste vide.
+   */
+  async relaxations(
+    filters: ProductDirectoryFilters,
+    chips: SearchFilterChipType[]
+  ): Promise<SearchRelaxationType[]> {
+    const query = filters.search?.trim()
+    if (!this.enabled || !query) return []
+
+    const variants = relaxationVariants(filters, chips, countActiveFilters(filters))
+    const counted = await Promise.all(
+      variants.map(async (variant) => ({
+        chip: variant.chip,
+        count: await this.count(query, variant.filters),
+      }))
+    )
+    return counted.filter((variant) => variant.count > 0).sort((a, b) => b.count - a.count)
+  }
+
+  /**
+   * « Produits proches » : la même requête et les mêmes filtres, **sans le seuil
+   * de pertinence** du catalogue (remplacé par `nearbyScoreThreshold`, nul par
+   * défaut) — ce que le seuil a écarté, borné à `limit` produits. `excludeIds` :
+   * produits déjà affichés. Moteur indisponible : liste vide.
+   */
+  async nearby(
+    filters: ProductDirectoryFilters,
+    limit: number,
+    excludeIds: number[] = []
+  ): Promise<Product[]> {
+    const query = filters.search?.trim()
+    if (!this.enabled || !query) return []
+
+    const hits = await this.query({
+      ...this.rankedRequest(query),
+      rankingScoreThreshold: searchConfig.nearbyScoreThreshold,
+      filter: this.engineFilter(filters),
+      page: 1,
+      perPage: limit + excludeIds.length,
+    })
+    const ids = (hits?.ids ?? []).filter((id) => !excludeIds.includes(id)).slice(0, limit)
+    return this.reload(ids, filters)
+  }
+
+  /**
+   * Catégories où la requête trouve des produits **sans aucun filtre** : la
+   * distribution `categoryId` du moteur, les plus fournies d'abord, avec le
+   * classement du catalogue (hybride, seuil de pertinence) — le compteur annoncé
+   * est celui que la recherche renverra dans cette catégorie. Moteur indisponible :
+   * liste vide.
+   */
+  async categoryDistribution(search: string, limit: number): Promise<CategoryCount[]> {
+    const query = search.trim()
+    if (!this.enabled || !query) return []
+
+    const { semanticRatio, rankingScoreThreshold } = this.rankedRequest(query)
+    const distribution = await this.distribution({
+      query,
+      filter: {},
+      facets: [CATEGORY_FACET_FIELD],
+      semanticRatio,
+      rankingScoreThreshold,
+    })
+    return topCategories(distribution[CATEGORY_FACET_FIELD] ?? {}, limit)
+  }
+
+  /**
+   * Distribution de facettes classée comme le catalogue. Comme `query` : si le
+   * sémantique échoue, elle est rejouée par mots-clés seuls ; moteur injoignable,
+   * distribution vide.
+   */
+  private async distribution(request: FacetDistributionRequest): Promise<FacetDistribution> {
+    try {
+      return await this.engine.facetDistribution(request)
+    } catch (error) {
+      if ((request.semanticRatio ?? 0) > 0) {
+        logger.warn({ err: error }, 'semantic facet distribution failed, retrying with keywords')
+        return this.distribution({ ...request, semanticRatio: 0 })
+      }
+      logger.warn({ err: error }, 'category distribution unavailable')
+      return {}
+    }
+  }
+
+  /**
+   * Nombre de produits qui contiennent les mots de `query` avec ces filtres (0 si
+   * le moteur ne répond pas). **Mots-clés seuls** : une recherche sans résultat en
+   * lance jusqu'à neuf, à chaque pause de frappe sur le catalogue — en hybride,
+   * chacune ferait vectoriser la requête par l'embedder. Le compteur est donc un
+   * plancher : la recherche relâchée, hybride, peut trouver davantage.
+   */
+  private async count(query: string, filters: ProductDirectoryFilters): Promise<number> {
+    const hits = await this.query({
+      ...this.rankedRequest(query),
+      semanticRatio: 0,
+      filter: this.engineFilter(filters),
+      page: 1,
+      perPage: 1,
+    })
+    return hits?.total ?? 0
+  }
+
+  /** Classement du catalogue : hybride si l'embedder est actif, seuil de pertinence. */
+  private rankedRequest(
+    query: string
+  ): Pick<ProductSearchRequest, 'query' | 'semanticRatio' | 'rankingScoreThreshold'> {
+    return {
+      query,
+      semanticRatio: searchConfig.embedder.enabled ? searchConfig.semanticRatio : 0,
+      rankingScoreThreshold: searchConfig.rankingScoreThreshold,
+    }
   }
 
   /**
@@ -112,6 +305,10 @@ export default class ProductSearchService {
       attributeValueIds: options.attributeValueIds,
       // Labels de conformité (écart 4, ÉTAPE 6) : ET exact.
       certificationIds: options.certificationIds,
+      // Techniques de marquage : ET exact.
+      markingTechniqueIds: options.markingTechniqueIds,
+      // Fournisseurs : OU entre les fiches cochées.
+      supplierIds: options.supplierIds,
       originZones: options.originZones,
       // Statut de stock (plan L98) : OU entre les statuts cochés.
       stockStatuses: options.stockStatuses,
@@ -123,6 +320,8 @@ export default class ProductSearchService {
       releasedAfter: threshold ? Math.trunc(threshold.toSeconds()) : null,
       // Éco-responsable (écart 4).
       isEco: options.ecoOnly,
+      // Plafonds libres (prix, MOQ, délai), bornes incluses.
+      ...pickCeilings(options),
     }
   }
 
@@ -159,10 +358,15 @@ export default class ProductSearchService {
   ): Promise<ProductSearchHits | null> {
     try {
       const hits = await this.engine.search(request)
-      if (trace) trace.mode = request.semanticRatio > 0 ? 'semantic' : 'keyword'
+      if (trace) {
+        trace.mode = request.semanticRatio > 0 ? 'semantic' : 'keyword'
+        trace.scores = scoresById(hits)
+      }
       return hits
     } catch (error) {
-      if (request.semanticRatio > 0) {
+      // Une recherche par image n'a pas de repli par mots-clés : sans son vecteur,
+      // il n'y a rien à chercher.
+      if (request.semanticRatio > 0 && !request.vector) {
         logger.warn({ err: error }, 'semantic search failed, retrying with keywords only')
         return this.query({ ...request, semanticRatio: 0 }, trace)
       }
@@ -195,6 +399,15 @@ export default class ProductSearchService {
     for (const certificationId of filters?.certificationIds ?? []) {
       query.whereHas('certifications', (c) => c.where('certifications.id', certificationId))
     }
+    // Techniques de marquage : ET fiable, revérifié sur la base.
+    ;(filters?.markingTechniqueIds ?? []).forEach((techniqueId) =>
+      query.whereHas('markingPositions', (positions) =>
+        positions.whereHas('techniques', (rows) => rows.where('marking_technique_id', techniqueId))
+      )
+    )
+    // Fournisseurs : OU entre les fiches cochées ; revérifié sur la base.
+    const supplierIds = filters?.supplierIds ?? []
+    if (supplierIds.length > 0) query.whereIn('supplierId', supplierIds)
     // Provenance (écart 9) : OU entre zones cochées ; revérifié sur la base.
     const zones = filters?.originZones ?? []
     if (zones.length > 0) query.whereIn('originZone', zones)
@@ -209,6 +422,8 @@ export default class ProductSearchService {
         moqBuckets: filters.moqBuckets,
         attributeRanges: filters.attributeRanges,
       })
+      // Plafonds libres (prix, MOQ, délai) : revérifiés sur la base.
+      applyProductCeilings(query, pickCeilings(filters))
     }
     // Nouveautés (écart 5) : sorti depuis le seuil.
     const threshold = newProductThreshold(filters?.newOnly ?? false)

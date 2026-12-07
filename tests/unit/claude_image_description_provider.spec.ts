@@ -2,13 +2,22 @@ import { test } from '@japa/runner'
 import aiConfig from '#config/ai'
 import { ImageDescriptionFailedError } from '#exceptions/image_search_errors'
 import ClaudeImageDescriptionProvider from '#services/vision/claude_image_description_provider'
-import { imageQuerySchema } from '#shared/helpers/llm'
+import { imageDescriptionSchema } from '#shared/helpers/image_search'
 import { fakeClaudeClient, type FakeClaudeReply } from '#tests/utils/fake_claude_client'
 
 const IMAGE = Buffer.from('fake-jpeg')
+const VOCABULARY = {
+  categories: [{ id: 3, label: 'Gourdes' }],
+  materials: [{ id: 7, label: 'Inox' }],
+  colors: [{ id: 9, label: 'Bleu' }],
+}
+const REQUEST = { image: IMAGE, mimeType: 'image/jpeg', locale: 'fr', vocabulary: VOCABULARY }
 
 const describeWith = (reply: FakeClaudeReply | Error, mimeType = 'image/jpeg') =>
-  new ClaudeImageDescriptionProvider(fakeClaudeClient(reply).client).describe(IMAGE, mimeType, 'fr')
+  new ClaudeImageDescriptionProvider(fakeClaudeClient(reply).client).describe({
+    ...REQUEST,
+    mimeType,
+  })
 
 test.group('ClaudeImageDescriptionProvider', () => {
   test('envoie l’image en base64 et rend la requête du modèle', async ({ assert }) => {
@@ -17,13 +26,14 @@ test.group('ClaudeImageDescriptionProvider', () => {
       leadingBlocks: [{ type: 'thinking' }],
     })
 
-    const result = await new ClaudeImageDescriptionProvider(client).describe(
-      IMAGE,
-      'image/jpeg',
-      'fr'
-    )
+    const result = await new ClaudeImageDescriptionProvider(client).describe(REQUEST)
 
-    assert.deepEqual(result, { query: 'gourde inox isotherme' })
+    assert.deepEqual(result, {
+      query: 'gourde inox isotherme',
+      categoryId: undefined,
+      materialIds: undefined,
+      colorIds: undefined,
+    })
     const [request] = requests
     assert.equal(request.model, aiConfig.vision.model)
     assert.equal(request.max_tokens, aiConfig.vision.maxTokens)
@@ -36,12 +46,14 @@ test.group('ClaudeImageDescriptionProvider', () => {
             type: 'image',
             source: { type: 'base64', media_type: 'image/jpeg', data: IMAGE.toString('base64') },
           },
+          // Référentiel fermé dans lequel le modèle choisit ses filtres.
+          { type: 'text', text: JSON.stringify({ vocabulary: VOCABULARY }) },
         ],
       },
     ])
     assert.deepEqual(request.output_config, {
       effort: 'low',
-      format: { type: 'json_schema', schema: imageQuerySchema() },
+      format: { type: 'json_schema', schema: imageDescriptionSchema() },
     })
     // Requête HTTP de l'acheteur en attente : délai court, aucun réessai du SDK.
     assert.deepEqual(requestOptions, [{ timeout: aiConfig.vision.timeoutMs, maxRetries: 0 }])
@@ -74,7 +86,8 @@ test.group('ClaudeImageDescriptionProvider', () => {
   test('un format d’image non accepté est rejeté sans appeler l’API', async ({ assert }) => {
     const { client, requests } = fakeClaudeClient({ text: '{"query":"x"}' })
     await assert.rejects(
-      () => new ClaudeImageDescriptionProvider(client).describe(IMAGE, 'image/tiff', 'fr'),
+      () =>
+        new ClaudeImageDescriptionProvider(client).describe({ ...REQUEST, mimeType: 'image/tiff' }),
       /unsupported image type "image\/tiff"/
     )
     assert.lengthOf(requests, 0)

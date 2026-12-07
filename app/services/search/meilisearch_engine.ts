@@ -4,8 +4,15 @@ import { inject } from '@adonisjs/core'
 import searchConfig from '#config/search'
 import SearchEngine from '#services/search/search_engine'
 import FilterableFacetsService from '#services/filterable_facets_service'
+import SearchSynonymService from '#services/search/search_synonym_service'
+import { buildSynonymMap } from '#shared/helpers/search_synonyms'
 import { SearchTaskFailedException } from '#exceptions/search_errors'
-import { ORIGIN_ZONES, PRODUCT_STOCK_STATUSES } from '#shared/types/product'
+import {
+  CATALOGUE_CEILING_FILTERS,
+  ORIGIN_ZONES,
+  PRODUCT_STOCK_STATUSES,
+  type CatalogueCeilingFilter,
+} from '#shared/types/product'
 import {
   SEARCH_ID_PAGE_SIZE,
   SEARCH_TASKS_SHOWN,
@@ -17,8 +24,14 @@ import {
   STOCK_FACET_FIELD,
   PRICE_FACET_FIELD,
   MOQ_FACET_FIELD,
+  MARKING_TECHNIQUE_FACET_FIELD,
+  SUPPLIER_FACET_FIELD,
+  LEAD_TIME_FIELD,
+  RELEASED_AT_FIELD,
   facetField,
   SEARCH_EMBEDDER,
+  type ProductSearchSort,
+  type SynonymMap,
   type FacetDistribution,
   type FacetDistributionRequest,
   type NumericRangeFilter,
@@ -27,6 +40,11 @@ import {
   type ProductSearchHits,
   type ProductSearchRequest,
 } from '#shared/types/search'
+import {
+  IMAGE_EMBEDDER,
+  IMAGE_VECTOR_FIELD,
+  type ImageEmbedderConfig,
+} from '#shared/types/image_search'
 
 /** Texte vectorisé : `embeddingText` de chaque document, rien d'autre. */
 const DOCUMENT_TEMPLATE = '{{ doc.embeddingText }}'
@@ -44,12 +62,58 @@ const DOCUMENT_TEMPLATE = '{{ doc.embeddingText }}'
  * `null` quand l'embedder est coupé : appliqué aux réglages, il retire un
  * embedder existant, et la recherche redevient par mots-clés seuls.
  */
-export function buildEmbedders(embedder: typeof searchConfig.embedder): Embedders {
+export function buildEmbedders(
+  embedder: typeof searchConfig.embedder,
+  image: ImageEmbedderConfig = searchConfig.imageEmbedder
+): Embedders {
+  const text = buildTextEmbedder(embedder)
+  if (!text && !image.enabled) return null
+  return { ...text, ...buildImageEmbedder(image) }
+}
+
+/**
+ * Embedder `image` (ADR 0007) : source `userProvided`, les vecteurs sont calculés
+ * par l'application et fournis avec chaque document (`_vectors.image`) et chaque
+ * requête. `distribution` recale ses scores bruts une fois mesurés.
+ */
+function buildImageEmbedder(image: ImageEmbedderConfig): NonNullable<Embedders> {
+  if (!image.enabled) return {}
+  return {
+    [IMAGE_EMBEDDER]: {
+      source: 'userProvided',
+      dimensions: image.dimensions,
+      ...(image.distribution ? { distribution: image.distribution } : {}),
+    },
+  }
+}
+
+/**
+ * Embedders à envoyer à un index qui en porte déjà (`existing`, leurs noms).
+ * Meilisearch **fusionne** les embedders reçus avec ceux en place : un embedder
+ * coupé depuis la dernière application des réglages doit être nommé avec `null`,
+ * sinon il resterait configuré — l'API d'embeddings continuerait d'être appelée,
+ * ou l'embedder `image` continuerait d'exiger `_vectors.image` de chaque document.
+ * Un index neuf (`existing` vide) reçoit `wanted` tel quel.
+ */
+export function withRemovedEmbedders(wanted: Embedders, existing: readonly string[]): Embedders {
+  if (!wanted) return null
+  const removed = existing.filter((name) => !(name in wanted))
+  return { ...Object.fromEntries(removed.map((name) => [name, null])), ...wanted }
+}
+
+/** Embedder de texte (`default`), calculé par Meilisearch ; `null` s'il est coupé. */
+function buildTextEmbedder(embedder: typeof searchConfig.embedder): Embedders {
   if (!embedder.enabled) return null
 
   // Le défaut (400 octets) tronquerait le texte : ~1 500 caractères suffisent
   // pour nom, catégorie, facettes et début de description.
-  const documentTemplate = { documentTemplate: DOCUMENT_TEMPLATE, documentTemplateMaxBytes: 2000 }
+  // `distribution` recale les scores sémantiques bruts, sinon tous voisins de 0,9
+  // et placés devant les correspondances par mots-clés.
+  const documentTemplate = {
+    documentTemplate: DOCUMENT_TEMPLATE,
+    documentTemplateMaxBytes: 2000,
+    ...(embedder.distribution ? { distribution: embedder.distribution } : {}),
+  }
 
   if (embedder.provider === 'huggingface') {
     return {
@@ -77,10 +141,87 @@ export function buildEmbedders(embedder: typeof searchConfig.embedder): Embedder
 }
 
 /**
+ * Options vectorielles d'une recherche :
+ * - `vector` fourni (recherche par image) : recherche purement vectorielle sur
+ *   l'embedder `image`, avec le vecteur calculé par l'application ;
+ * - sinon hybride sur l'embedder de texte, seulement si le sémantique pèse et que
+ *   l'embedder existe — sans quoi Meilisearch n'appelle pas l'API d'embeddings.
+ */
+export function buildHybridOptions(
+  request: Pick<ProductSearchRequest, 'vector' | 'semanticRatio'>,
+  textEmbedderEnabled: boolean = searchConfig.embedder.enabled
+) {
+  if (request.vector) {
+    return { vector: request.vector, hybrid: { embedder: IMAGE_EMBEDDER, semanticRatio: 1 } }
+  }
+  if (request.semanticRatio > 0 && textEmbedderEnabled) {
+    return { hybrid: { embedder: SEARCH_EMBEDDER, semanticRatio: request.semanticRatio } }
+  }
+  return {}
+}
+
+/**
+ * Filtre d'une recherche : celui du catalogue, restreint aux fiches à image
+ * vectorisée quand la recherche part d'une photo (`vector`). Sans cette clause,
+ * Meilisearch complète la liste avec les fiches sans vecteur, sans rapport.
+ */
+export function buildSearchFilter(
+  request: Pick<ProductSearchRequest, 'vector' | 'filter'>
+): string | undefined {
+  const catalogue = buildProductFilter(request.filter)
+  if (!request.vector) return catalogue
+  const withImage = `${IMAGE_VECTOR_FIELD} = true`
+  return catalogue ? `${catalogue} AND ${withImage}` : withImage
+}
+
+/** Réglages de l'index qui dépendent de la base (référentiel du catalogue). */
+export interface ProductIndexSettingsInput {
+  /** Slugs des attributs filtrables (`category_attributes.is_filter`). */
+  facetSlugs?: readonly string[]
+  /** Synonymes métier dérivés du référentiel (`SearchSynonymService`). */
+  synonyms?: SynonymMap
+}
+
+/**
+ * Attributs cherchables, du plus au moins déterminant : Meilisearch classe un
+ * terme trouvé dans le nom ou une référence avant le même terme trouvé dans la
+ * description (règle de classement `attribute`).
+ */
+const SEARCHABLE_ATTRIBUTES = [
+  'names',
+  'reference',
+  'skus',
+  'gtins',
+  'brand',
+  'keywords',
+  'markingTechniques',
+  'marketingPoints',
+  'descriptions',
+]
+
+/** Règle de tri Meilisearch de chaque tri proposé ; `relevance` n'en a pas. */
+const SORT_RULES: Record<ProductSearchSort, string[] | undefined> = {
+  relevance: undefined,
+  price_asc: [`${PRICE_FACET_FIELD}:asc`],
+  price_desc: [`${PRICE_FACET_FIELD}:desc`],
+  newest: [`${RELEASED_AT_FIELD}:desc`],
+  moq_asc: [`${MOQ_FACET_FIELD}:asc`],
+}
+
+/** Règle de tri du moteur pour ce tri ; `undefined` = classement par pertinence. */
+export function buildProductSort(sort: ProductSearchSort | undefined): string[] | undefined {
+  return sort ? SORT_RULES[sort] : undefined
+}
+
+/**
  * Réglages de l'index produits.
  *
- * - `names` / `descriptions` sont des objets par langue : un seul attribut
- *   cherchable couvre toutes les langues, ajouter une langue ne change rien ici ;
+ * - `names` / `descriptions` / `keywords`… sont des objets par langue : un seul
+ *   attribut cherchable couvre toutes les langues, ajouter une langue ne change
+ *   rien ici ;
+ * - les attributs triables servent les tris proposés (`buildProductSort`) ;
+ * - les synonymes viennent du référentiel (noms et `synonyms` des catégories,
+ *   valeurs d'attribut, certifications, techniques de marquage) ;
  * - les attributs filtrables servent au ET exact côté moteur (facettes, pays,
  *   catégorie) ;
  * - les facettes **aplaties par slug** (`attributes.<slug>`, `facetSlugs` dérivés
@@ -88,9 +229,12 @@ export function buildEmbedders(embedder: typeof searchConfig.embedder): Embedder
  *   donnent les distributions par attribut (compteurs par valeur) ;
  * - l'embedder vectorise `embeddingText`, jamais les autres champs.
  */
-export function productIndexSettings(facetSlugs: readonly string[] = []): Settings {
+export function productIndexSettings(input: ProductIndexSettingsInput = {}): Settings {
+  const { facetSlugs = [], synonyms = {} } = input
   return {
-    searchableAttributes: ['names', 'descriptions', 'reference'],
+    searchableAttributes: SEARCHABLE_ATTRIBUTES,
+    sortableAttributes: [PRICE_FACET_FIELD, MOQ_FACET_FIELD, RELEASED_AT_FIELD],
+    synonyms,
     filterableAttributes: [
       // Restriction à une liste de produits (produits sponsorisés, `docs/ads.md`).
       'id',
@@ -100,7 +244,7 @@ export function productIndexSettings(facetSlugs: readonly string[] = []): Settin
       'originCountry',
       // Provenance à 3 états (écart 9) et filtre « Nouveautés » (écart 5).
       'originZone',
-      'releasedAt',
+      RELEASED_AT_FIELD,
       // Filtre dérivé « Éco-responsable » (écart 4).
       'isEco',
       'attributeValueIds',
@@ -113,13 +257,22 @@ export function productIndexSettings(facetSlugs: readonly string[] = []): Settin
       // buckets — filtre d'intervalle + distribution par valeur agrégée en tranches.
       PRICE_FACET_FIELD,
       MOQ_FACET_FIELD,
+      // Techniques de marquage : facette transverse, ET exact comme les labels.
+      MARKING_TECHNIQUE_FACET_FIELD,
+      // Délai de production (jours) : filtre « livré en moins de N jours ».
+      'leadTimeDays',
+      // Fiches à image vectorisée : seules candidates d'une recherche par photo.
+      IMAGE_VECTOR_FIELD,
       ...facetSlugs.map(facetField),
     ],
     // Les facettes prix/MOQ sont transverses (tout le catalogue) : la distribution
     // d'un champ numérique porte une entrée par valeur distincte. Le défaut (100)
     // tronquerait le comptage des buckets dès que le catalogue dépasse 100 prix (ou
     // MOQ) distincts ; on relève le plafond pour que les compteurs restent exacts.
-    faceting: { maxValuesPerFacet: 1000 },
+    // Fournisseurs : valeurs triées par nombre de produits, pour que le plafond
+    // ne garde jamais que les plus fournis (le défaut, alphabétique, garderait
+    // les premiers identifiants).
+    faceting: { maxValuesPerFacet: 1000, sortFacetValuesBy: { [SUPPLIER_FACET_FIELD]: 'count' } },
     embedders: buildEmbedders(searchConfig.embedder),
   }
 }
@@ -159,6 +312,34 @@ function rangeFieldClause(
   return parts.length > 1 ? `(${parts.join(' OR ')})` : parts[0]
 }
 
+/** Champ d'index de chaque plafond libre. */
+const CEILING_FIELDS: Record<CatalogueCeilingFilter, string> = {
+  priceMax: PRICE_FACET_FIELD,
+  moqMax: MOQ_FACET_FIELD,
+  leadTimeMax: LEAD_TIME_FIELD,
+}
+
+/**
+ * Clauses des plafonds libres, bornes incluses (`priceMin <= 2`). Un document
+ * sans la donnée (champ `null`) ne satisfait pas la comparaison : il est écarté.
+ */
+export function ceilingClauses(filter: ProductSearchFilter): string[] {
+  return CATALOGUE_CEILING_FILTERS.flatMap((key) => {
+    const value = filter[key]
+    const valid = typeof value === 'number' && Number.isFinite(value)
+    return valid ? [`${CEILING_FIELDS[key]} <= ${value}`] : []
+  })
+}
+
+/**
+ * Clause « fournisseur » : un produit n'a qu'un fournisseur, donc les fiches
+ * cochées se combinent en OU (`IN`). Identifiants entiers, jamais du texte.
+ */
+export function supplierClauses(supplierIds: number[] | undefined): string[] {
+  const ids = (supplierIds ?? []).map((id) => Number(id)).filter((id) => Number.isInteger(id))
+  return ids.length > 0 ? [`${SUPPLIER_FACET_FIELD} IN [${ids.join(', ')}]`] : []
+}
+
 /**
  * Filtre Meilisearch d'une recherche : une clause par critère, jointes par `AND`.
  * Les valeurs sont des entiers et des booléens construits ici — jamais du texte
@@ -187,6 +368,13 @@ export function buildProductFilter(filter: ProductSearchFilter): string | undefi
   for (const certificationId of filter.certificationIds ?? []) {
     clauses.push(`${CERTIFICATION_FACET_FIELD} = ${Number(certificationId)}`)
   }
+  // Techniques de marquage : ET exact, une clause par technique cochée.
+  clauses.push(
+    ...(filter.markingTechniqueIds ?? []).map(
+      (techniqueId) => `${MARKING_TECHNIQUE_FACET_FIELD} = ${Number(techniqueId)}`
+    )
+  )
+  clauses.push(...supplierClauses(filter.supplierIds))
   // Provenance (écart 9) : les zones cochées se combinent en OU (France OU
   // Europe), groupées pour rester en ET avec les autres critères. Les valeurs
   // sont des littéraux de l'enum construits ici, jamais du texte utilisateur.
@@ -209,6 +397,8 @@ export function buildProductFilter(filter: ProductSearchFilter): string | undefi
   if (priceClause) clauses.push(priceClause)
   const moqClause = rangeFieldClause(MOQ_FACET_FIELD, filter.moqRanges ?? [])
   if (moqClause) clauses.push(moqClause)
+  // Plafonds libres (prix, MOQ, délai) : ET avec les tranches.
+  clauses.push(...ceilingClauses(filter))
   // Tranches d'attributs EAV (plan L125) : regroupées par slug (OU interne entre
   // tranches d'un même attribut, ET entre attributs). Champ tableau
   // `attributes.<slug>` — cf. `rangeFieldClause`.
@@ -242,11 +432,14 @@ export default class MeilisearchEngine extends SearchEngine {
   #ready?: Promise<void>
 
   /**
-   * `facets` est injecté en production (conteneur IoC) ; optionnel pour pouvoir
-   * piloter le moteur sans base dans les tests unitaires — la liste des slugs
-   * filtrables est alors vide (réglages statiques seuls).
+   * `facets` et `synonyms` sont injectés en production (conteneur IoC) ;
+   * optionnels pour pouvoir piloter le moteur sans base dans les tests unitaires
+   * — slugs filtrables et synonymes sont alors vides (réglages statiques seuls).
    */
-  constructor(private facets?: FilterableFacetsService) {
+  constructor(
+    private facets?: FilterableFacetsService,
+    private synonyms?: SearchSynonymService
+  ) {
     super()
   }
 
@@ -264,24 +457,20 @@ export default class MeilisearchEngine extends SearchEngine {
   async search(request: ProductSearchRequest): Promise<ProductSearchHits> {
     // Pas de `ensureIndex` : une recherche ne crée rien. Un index absent (pas
     // encore de `search:reindex`) est une erreur que l'appelant traite en repli.
-    // Hybride seulement si le sémantique pèse et que l'embedder existe : sinon
-    // Meilisearch n'appelle pas l'API d'embeddings.
-    const hybrid =
-      request.semanticRatio > 0 && searchConfig.embedder.enabled
-        ? { embedder: SEARCH_EMBEDDER, semanticRatio: request.semanticRatio }
-        : undefined
-
     const response = await this.client.index(searchConfig.index).search(request.query, {
-      filter: buildProductFilter(request.filter),
+      filter: buildSearchFilter(request),
       page: request.page,
       hitsPerPage: request.perPage,
       attributesToRetrieve: ['id'],
-      ...(hybrid ? { hybrid } : {}),
+      showRankingScore: true,
+      ...buildHybridOptions(request),
+      ...this.rankingOptions(request),
     })
 
     return {
       ids: response.hits.map((hit) => Number(hit.id)),
       total: response.totalHits ?? response.hits.length,
+      scores: response.hits.map((hit) => Number(hit._rankingScore ?? 0)),
     }
   }
 
@@ -294,6 +483,10 @@ export default class MeilisearchEngine extends SearchEngine {
       filter: buildProductFilter(request.filter),
       facets: request.facets,
       limit: 0,
+      // Classement du catalogue, quand l'appelant le demande : mêmes documents
+      // comptés que ceux que la recherche renverrait.
+      ...buildHybridOptions({ semanticRatio: request.semanticRatio ?? 0 }),
+      ...this.rankingOptions(request),
     })
 
     return response.facetDistribution ?? {}
@@ -307,7 +500,11 @@ export default class MeilisearchEngine extends SearchEngine {
   }
 
   async replaceAll(batches: AsyncIterable<ProductSearchDocument[]>): Promise<number> {
-    await this.ensureIndex()
+    // L'index actif doit seulement exister pour l'échange : ses réglages ne sont
+    // pas réappliqués ici. Un embedder `userProvided` qu'on vient d'allumer serait
+    // refusé par Meilisearch tant que les documents en place n'ont pas de
+    // `_vectors.image` — or c'est justement cette reconstruction qui les apporte.
+    await this.ensureIndexExists(searchConfig.index)
     const staging = `${searchConfig.index}_next`
 
     // Un index temporaire laissé par un passage interrompu repart de zéro.
@@ -374,6 +571,18 @@ export default class MeilisearchEngine extends SearchEngine {
     }
   }
 
+  /**
+   * Tri et seuil de pertinence d'une recherche. Le seuil ne s'applique qu'au
+   * classement par pertinence : sous un tri explicite (prix, nouveautés),
+   * l'utilisateur demande toute la liste dans cet ordre.
+   */
+  private rankingOptions(request: Pick<ProductSearchRequest, 'sort' | 'rankingScoreThreshold'>) {
+    const sort = buildProductSort(request.sort)
+    if (sort) return { sort }
+    const threshold = request.rankingScoreThreshold ?? 0
+    return threshold > 0 ? { rankingScoreThreshold: threshold } : {}
+  }
+
   /** Dernières tâches de l'index (plus récentes d'abord) : écritures, réglages, échecs. */
   private async recentTasks(): Promise<SearchTaskSummary[]> {
     const tasks = await this.client.tasks.getTasks({
@@ -419,6 +628,12 @@ export default class MeilisearchEngine extends SearchEngine {
    * effet s'ils n'ont pas changé). Absent : on le crée, clé primaire `id`.
    */
   private async createIndexWithSettings(uid: string): Promise<void> {
+    await this.ensureIndexExists(uid)
+    await this.applySettings(uid)
+  }
+
+  /** Crée l'index (clé primaire `id`) s'il est absent, sans toucher à ses réglages. */
+  private async ensureIndexExists(uid: string): Promise<void> {
     try {
       await this.client.getIndex(uid)
     } catch (error) {
@@ -426,7 +641,6 @@ export default class MeilisearchEngine extends SearchEngine {
       const created = await this.client.createIndex(uid, { primaryKey: 'id' })
       this.assertSucceeded(await this.client.tasks.waitForTask(created.taskUid, this.waitOptions))
     }
-    await this.applySettings(uid)
   }
 
   /**
@@ -434,8 +648,17 @@ export default class MeilisearchEngine extends SearchEngine {
    * (`attributes.<slug>`) sont dérivés de `category_attributes.is_filter`.
    */
   private async applySettings(uid: string): Promise<void> {
-    const facetSlugs = this.facets ? await this.facets.filterableSlugs() : []
-    const settings = await this.client.index(uid).updateSettings(productIndexSettings(facetSlugs))
+    const [facetSlugs, groups] = await Promise.all([
+      this.facets?.filterableSlugs() ?? [],
+      this.synonyms?.groups() ?? [],
+    ])
+    const wanted = productIndexSettings({ facetSlugs, synonyms: buildSynonymMap(groups) })
+    // Un embedder coupé depuis la dernière application doit être retiré nommément.
+    const existing = Object.keys((await this.client.index(uid).getEmbedders()) ?? {})
+    const settings = await this.client.index(uid).updateSettings({
+      ...wanted,
+      embedders: withRemovedEmbedders(wanted.embedders ?? null, existing),
+    })
     this.assertSucceeded(await this.client.tasks.waitForTask(settings.taskUid, this.waitOptions))
   }
 

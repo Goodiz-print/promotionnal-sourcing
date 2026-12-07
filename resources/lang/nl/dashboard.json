@@ -28,5 +28,26 @@
       "empty": "Momenteel niets te doen.",
       "unread": "{count, plural, one {# ontvangen aanvraag om te openen} other {# ontvangen aanvragen om te openen}}"
     }
+  },
+  "widgets": {
+    "customize": "Aanpassen",
+    "title": "Dashboardwidgets",
+    "description": "Kies welke widgets u wilt tonen en in welke volgorde.",
+    "save": "Opslaan",
+    "cancel": "Annuleren",
+    "moveUp": "Omhoog",
+    "moveDown": "Omlaag",
+    "empty": {
+      "title": "Geen widgets getoond",
+      "description": "Gebruik „Aanpassen” om widgets weer te tonen."
+    },
+    "labels": {
+      "counters": "Platformtellers",
+      "platformHealth": "Platformstatus",
+      "queueHealth": "Status van de wachtrij",
+      "kpis": "KPI's",
+      "buyerSummary": "Mijn offerteaanvragen",
+      "supplierSummary": "Leveranciersactiviteit"
+    }
   }
 }

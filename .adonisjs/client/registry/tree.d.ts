@@ -35,6 +35,10 @@ export interface ApiDefinition {
     show: typeof routes['products.show']
     imageSearch: typeof routes['products.image_search']
   }
+  search: {
+    preview: typeof routes['search.preview']
+    suggestions: typeof routes['search.suggestions']
+  }
   ads: {
     click: typeof routes['ads.click']
   }
@@ -194,6 +198,9 @@ export interface ApiDefinition {
   }
   dashboard: {
     show: typeof routes['dashboard.show']
+    widgets: {
+      update: typeof routes['dashboard.widgets.update']
+    }
   }
   rfqs: {
     index: typeof routes['rfqs.index']
@@ -252,7 +259,11 @@ export interface ApiDefinition {
     report: typeof routes['messages.report']
   }
   admin: {
-    dashboard: typeof routes['admin.dashboard']
+    dashboard: typeof routes['admin.dashboard'] & {
+      widgets: {
+        update: typeof routes['admin.dashboard.widgets.update']
+      }
+    }
     ads: {
       index: typeof routes['admin.ads.index']
       wallets: {

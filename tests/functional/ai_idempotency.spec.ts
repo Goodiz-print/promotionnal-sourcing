@@ -52,6 +52,12 @@ async function loadProduct(slug: string): Promise<Product> {
 test.group('Idempotence — traductions', (group) => {
   useDatabase(group, { seed: 'full' })
 
+  // Le seed écrit déjà les noms traduits dans les langues du site (lignes
+  // générées) : ces scénarios partent d'une fiche pas encore traduite.
+  group.each.setup(async () => {
+    await db.from('product_translations').where('is_auto', true).delete()
+  })
+
   async function sourceRow(productId: number) {
     return db
       .from('product_translations')

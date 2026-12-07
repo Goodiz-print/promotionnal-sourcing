@@ -1,6 +1,6 @@
 import { test } from '@japa/runner'
 import { useBrowserApp } from '#tests/browser/utils/browser_setup'
-import { assertToast, button } from '#tests/browser/utils/pages'
+import { assertToast, button, confirmButton } from '#tests/browser/utils/pages'
 import { createSupplierOrg } from '#tests/browser/utils/supplier'
 import { SupplierContactFactory } from '#database/factories/supplier_contact_factory'
 
@@ -106,7 +106,7 @@ test.group('Espace fournisseur — Contacts commerciaux', (group) => {
     await page.getByRole('button', { name: 'Supprimer' }).first().click()
 
     // Confirme dans le dialogue
-    await page.getByRole('button', { name: 'Supprimer', exact: true }).last().click()
+    await confirmButton(page, 'Supprimer').click()
 
     await assertToast(page, 'Contact supprimé.')
   })

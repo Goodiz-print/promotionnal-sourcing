@@ -23,6 +23,8 @@ import {
   UnknownSupplierConnectorException,
 } from '#exceptions/supplier_feed_errors'
 import { CertificationFactory } from '#database/factories/certification_factory'
+import { ProductTranslationFactory } from '#database/factories/product_translation_factory'
+import TranslationQueueService from '#services/translation_queue_service'
 import { useDatabase } from '#tests/utils/setup'
 import { useFakeStorage } from '#tests/utils/storage'
 import {
@@ -215,6 +217,53 @@ test.group('Import de catalogue fournisseur', (group) => {
     await runImport(new InMemorySupplierConnector([MARKED]))
     await product.refresh()
     assert.isFalse(product.isActive)
+  })
+
+  test('met en file la traduction de chaque fiche publiée, dans sa langue source', async ({
+    assert,
+  }) => {
+    const queued: { productId: number; sourceLocale: string }[] = []
+    app.container.swap(TranslationQueueService, () => {
+      return {
+        async queue(entity: string, productId: number, sourceLocale: string) {
+          assert.equal(entity, 'product')
+          queued.push({ productId, sourceLocale })
+          return true
+        },
+      } as unknown as TranslationQueueService
+    })
+
+    try {
+      await runImport(new InMemorySupplierConnector([MARKED]), { ...OPTIONS, locale: 'de' })
+      const product = await Product.findByOrFail('externalId', 'EXT-1')
+      assert.deepEqual(queued, [{ productId: product.id, sourceLocale: 'de' }])
+
+      // Jamais traduite (job en échec, traduction coupée) : un nouvel import la remet en file.
+      await runImport(new InMemorySupplierConnector([MARKED]), { ...OPTIONS, locale: 'de' })
+      assert.lengthOf(queued, 2)
+
+      // Déjà traduite et texte inchangé : rien en file, la queue n'est pas encombrée.
+      await ProductTranslationFactory.merge({
+        productId: product.id,
+        locale: 'fr',
+        isAuto: true,
+      }).create()
+      await runImport(new InMemorySupplierConnector([MARKED]), { ...OPTIONS, locale: 'de' })
+      assert.lengthOf(queued, 2)
+
+      // Texte source modifié : la fiche est à retraduire.
+      const renamed = { ...MARKED, name: `${MARKED.name} XL` }
+      await runImport(new InMemorySupplierConnector([renamed]), { ...OPTIONS, locale: 'de' })
+      assert.lengthOf(queued, 3)
+
+      // Une fiche désactivée n'est pas traduite, même modifiée.
+      await product.merge({ isActive: false }).save()
+      const again = { ...MARKED, name: `${MARKED.name} XXL` }
+      await runImport(new InMemorySupplierConnector([again]), { ...OPTIONS, locale: 'de' })
+      assert.lengthOf(queued, 3)
+    } finally {
+      app.container.restore(TranslationQueueService)
+    }
   })
 
   test('flux complet : les fiches absentes sont désactivées', async ({ assert }) => {

@@ -1,3 +1,4 @@
+import { isSearchInterpretationAvailable } from '#services/search/query_interpreter/search_interpretation_availability'
 import { inject } from '@adonisjs/core'
 import type { HttpContext } from '@adonisjs/core/http'
 import type { NextFn } from '@adonisjs/core/types/http'
@@ -10,6 +11,8 @@ import NotificationService from '#services/notification_service'
 import QuoteCartService from '#services/quote_cart_service'
 import NotificationTransformer from '#transformers/notification_transformer'
 import BaseInertiaMiddleware from '@adonisjs/inertia/inertia_middleware'
+import { isImageSearchAvailable } from '#services/vision/image_search_availability'
+import { imageSearchAccess } from '#shared/helpers/image_search'
 import type { RoleSlug } from '#shared/types/role'
 import { DEFAULT_LOCALE, ENGLISH_FALLBACK_NAMESPACES, type Locale } from '#shared/types/i18n'
 import { NOTIFICATION_DROPDOWN_SIZE } from '#shared/types/notification'
@@ -118,6 +121,19 @@ export default class InertiaMiddleware extends BaseInertiaMiddleware {
         auth?.user ? await this.notifications.unreadCount(auth.user) : undefined
       ),
       quoteCartCount: ctx.inertia.always(quoteCartCount),
+      // La barre de recherche ne demande l'interprétation d'une phrase (`interpret=1`)
+      // que si la fonction est active : pas de redirection inutile sinon.
+      searchInterpretation: ctx.inertia.always(isSearchInterpretationAvailable()),
+      // Bouton « recherche par image » de la barre : absent si la fonction est
+      // indisponible, invitation à se connecter pour un visiteur, actif pour un
+      // compte à l'e-mail vérifié (la route l'exige).
+      imageSearchAccess: ctx.inertia.always(
+        imageSearchAccess({
+          available: isImageSearchAvailable(),
+          authenticated: Boolean(auth?.user),
+          verified: Boolean(auth?.user?.emailVerifiedAt),
+        })
+      ),
       recentNotifications: ctx.inertia.optional(async () => {
         if (!auth?.user) return []
         const recent = await this.notifications.listFor(auth.user, {

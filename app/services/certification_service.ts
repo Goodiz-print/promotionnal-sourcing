@@ -90,6 +90,8 @@ export default class CertificationService {
       return created
     })
     await this.translationQueue.queue('certification', certification.id, data.sourceLocale)
+    // Les noms et synonymes de certification alimentent la map de synonymes de l'index.
+    await this.searchSync.queueSettings()
     return certification
   }
 
@@ -176,6 +178,8 @@ export default class CertificationService {
       )
     })
     await this.translationQueue.queue('certification', certification.id, sourceLocale)
+    // Les noms et synonymes de certification alimentent la map de synonymes de l'index.
+    await this.searchSync.queueSettings()
 
     // Si is_eco a changé, recalculer et réindexer les produits concernés
     if (wasEco !== certification.isEco) {

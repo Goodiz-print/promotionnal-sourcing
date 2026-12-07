@@ -2,11 +2,14 @@ import { inject } from '@adonisjs/core'
 import db from '@adonisjs/lucid/services/db'
 import searchConfig from '#config/search'
 import Product from '#models/product'
+import type MarkingTechnique from '#models/marking_technique'
 import SearchEngine from '#services/search/search_engine'
 import ProductOriginService from '#services/product_origin_service'
 import ProductEcoService from '#services/product_eco_service'
 import ProductStockService from '#services/product_stock_service'
+import ImageEmbeddingService from '#services/image_embedding_service'
 import { resolveTranslation } from '#shared/helpers/translations'
+import { distinctValues, embeddingNames, localizedLists } from '#shared/helpers/search_document'
 import { MATERIAL_ATTRIBUTE_SLUG } from '#shared/types/certification'
 import type { ContentLocale } from '#shared/types/i18n'
 import type { ProductSearchDocument, ProductSyncResult } from '#shared/types/search'
@@ -36,7 +39,8 @@ export default class ProductIndexService {
     private engine: SearchEngine,
     private origin: ProductOriginService,
     private eco: ProductEcoService,
-    private stock: ProductStockService
+    private stock: ProductStockService,
+    private imageEmbeddings: ImageEmbeddingService
   ) {}
 
   get enabled(): boolean {
@@ -225,8 +229,15 @@ export default class ProductIndexService {
       )
       .preload('certifications')
       // Stock agrégé (plan L98) : seules les colonnes utiles à la dérivation.
+      // … et les références (SKU, GTIN) cherchables.
       .preload('variants', (variants) =>
-        variants.select('id', 'productId', 'isActive', 'stockStatus')
+        variants.select('id', 'productId', 'isActive', 'stockStatus', 'sku', 'gtin')
+      )
+      // Techniques de marquage possibles, toutes positions confondues.
+      .preload('markingPositions', (positions) =>
+        positions.preload('techniques', (rows) =>
+          rows.preload('technique', (technique) => technique.preload('translations'))
+        )
       )
     if (products.length === 0) return []
 
@@ -238,7 +249,30 @@ export default class ProductIndexService {
     // sont réécrites.
     await this.backfillDerivedColumns(products)
 
-    return products.map((product) => this.toDocument(product))
+    return this.withImageVectors(products.map((product) => this.toDocument(product)))
+  }
+
+  /**
+   * Ajoute à chaque document les vecteurs de ses images (embedder `image`,
+   * `userProvided` — ADR 0007). `null` pour un produit sans image vectorisée :
+   * l'embedder exige que chaque document se prononce ; `hasImageVector` l'écarte
+   * alors des recherches par photo. Similarité éteinte : les
+   * documents sont rendus tels quels.
+   */
+  private async withImageVectors(
+    documents: ProductSearchDocument[]
+  ): Promise<ProductSearchDocument[]> {
+    if (!this.imageEmbeddings.enabled) return documents
+
+    const vectors = await this.imageEmbeddings.vectorsFor(documents.map((document) => document.id))
+    return documents.map((document) => {
+      const image = vectors.get(document.id) ?? null
+      return {
+        ...document,
+        _vectors: { image },
+        hasImageVector: image !== null && image.length > 0,
+      }
+    })
   }
 
   /**
@@ -292,6 +326,8 @@ export default class ProductIndexService {
       if (translation.name) names[locale] = translation.name
       if (translation.description) descriptions[locale] = translation.description
     }
+    const activeVariants = product.variants.filter((variant) => variant.isActive)
+    const techniques = ProductIndexService.markingTechniques(product)
 
     return {
       id: product.id,
@@ -330,8 +366,39 @@ export default class ProductIndexService {
       attributes: ProductIndexService.flattenedFacets(product),
       names,
       descriptions,
+      brand: product.brand,
+      keywords: localizedLists(
+        product.translations.map((row) => ({ locale: row.locale, values: row.keywords ?? [] }))
+      ),
+      marketingPoints: localizedLists(
+        product.translations.map((row) => ({
+          locale: row.locale,
+          values: row.marketingPoints ?? [],
+        }))
+      ),
+      skus: distinctValues(activeVariants.map((variant) => variant.sku)),
+      gtins: distinctValues(activeVariants.map((variant) => variant.gtin)),
+      markingTechniques: localizedLists(
+        techniques.flatMap((technique) =>
+          technique.translations.map((row) => ({ locale: row.locale, values: [row.name] }))
+        )
+      ),
+      markingTechniqueIds: techniques.map((technique) => technique.id),
+      leadTimeDays: product.leadTimeDays,
       embeddingText: ProductIndexService.embeddingText(product),
     }
+  }
+
+  /**
+   * Techniques de marquage possibles sur le produit, toutes positions
+   * confondues, dédoublonnées. Suppose `markingPositions.techniques.technique`
+   * préchargés (avec leurs traductions).
+   */
+  static markingTechniques(product: Product): MarkingTechnique[] {
+    const techniques = product.markingPositions.flatMap((position) =>
+      position.techniques.map((row) => row.technique)
+    )
+    return [...new Map(techniques.map((technique) => [technique.id, technique])).values()]
   }
 
   /**
@@ -376,12 +443,21 @@ export default class ProductIndexService {
    * Texte que Meilisearch vectorise (ADR 0002, décision 4) — conçu pour la
    * recherche, pas pour l'affichage :
    *
-   * 1. le nom dans la **langue source** de la fiche seule (le modèle est
-   *    multilingue ; concaténer les traductions allonge le texte et le fait
-   *    changer à chaque traduction automatique, donc ré-embedder) ;
-   * 2. la catégorie, dans la même langue ;
-   * 3. les facettes « attribut : valeur » (« couleur : noir ») ;
-   * 4. le début de la description, tronqué à `DESCRIPTION_LENGTH` caractères.
+   * 1. le nom dans la **langue source** de la fiche, puis ses traductions dans
+   *    les langues du site (`embeddingNames`). Le modèle a beau être
+   *    multilingue, la mesure montre qu'il rapproche mal un mot isolé d'une
+   *    fiche rédigée dans une autre langue : 25 requêtes sur 44 du jeu de
+   *    référence sans ces noms, 36 avec. Le vecteur est donc recalculé quand
+   *    les noms traduits arrivent — une fois, ils sont écrits d'un bloc ;
+   * 2. la marque : une correspondance par mots-clés sur un champ secondaire
+   *    score trop bas pour passer devant les voisins sémantiques, la marque doit
+   *    donc aussi porter dans le vecteur (jeu de référence `kw-marque`) ;
+   * 3. la catégorie, dans la même langue ;
+   * 4. les facettes « attribut : valeur » (« couleur : noir ») ;
+   * 5. le début de la description, tronqué à `DESCRIPTION_LENGTH` caractères.
+   *
+   * Les mots-clés de la fiche n'y entrent **pas** : dans le vecteur, ils
+   * rapprochent des fiches sans rapport (jeu de référence `typo-ballpoint`).
    *
    * Suppose `translations`, `category` et `productAttributes` (avec leurs
    * traductions) préchargés. Les libellés absents dans la langue source
@@ -411,7 +487,14 @@ export default class ProductIndexService {
         })?.name
       : null
 
-    return [name?.name, category, ...facets, description]
+    const names = embeddingNames(product.translations, locale)
+    return [
+      ...(names.length > 0 ? names : [name?.name]),
+      product.brand,
+      category,
+      ...facets,
+      description,
+    ]
       .filter((part): part is string => Boolean(part))
       .join('\n')
   }

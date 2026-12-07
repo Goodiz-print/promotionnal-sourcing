@@ -28,5 +28,26 @@
       "empty": "Inget att göra just nu.",
       "unread": "{count, plural, one {# mottagen förfrågan att öppna} other {# mottagna förfrågningar att öppna}}"
     }
+  },
+  "widgets": {
+    "customize": "Anpassa",
+    "title": "Widgetar på instrumentpanelen",
+    "description": "Välj vilka widgetar som ska visas och i vilken ordning.",
+    "save": "Spara",
+    "cancel": "Avbryt",
+    "moveUp": "Flytta upp",
+    "moveDown": "Flytta ner",
+    "empty": {
+      "title": "Inga widgetar visas",
+      "description": "Använd ”Anpassa” för att visa widgetar igen."
+    },
+    "labels": {
+      "counters": "Plattformsräknare",
+      "platformHealth": "Plattformens hälsa",
+      "queueHealth": "Köns hälsa",
+      "kpis": "KPI:er",
+      "buyerSummary": "Mina offertförfrågningar",
+      "supplierSummary": "Leverantörsaktivitet"
+    }
   }
 }

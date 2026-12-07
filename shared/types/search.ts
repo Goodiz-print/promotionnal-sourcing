@@ -3,10 +3,10 @@ import type { OriginZone, ProductStockStatus } from './product.js'
 
 /**
  * Nom de l'embedder Meilisearch. Les vecteurs sont **calculés par Meilisearch**
- * (embedder `rest` appelant l'API d'embeddings, `mistral-embed` par défaut —
- * ADR 0002, décision 3) à partir du champ `embeddingText` de chaque document :
- * l'application n'appelle jamais le provider, ni pour les fiches ni pour les
- * requêtes.
+ * (modèle `huggingface` qu'il fait tourner lui-même par défaut, ou embedder
+ * `rest` appelant une API d'embeddings — ADR 0002, décision 3) à partir du champ
+ * `embeddingText` de chaque document : l'application n'appelle jamais le
+ * provider, ni pour les fiches ni pour les requêtes.
  */
 export const SEARCH_EMBEDDER = 'default'
 
@@ -121,6 +121,25 @@ export interface ProductSearchDocument {
   names: Partial<Record<ContentLocale, string>>
   /** Description par langue de contenu. */
   descriptions: Partial<Record<ContentLocale, string>>
+  /** Marque du produit (`products.brand`), cherchable telle quelle. */
+  brand: string | null
+  /** Mots-clés de la fiche par langue (`product_translations.keywords`). */
+  keywords: Partial<Record<ContentLocale, string[]>>
+  /** Arguments marketing par langue (`product_translations.marketing_points`). */
+  marketingPoints: Partial<Record<ContentLocale, string[]>>
+  /** SKU des variantes actives : retrouver une fiche en collant une référence. */
+  skus: string[]
+  /** Codes-barres (GTIN) des variantes actives. */
+  gtins: string[]
+  /** Noms des techniques de marquage possibles, par langue (« gravure laser »). */
+  markingTechniques: Partial<Record<ContentLocale, string[]>>
+  /**
+   * Identifiants des techniques de marquage possibles (`marking_techniques.id`),
+   * toutes positions confondues : facette transverse, filtre ET exact.
+   */
+  markingTechniqueIds: number[]
+  /** Délai de production en jours (`products.lead_time_days`), filtrable. */
+  leadTimeDays: number | null
   /**
    * Texte que Meilisearch vectorise (`documentTemplate` de l'embedder) : nom dans
    * la langue source, catégorie, facettes « attribut : valeur », début de la
@@ -129,6 +148,19 @@ export interface ProductSearchDocument {
    * prochaine synchronisation du produit, ou par `search:reindex`.
    */
   embeddingText: string
+  /**
+   * Vecteurs fournis par l'application (embedder `userProvided`, ADR 0007) :
+   * `image` porte un vecteur par image indexable du produit (rôles `primary` et
+   * `view`), ou `null` quand il n'en a aucune. Absent quand la similarité
+   * visuelle est éteinte. L'embedder de texte (`default`), lui, est calculé par
+   * Meilisearch à partir de `embeddingText`.
+   */
+  _vectors?: { image: number[][] | null }
+  /**
+   * La fiche a au moins une image vectorisée (`IMAGE_VECTOR_FIELD`) : filtre des
+   * recherches par photo. Absent quand la similarité visuelle est éteinte.
+   */
+  hasImageVector?: boolean
 }
 
 /** Résultat d'une synchronisation de produits vers l'index. */
@@ -158,6 +190,16 @@ export interface ProductSearchFilter {
    * Vide/absent = pas de filtre certifications.
    */
   certificationIds?: number[]
+  /**
+   * Techniques de marquage : filtre **ET exact** comme les certifications — le
+   * produit doit proposer **toutes** les techniques cochées.
+   */
+  markingTechniqueIds?: number[]
+  /**
+   * Fournisseurs : les fiches demandées se combinent en **OU** (un produit n'a
+   * qu'un fournisseur). Vide/absent = pas de filtre fournisseur.
+   */
+  supplierIds?: number[]
   /**
    * Provenance à 3 états (écart 9) : les zones demandées se combinent en **OU**
    * (France OU Europe), car les cases ne s'excluent pas. Vide/absent = pas de
@@ -195,6 +237,14 @@ export interface ProductSearchFilter {
    * `is_eco`. Absent/`false` = pas de filtre éco.
    */
   isEco?: boolean
+  /**
+   * Plafonds libres, bornes **incluses** (`priceMin <= priceMax`, `moq <= moqMax`,
+   * `leadTimeDays <= leadTimeMax`). Un produit sans la donnée est écarté.
+   * Absent/`null` = pas de plafond.
+   */
+  priceMax?: number | null
+  moqMax?: number | null
+  leadTimeMax?: number | null
 }
 
 /**
@@ -262,6 +312,113 @@ export const PRICE_FACET_FIELD = 'priceMin'
 export const MOQ_FACET_FIELD = 'moq'
 
 /**
+ * Champ d'index de la facette **techniques de marquage** : identifiants des
+ * techniques possibles sur le produit. Transverse aux catégories, filtrable et
+ * facettable (distribution par technique), comme les certifications.
+ */
+export const MARKING_TECHNIQUE_FACET_FIELD = 'markingTechniqueIds'
+
+/** Champ de l'index qui porte le fournisseur d'un produit (facette « Fournisseur »). */
+export const SUPPLIER_FACET_FIELD = 'supplierId'
+
+/** Nombre de fournisseurs envoyés à la facette (les plus fournis d'abord). */
+export const SUPPLIER_FACET_LIMIT = 100
+
+/** Fournisseurs affichés d'emblée ; les autres se trouvent par le champ de recherche. */
+export const SUPPLIER_FACET_VISIBLE = 8
+
+/** Champ d'index de la catégorie : filtrable, et facettable pour les catégories suggérées. */
+export const CATEGORY_FACET_FIELD = 'categoryId'
+
+/** Champ d'index du délai de production en jours (`products.lead_time_days`), filtrable. */
+export const LEAD_TIME_FIELD = 'leadTimeDays'
+
+/** Champ d'index de la date de sortie (timestamp Unix), filtrable et triable. */
+export const RELEASED_AT_FIELD = 'releasedAt'
+
+/**
+ * Tris proposés sur les résultats d'une recherche. `relevance` (défaut) laisse
+ * le classement du moteur ; les autres trient sur un champ `sortableAttributes`.
+ */
+export const PRODUCT_SEARCH_SORTS = [
+  'relevance',
+  'price_asc',
+  'price_desc',
+  'newest',
+  'moq_asc',
+] as const
+
+export type ProductSearchSort = (typeof PRODUCT_SEARCH_SORTS)[number]
+
+export const DEFAULT_PRODUCT_SEARCH_SORT: ProductSearchSort = 'relevance'
+
+/**
+ * Seuil de pertinence par défaut (`SEARCH_RANKING_SCORE_THRESHOLD`). Point de
+ * départ prudent : il écarte les résultats sans rapport sans vider une recherche
+ * approximative. À régler par `node ace search:evaluate` sur de vraies fiches.
+ */
+export const DEFAULT_RANKING_SCORE_THRESHOLD = 0.3
+
+/**
+ * Distribution des scores sémantiques bruts d'un modèle d'embeddings : Meilisearch
+ * s'en sert pour les ramener autour de 0,5 (réglage `distribution` de l'embedder),
+ * faute de quoi ils ne sont pas comparables aux scores par mots-clés.
+ */
+export interface ScoreDistribution {
+  mean: number
+  sigma: number
+}
+
+/**
+ * Distribution mesurée pour le modèle `huggingface` par défaut
+ * (`multilingual-e5-base`) sur le jeu de référence : tous les scores bruts tombent
+ * entre 0,85 et 0,91, fiche pertinente ou non. Sans recalage, n'importe quel voisin
+ * sémantique passe devant une correspondance exacte par mots-clés sur un champ
+ * secondaire (marque, SKU) ou avec une faute de frappe (≈ 0,7 à 0,85), et le seuil
+ * de pertinence n'écarte rien. Recalés, ils s'étalent d'environ 0,3 à 0,7.
+ */
+export const HUGGINGFACE_SCORE_DISTRIBUTION: ScoreDistribution = { mean: 0.88, sigma: 0.06 }
+
+/** Nombre de produits montrés par l'aperçu sous la barre de recherche. */
+export const SEARCH_PREVIEW_LIMIT = 6
+
+/** Longueur minimale d'un terme pour lancer une recherche pendant la frappe. */
+export const SEARCH_MIN_QUERY_LENGTH = 2
+
+/** Longueur maximale d'un terme de recherche accepté par le serveur. */
+export const SEARCH_MAX_QUERY_LENGTH = 200
+
+/** Produit montré dans l'aperçu sous la barre de recherche. */
+export interface SearchPreviewProductType {
+  id: number
+  slug: string
+  name: string | null
+  imageUrl: string | null
+  /** Prix du palier le plus bas (décimal sérialisé), ou `null`. */
+  priceMin: string | null
+  currency: string
+}
+
+/** Réponse de l'aperçu de recherche (`GET /:locale/search/preview`). */
+export interface SearchPreviewType {
+  products: SearchPreviewProductType[]
+  /** Nombre total de résultats de la recherche complète. */
+  total: number
+  /** Moteur de recherche indisponible : l'aperçu le dit au lieu de « aucun résultat ». */
+  unavailable: boolean
+}
+
+/**
+ * Groupe de termes équivalents poussé dans les synonymes du moteur : les noms
+ * d'une entité du référentiel (catégorie, valeur d'attribut, certification,
+ * technique de marquage) dans toutes les langues et ses synonymes saisis.
+ */
+export type SynonymGroup = string[]
+
+/** Synonymes au format Meilisearch : chaque terme pointe vers ses équivalents. */
+export type SynonymMap = Record<string, string[]>
+
+/**
  * Distribution de facettes renvoyée par le moteur (`facetDistribution` de
  * Meilisearch) : par champ de facette (`attributes.color`), le nombre de
  * produits par valeur. Les clés de valeur sont des chaînes — identifiants de
@@ -276,6 +433,13 @@ export interface FacetDistributionRequest {
   filter: ProductSearchFilter
   /** Champs de facette demandés (`attributes.color`…), via `facetField`. */
   facets: string[]
+  /**
+   * Classement du catalogue à reproduire (catégories suggérées) : poids du
+   * sémantique et seuil de pertinence. Les documents que le seuil écarte ne sont
+   * pas comptés. Absents : distribution par mots-clés seuls, sans seuil.
+   */
+  semanticRatio?: number
+  rankingScoreThreshold?: number
 }
 
 /** Requête envoyée au moteur (`SearchEngine#search`). */
@@ -291,12 +455,33 @@ export interface ProductSearchRequest {
   /** Page demandée, à partir de 1. */
   page: number
   perPage: number
+  /** Tri des résultats ; absent ou `relevance` = classement du moteur. */
+  sort?: ProductSearchSort
+  /**
+   * Score de pertinence minimal (0 à 1) : les résultats en dessous sont écartés
+   * au lieu de compléter la liste avec des voisins sémantiques éloignés. Absent
+   * ou 0 = pas de seuil.
+   */
+  rankingScoreThreshold?: number
+  /**
+   * Recherche par image (ADR 0007) : vecteur de requête calculé par
+   * l'application (photo, éventuellement combinée au texte saisi). Présent, la
+   * recherche est **purement vectorielle** sur l'embedder `image` ; `query` et
+   * `semanticRatio` ne servent pas.
+   */
+  vector?: number[]
 }
 
 /** Réponse du moteur : identifiants ordonnés par pertinence et total. */
 export interface ProductSearchHits {
   ids: number[]
   total: number
+  /**
+   * Score de pertinence de chaque identifiant (0 à 1, même ordre que `ids`), tel
+   * que le moteur l'a calculé. Sert au calibrage (`search:evaluate`), jamais au
+   * classement : l'ordre de `ids` fait foi.
+   */
+  scores?: number[]
 }
 
 /**
@@ -308,6 +493,7 @@ export const REFERENCE_QUERY_KINDS = [
   'typo',
   'criteria',
   'semantic',
+  'image',
 ] as const
 
 export type ReferenceQueryKind = (typeof REFERENCE_QUERY_KINDS)[number]
@@ -324,7 +510,10 @@ export type ReferenceQueryKind = (typeof REFERENCE_QUERY_KINDS)[number]
  *   figurer (10 par défaut). Une requête sémantique sur un petit jeu le resserre :
  *   sinon, dans les 10 premiers, tout le seed y figure et la requête ne prouve rien ;
  * - `requiresEmbeddings` : requête qui n'a de sens qu'avec des vecteurs
- *   (sémantique, synonymes) — ignorée tant que la vectorisation est désactivée.
+ *   (sémantique, synonymes) — ignorée tant que la vectorisation est désactivée ;
+ * - famille `image` : cherchée par vecteur sur l'embedder `image` (ADR 0007) —
+ *   ignorée tant que la similarité visuelle est éteinte ou que les fiches
+ *   attendues n'ont pas d'image vectorisée.
  */
 export interface ReferenceQuery {
   id: string
@@ -339,6 +528,12 @@ export interface ReferenceQuery {
   exact?: boolean
   rank?: number
   requiresEmbeddings?: boolean
+  /**
+   * Requête de famille `image` : slug de la fiche dont l'image principale sert
+   * de requête (similarité visuelle). Absent : `query` est un texte, projeté
+   * dans l'espace des images par le fournisseur d'embeddings d'image.
+   */
+  imageOf?: string
 }
 
 /** Résultat d'une requête du jeu de référence. */
@@ -351,6 +546,8 @@ export interface ReferenceQueryResult {
   /** Part des fiches attendues retrouvées dans les `rank` premières (10 par défaut). */
   recallAt10: number
   returned: string[]
+  /** Score de pertinence de chaque fiche de `returned` (`null` : inconnu). */
+  scores?: (number | null)[]
   missing: string[]
   unexpected: string[]
   latencyMs: number

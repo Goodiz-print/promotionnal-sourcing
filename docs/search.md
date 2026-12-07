@@ -251,7 +251,7 @@ multi-devises : hors périmètre.
 | `openai-compatible`        | `rest`               | Endpoint OpenAI `/embeddings` (OpenAI, Together, Ollama, vLLM…) | `AI_API_KEY` ou `AI_BASE_URL` |
 
 - **Modèle par défaut** : `intfloat/multilingual-e5-base` (multilingue, 768 dimensions, ~1 Go), modifiable par `HF_EMBED_MODEL` (`MISTRAL_EMBED_MODEL`, `AI_EMBED_MODEL` pour les autres providers). C'est un point de départ, à trancher par `search:evaluate`.
-- **Texte vectorisé** (`ProductIndexService.embeddingText`) : nom dans la **langue source**, catégorie, facettes « attribut : valeur », début de description (300 caractères). Une seule langue : le modèle est multilingue, et concaténer les traductions ferait changer le texte à chaque traduction automatique.
+- **Texte vectorisé** (`ProductIndexService.embeddingText`) : nom dans la **langue source**, puis ses traductions dans les **langues du site** (`embeddingNames`, `shared/helpers/search_document.ts`), marque, catégorie, facettes « attribut : valeur », début de description (300 caractères) dans la langue source. Les noms traduits y entrent parce que la mesure le demande (voir « Entre langues ») ; le vecteur est donc recalculé une fois quand ils arrivent.
 - **Activation** (`config/search.ts`, `embedder`) : **active par défaut** (le provider `huggingface` n'a rien à configurer). `AI_EMBEDDINGS_ENABLED=false` la coupe (mots-clés seuls) ; `=true` avec un provider API sans identifiants échoue au démarrage ; en `NODE_ENV=test`, coupée sauf demande explicite. Coupée, elle est retirée des réglages de l'index.
 - **Les réglages sont appliqués à la création de l'index** : activer, couper ou changer d'embedder ou de modèle se fait par `node ace search:reindex` (index temporaire créé avec les nouveaux réglages, puis échangé).
 - **Coût** : la reconstruction complète recalcule tous les vecteurs — du temps de calcul sur l'instance Meilisearch avec `huggingface`, ~20 $ pour 1 M de fiches avec `mistral-embed` (à confirmer). Les mises à jour de fiches ne recalculent que si le texte vectorisé change.
@@ -323,22 +323,22 @@ L'écran `/:locale/admin/search` (droit `search.manage`, admin seul) remplace le
 `ProductSearchService` (`app/services/product_search_service.ts`) :
 
 1. **Moteur** (`SearchEngine#search`) : `q`, filtres exacts `categoryId = … AND madeInEurope = true AND attributeValueIds = 3 AND attributeValueIds = 7` (une clause par valeur de facette : le ET), pagination `page` / `hitsPerPage`, et `hybrid: { embedder, semanticRatio }` quand l'embedder est actif et le ratio non nul — **Meilisearch vectorise `q`**. Renvoie des identifiants ordonnés et le total.
-2. **Repli par mots-clés** : si la requête sémantique échoue (API d'embeddings indisponible ou limitée en débit), elle est rejouée avec `semanticRatio` 0 ; la recherche ne tombe jamais à cause de l'IA. Moteur injoignable même en mots-clés : `null`, l'appelant bascule sur PostgreSQL.
+2. **Repli par mots-clés** : si la requête sémantique échoue (API d'embeddings indisponible ou limitée en débit), elle est rejouée avec `semanticRatio` 0 ; la recherche ne tombe jamais à cause de l'IA. Moteur injoignable même en mots-clés : `null`, l'écran affiche « recherche indisponible » (pas de repli PostgreSQL pour un terme, ADR 0002 décision 13).
 3. **Rechargement depuis PostgreSQL**, dans l'ordre du moteur : seuls les produits visibles (mêmes scopes que la fiche publique) sont gardés et **les facettes demandées sont revérifiées** — le ET est garanti deux fois. Un produit retiré depuis la dernière synchronisation n'apparaît jamais ; la page peut alors compter moins que `perPage`.
 
 Branchement :
 
-| Écran                                               | Méthode                                               | Moteur inerte ou injoignable                                     |
-| --------------------------------------------------- | ----------------------------------------------------- | ---------------------------------------------------------------- |
-| Catalogue public, avec terme (`ProductsController`) | `ProductSearchService#search` → paginateur            | page « recherche indisponible » (`searchUnavailable`)            |
-| Catalogue public, sans terme                        | `ProductCatalogueService#list` (navigation, tri prix) | inchangé (PostgreSQL)                                            |
-| Sélecteur de produit RFQ (`RfqsController`)         | `ProductSearchService#lookup` (mots-clés seuls)       | `productResults: null` → « recherche indisponible » du sélecteur |
+| Écran                                               | Méthode                                          | Moteur inerte ou injoignable                                     |
+| --------------------------------------------------- | ------------------------------------------------ | ---------------------------------------------------------------- |
+| Catalogue public, avec terme (`ProductsController`) | `ProductSearchService#search` → paginateur       | page « recherche indisponible » (`searchUnavailable`)            |
+| Catalogue public, sans terme                        | `ProductCatalogueService#list` (navigation, tri) | inchangé (PostgreSQL)                                            |
+| Sélecteur de produit RFQ (`RfqsController`)         | `ProductSearchService#lookup` (mots-clés seuls)  | `productResults: null` → « recherche indisponible » du sélecteur |
 
 Les méthodes renvoient `null` quand la recherche est indisponible et la panne est loggée (`warn`). Aucune recherche de repli sur PostgreSQL (retirée avec la PR 3 de #112) ; seule la **navigation** reste servie par la base.
 
 ## Jeu de requêtes de référence et mesure
 
-`app/services/search/reference_queries.ts` : 12 requêtes versionnées sur le seed `full` — mots-clés, multilingue, fautes de frappe, ET multi-critères (dont un ET qui ne doit rien renvoyer) et requêtes sémantiques (ignorées sans vecteurs). `rank: N` exige les fiches attendues aux `N` premières places (mots-clés, fautes, sémantique) ; `exact` exige le résultat exact (ni plus, ni moins) et n'est demandé qu'aux requêtes **à filtres** : une recherche hybride complète toujours la liste avec les voisins sémantiques, mais un filtre est strict.
+`app/services/search/reference_queries.ts` : 48 requêtes versionnées sur le seed `full` (douze fiches, dont cinq rédigées dans une seule langue) — mots-clés, fautes de frappe, ET multi-critères (dont un ET qui ne doit rien renvoyer), requêtes **entre langues** dans les neuf langues du site, nuances (synonymes, tournures), demandes vagues, et deux requêtes image. Les requêtes entre langues et sémantiques sont ignorées sans vecteurs. `rank: N` exige les fiches attendues aux `N` premières places (mots-clés, fautes, sémantique) ; `exact` exige le résultat exact (ni plus, ni moins) et n'est demandé qu'aux requêtes **à filtres** : une recherche hybride complète toujours la liste avec les voisins sémantiques, mais un filtre est strict.
 
 ```bash
 node ace db:seed                      # seed « full »
@@ -349,16 +349,159 @@ node ace search:evaluate --reindex    # reconstruit l'index puis mesure
 
 En CI, le job `test-search` démarre un vrai Meilisearch et rejoue le jeu deux fois : d'abord sans embedder (requêtes non sémantiques), puis avec l'embedder `huggingface` (requêtes sémantiques en plus) (`tests/functional/search_reference.spec.ts`). `pnpm test` ignore ce fichier faute de `MEILISEARCH_HOST`.
 
-⚠️ Le seed ne contient que du français et de l'anglais, sur six fiches : il éprouve le pipeline (mots-clés, fautes, ET, rechargement, et le sémantique en CI) mais **pas la qualité multilingue du modèle**. Avant de figer le modèle, étendre le jeu avec de vraies fiches dans plusieurs langues.
+⚠️ Le seed compte douze fiches, aux noms traduits à la main : il éprouve le pipeline (mots-clés, fautes, ET, entre langues, et le sémantique en CI) mais **pas la qualité sur le catalogue réel**. Avant de figer le modèle, rejouer la mesure sur de vraies fiches traduites par l'IA.
+
+## Entre langues (mesure du 5 décembre 2026)
+
+Question posée : une requête dans une langue trouve-t-elle une fiche rédigée dans une autre, par le seul modèle d'embeddings multilingue ? **Non, pas assez.** Mesure sur 44 requêtes sans filtre du jeu de référence, Meilisearch 1.55.0, recherche hybride (`semanticRatio` 0,5) :
+
+| Configuration                                                          | Réussies |
+| ---------------------------------------------------------------------- | -------- |
+| `multilingual-e5-base`, texte vectorisé dans la langue source seule    | 25 / 44  |
+| idem avec les préfixes e5 `query:` / `passage:` (sémantique seul)      | 28 / 44  |
+| `multilingual-e5-large` (2,2 Go)                                       | 28 / 44  |
+| `paraphrase-multilingual-mpnet-base-v2`                                | 28 / 44  |
+| `BAAI/bge-m3` (2,2 Go)                                                 | 32 / 44  |
+| `multilingual-e5-base` + noms traduits dans les 9 langues, cherchables | 32 / 44  |
+| `multilingual-e5-base` + noms traduits, cherchables **et vectorisés**  | 36 / 44  |
+| `BAAI/bge-m3` + noms traduits, cherchables et vectorisés               | 39 / 44  |
+
+Ce qui échoue sans traduction : le mot isolé d'une langue à l'autre (« Regenschirm » pour un parapluie rédigé en italien, « matita » pour un crayon), et un biais du modèle vers les fiches écrites dans la langue de la requête, quel que soit le produit.
+
+**Décision** : le nom de chaque fiche est traduit dans les neuf langues du site, y compris pour les fiches importées, et ces noms entrent dans le texte vectorisé. Le modèle reste `multilingual-e5-base` (`bge-m3` gagne trois requêtes pour plus du double de mémoire ; à réévaluer sur le catalogue réel).
+
+- **Saisie fournisseur** : inchangé, nom et description vers les 31 autres langues de contenu (`TranslationQueueService#queue`).
+- **Import de flux** : `SupplierCatalogueImporter` met en file la traduction de **tous les champs** d'une fiche publiée vers les langues de contenu, comme une saisie fournisseur, seulement quand son texte source est nouveau ou a changé (`sourceTextChanged`), ou qu'elle n'a encore aucune traduction automatique. Un flux de fiches inchangées ne met rien en file.
+- **Interrupteur** : traduction active par défaut sauf en test et en CI (`AI_TRANSLATION_ENABLED=false` pour la couper), et une clé Claude ou Mistral. Éteinte ou sans clé, rien n'est traduit et la recherche entre langues retombe sur le modèle seul.
+- **Rattrapage** : `node ace translation:backfill` traduit les fiches visibles déjà en base (31 langues), puis `node ace search:reindex`.
+- `SEARCH_SEMANTIC_RATIO` reste à 0,5 : 0,4 à 0,6 donnent le même résultat sur le jeu, 0,7 et plus perdent quatre requêtes par mots-clés.
+
+Après ces changements, les 46 requêtes texte du jeu passent. Limites mesurées, laissées hors du jeu :
+
+- **Faute de frappe dans une autre langue** (« Regenshirm ») : la tolérance aux fautes est celle des mots-clés ; elle ne joue que si le nom traduit porte le mot.
+- **Mots composés** (néerlandais « aquarelpotlood » cherché par « potlood ») : Meilisearch ne les découpe pas.
+- **Demande très vague** (« pour boire son café au bureau ») : la bonne fiche arrive quatrième, derrière des fiches sans rapport aux scores presque égaux. C'est l'objet de l'interprétation par IA (lot 2 de la barre).
+- Les noms traduits du seed sont écrits à la main : la mesure est une borne haute, pas une mesure sur le catalogue réel. Douze fiches ne disent rien non plus de la précision à grande échelle.
+
+### Quand la traduction part
+
+La traduction est mise en file à **chaque création ou modification** d'une fiche publiée, jamais à la main :
+
+| Chemin                                                                                                           | Champs traduits              | Langues                          |
+| ---------------------------------------------------------------------------------------------------------------- | ---------------------------- | -------------------------------- |
+| Saisie fournisseur, création et modification (`SupplierProductService`)                                          | tous les champs traduisibles | les 31 autres langues de contenu |
+| Publication par un administrateur (`AdminProductActionService#publish`)                                          | tous les champs traduisibles | les 31 autres langues de contenu |
+| Import de flux (`SupplierCatalogueImporter`), si le texte source a changé ou si la fiche n'a jamais été traduite | tous les champs traduisibles | les 31 autres langues de contenu |
+| Rattachement d'une fiche fournisseur, donc publication de son catalogue (`queueSupplier`)                        | tous les champs traduisibles | les 31 autres langues de contenu |
+
+Une fiche dépubliée n'est pas traduite ; elle l'est quand elle est publiée. Un champ source inchangé ne déclenche aucun appel au modèle (clé d'idempotence par langue), une traduction saisie à la main n'est jamais écrasée, et chaque traduction écrite réindexe la fiche (`ProductChanged`). Tout passe par le job `TranslateEntityJob` (worker), jamais dans la requête ni dans la boucle d'import. La traduction est **active par défaut**, sauf en test (`NODE_ENV=test`, donc en CI) : `resolveTranslationEnabled` ; `AI_TRANSLATION_ENABLED=false` la coupe, et sans clé du fournisseur d'IA le job ne fait rien.
 
 ## Connu, non traité (étapes suivantes de #112)
 
 - **Embedder à valider en conditions réelles** : voir l'avertissement de « Vectorisation » (support du modèle, débit d'indexation, mémoire de l'instance).
-- **Choix du modèle, du ratio et de la quantification** : à faire avec des vecteurs réels (les valeurs par défaut — `mistral-embed`, 0,5, pas de quantification — sont celles de l'ADR).
+- **Choix du modèle, du ratio et de la quantification** : à faire avec des vecteurs réels (les valeurs par défaut — modèle `huggingface` exécuté par Meilisearch, ratio 0,5, pas de quantification — sont à confirmer).
 - **Mesure de latence p95 à 1 M de produits** : `search:evaluate` la mesure sur l'index courant ; il reste à l'exécuter sur un catalogue de cette taille.
 - **Traductions** (ADR 0002, décision 12) : titres traduits à l'import, descriptions à la première ouverture par langue — PR dédiée.
 - Le `tsvector` par langue, le HNSW et les colonnes d'embeddings ont été retirés (migration `…drop_postgres_search_columns`, PR 3).
 - Réindexation à la montée de version de Meilisearch, snapshots et supervision : voir `docs/deploiement.md`.
+
+## Barre de recherche globale (lot 1)
+
+La recherche de produits se fait depuis **une seule barre**, présente dans la barre du haut de toutes les pages de l'application (`inertia/components/search/global_search_bar.vue`, montée par `layouts/default.vue`) et reprise sur la page d'accueil (`discover_section.vue`, variante `hero`). Le champ de la colonne de filtres du catalogue a disparu.
+
+| Où se trouve l'utilisateur | Pendant la frappe (pause de 300 ms, 2 caractères minimum)                                                                                                              | Entrée / loupe                                |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| Hors catalogue             | aperçu de 6 produits sous la barre : `GET /:locale/search/preview?q=` (JSON, sans authentification, 120 requêtes/min, non journalisé) → `ProductSearchService#preview` | ouvre `products.index?search=…`               |
+| Sur le catalogue           | la grille se met à jour : visite Inertia partielle, historique **remplacé** (une lettre ≠ une entrée d'historique), filtres et tri de l'URL conservés, page remise à 1 | même visite, sans attendre la pause de frappe |
+
+- **L'URL du catalogue est la source de vérité** : la barre y lit le terme (`searchTermFromUrl`) et l'y écrit (`catalogueUrlWithSearch`, `shared/helpers/search_bar.ts`). Les filtres (`use_catalogue_filters.ts`) se resynchronisent avec les props du serveur à chaque réponse : un terme changé dans la barre, ou un retour arrière, ne laisse plus d'état périmé.
+- **Accessibilité** : champ `combobox` + liste `listbox` pilotée aux flèches (`aria-activedescendant`), Échap referme l'aperçu, l'état (chargement, nombre de résultats, panne) est annoncé par une zone `aria-live`. Une frappe plus récente annule la requête d'aperçu précédente (`AbortController`).
+- **Mobile** : une loupe ouvre la recherche en plein écran ; les filtres du catalogue sont rangés dans un tiroir (`base_drawer.vue`) ouvert par un bouton « Filtres (n) » (`countActiveFilters`).
+- **Identifiants bornés** : `parsePositiveIds` ignore un identifiant au-delà d'une clé primaire 32 bits (`MAX_ENTITY_ID`), qui ferait échouer les requêtes de libellés des pastilles.
+- **Lecture tolérante de la query string** : `parseProductDirectoryFilters` (`shared/helpers/product_search_params.ts`) ignore toute valeur invalide au lieu de renvoyer une erreur de validation — une URL mise en favori reste valable. Seul l'aperçu passe par un validator VineJS (`q` de 2 à 200 caractères).
+
+### Champs cherchables, tri et seuil de pertinence
+
+- **Champs cherchables**, par ordre de poids : noms, référence, SKU et GTIN des variantes, marque, mots-clés, techniques de marquage, arguments marketing, descriptions. Le nom du fournisseur n'en fait pas partie. La marque entre aussi dans le texte vectorisé (sans elle, les voisins sémantiques passent devant la fiche de la marque, requête de référence `kw-marque`) ; les mots-clés non (ils rapprochaient des fiches sans rapport, `typo-ballpoint`).
+- **Tri** (`sort` dans l'URL, `PRODUCT_SEARCH_SORTS`) : `relevance` (défaut), `price_asc`, `price_desc`, `newest`, `moq_asc`. Les deux tris par prix portent sur le prix du premier palier ; un produit sans prix arrive en fin de liste, y compris en `price_desc` sans terme. Avec un terme, le tri est fait par le moteur (`sortableAttributes` : `priceMin`, `releasedAt`, `moq`) ; sans terme, par PostgreSQL (`ProductCatalogueService`).
+- **Seuil de pertinence** : en tri par pertinence, les résultats dont le score est sous `SEARCH_RANKING_SCORE_THRESHOLD` (0,3 par défaut ; 0 le désactive) sont écartés — la recherche hybride ne complète plus la liste avec des voisins sémantiques lointains. Un tri explicite n'applique pas le seuil. À calibrer avec `search:evaluate` sur des données réelles.
+- **Scores sémantiques recalés** : les scores bruts du modèle `huggingface` par défaut tombent tous entre 0,85 et 0,91, fiche pertinente ou non. Laissés tels quels, n'importe quel voisin sémantique passait devant une correspondance exacte par mots-clés sur un champ secondaire (marque, SKU) ou avec une faute de frappe, et le seuil de pertinence n'écartait rien. Le réglage `distribution` de l'embedder (`HUGGINGFACE_SCORE_DISTRIBUTION`, moyenne 0,88, écart-type 0,06) les ramène autour de 0,5. Pour un autre modèle, mesurer puis définir `SEARCH_EMBEDDER_SCORE_MEAN` et `SEARCH_EMBEDDER_SCORE_SIGMA` : `search:evaluate` (et le jeu de référence en CI) affiche le score de chaque fiche renvoyée. Sans mesure, un provider API n'est pas recalé, pas plus qu'un autre modèle `huggingface` choisi par `HF_EMBED_MODEL`. Les deux variables vont ensemble (sigma strictement positif) : une seule, ou un sigma nul, est ignorée avec un avertissement au démarrage. Changer ces valeurs demande une réindexation.
+- **Synonymes métier** : les colonnes `synonyms` des catégories, valeurs d'attribut, certifications et techniques de marquage alimentent les synonymes de l'index (`SearchSynonymService` + `buildSynonymMap`). Les réglages sont rafraîchis (`SearchSyncService.queueSettings`) quand un de ces référentiels est créé ou modifié.
+- **Facette « fournisseur »** : `supplierIds` dans l'URL, **OU** entre les fiches cochées (un produit n'a qu'un fournisseur) — `supplierId IN […]` dans le moteur (`supplierClauses`), `whereIn` en base pour la navigation sans terme et la revérification. `CatalogueSupplierFacetService` (prop `supplierFacet`) envoie les `SUPPLIER_FACET_LIMIT` (100) fournisseurs qui ont le plus de produits pour les autres filtres, plus ceux déjà cochés ; l'écran en montre `SUPPLIER_FACET_VISIBLE` (8) d'emblée, plus ceux cochés, et un champ de recherche (sans accents ni casse, `visibleSupplierFacets`) trouve les autres par leur nom quand la liste est plus longue. Réglage d'index `faceting.sortFacetValuesBy.supplierId = count` : au-delà de `maxValuesPerFacet` (1000) fournisseurs, le moteur garde les plus fournis et non les premiers identifiants (`node ace search:reindex` pour l'appliquer). Moteur indisponible : les premiers par nom, sans compteur. Seules les fiches **publiées** sont nommées (`SearchReferenceService.supplierNames`, même règle que `Supplier.fromLiveOrganization`) : un identifiant inconnu ou masqué ne renvoie aucun produit et sa pastille s'affiche « Fournisseur », sans nom. Chaque fournisseur coché a sa pastille retirable. L'interprétation en langage naturel ne pose pas ce filtre.
+- **Facette « techniques de marquage »** : `markingTechniqueIds` (filtrable), barre transverse aux catégories servie par `CatalogueMarkingFacetService` (prop `markingFacet`), sur le modèle des certifications.
+
+Ces changements de document et de réglages demandent une **réindexation complète** au déploiement (`node ace search:reindex`).
+
+## Barre de recherche globale (lot 2)
+
+Le lot 2 ajoute la compréhension d'une phrase, des pistes quand la recherche ne trouve rien, et des suggestions à l'ouverture de la barre. Produits uniquement.
+
+### Interprétation de la requête (langage naturel)
+
+« mug céramique moins de 2 € fabriqué en Europe » validé devient le terme « mug céramique » et trois filtres (catégorie, prix maximum, provenance), affichés en pastilles.
+
+| Étape | Qui                               | Quoi                                                                                                                                                                            |
+| ----- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1     | la barre (`use_global_search.ts`) | à la **validation** (Entrée, loupe, suggestion), si la prop partagée `searchInterpretation` est vraie et que la requête fait au moins 3 mots : `interpret=1` est ajouté à l'URL |
+| 2     | `ProductsController#index`        | sur `interpret=1` : `SearchInterpretationService#apply`, puis **redirection** vers l'URL qui porte terme résiduel et filtres (`catalogueQuery`), sans `interpret`               |
+| 3     | `SearchInterpretationService`     | cache → référentiel (`SearchReferenceService#vocabulary`) → `SearchQueryInterpreter` sous délai de 3 s → `sanitizeInterpretation` → trace `ai_calls`                            |
+| 4     | la page catalogue                 | sert la recherche de l'URL obtenue ; `searchChips` décrit les filtres actifs                                                                                                    |
+
+- **Jamais pendant la frappe** : la frappe en direct ne pose pas `interpret` (`catalogueUrlWithSearch` le retire même s'il traînait). Un appel IA par validation au plus, zéro si la phrase est déjà en cache.
+- **L'URL reste la source de vérité** : une fois redirigé, plus rien ne distingue un filtre extrait d'un filtre posé à la main. Recharger, revenir en arrière ou partager le lien ne rappelle pas le modèle. Rien n'est cherché ni journalisé avant la redirection : le journal ne garde que la recherche aboutie (terme résiduel + filtres).
+- **Abstraction** : `SearchQueryInterpreter` (classe abstraite, `app/services/search/query_interpreter/`), drivers `ClaudeSearchQueryInterpreter` et `MistralSearchQueryInterpreter` liés dans `providers/ai_provider.ts` comme `ImageDescriptionProvider`. Les deux demandent une **sortie structurée** (même schéma `interpretationSchema`, même consigne `interpretationInstructions`). Le driver rend la réponse brute ; c'est le service qui la valide.
+- **On ne fait pas confiance au modèle** : le référentiel donné au modèle est fermé (catégories, matières, couleurs, certifications, techniques de marquage, zones d'origine, libellés dans la langue de l'interface) et `sanitizeInterpretation` écarte tout identifiant qui n'y figure pas, toute zone inconnue, tout nombre négatif ou non fini. La phrase de l'acheteur est transmise comme une donnée (la consigne interdit d'en suivre les instructions) et ne peut produire que des filtres valides.
+- **Changement de catégorie** : les filtres extraits s'ajoutent à ceux de l'URL, mais si la phrase désigne une autre catégorie que celle affichée, les facettes d'attributs de l'ancienne (`attributeValueIds`, `attributeRanges`) sont écartées — elles n'ont pas de sens ailleurs et videraient la recherche.
+- **Repli** : fonction coupée, limiteur en panne, phrase trop courte, délai dépassé, erreur ou réponse inexploitable → la recherche simple est servie avec la phrase entière. La recherche ne dépend jamais de l'IA.
+- **Limite de débit** : la route du catalogue est publique et chaque appel au modèle est payant. `SearchInterpretationService` borne donc les appels à `SEARCH_INTERPRETATION_RATE` (10 par minute) par visiteur — compte connecté, adresse IP sinon (`interpretationVisitorKey`). Au-delà, la recherche simple est servie, sans erreur. Une phrase déjà en cache ne consomme rien.
+- **Cache** : `SearchInterpretationCache`, en mémoire, par (requête normalisée en minuscules, langue), 1 h, 500 entrées. Propre à chaque instance de l'application ; seules les réussites sont mises en cache.
+- **Matières et couleurs** : le modèle ne les pose en filtre que si la phrase en fait une exigence stricte (« uniquement en… ») ; sinon le mot reste dans le terme et c'est la recherche hybride qui s'en charge — un filtre exact écarterait les fiches dont l'attribut n'est pas renseigné.
+- **Configuration** : `AI_SEARCH_INTERPRETATION_ENABLED`, `CLAUDE_SEARCH_MODEL` / `MISTRAL_SEARCH_MODEL` (`config/ai.ts`, bloc `search`). Les appels apparaissent dans le journal des appels IA du back-office avec les traductions.
+- **Données personnelles** : activée, la fonction transmet les phrases saisies au fournisseur du modèle de langage. La politique de confidentialité doit le mentionner avant l'activation en production (non fait dans ce lot).
+
+### Demandes vagues : recherche élargie (`suggestedTerms`)
+
+Une phrase qui ne nomme aucun produit (« un cadeau pour un salon écolo », « de quoi boire au bureau ») ressemble mal à une fiche : l'embedding seul la classe au hasard. La même interprétation, sans appel supplémentaire, rend alors un champ `suggestedTerms` : 3 à 5 noms de produits concrets, dans la langue de la phrase.
+
+- **Règle** (`sanitizeInterpretation`, `suggestedTerms`) : les propositions ne sont gardées que si le terme résiduel est vide — une phrase qui nomme un produit se cherche telle quelle. Textes nettoyés, dédoublonnés, 40 caractères et 5 propositions au plus.
+- **Recherche** (`applyInterpretation`) : les propositions jointes par des virgules deviennent le terme cherché (`search=tote bag, gourde, carnet`), les filtres extraits s'appliquent comme d'habitude, et la phrase saisie est gardée dans le paramètre d'URL `expandedFrom` (champ `expandedFrom` de `ProductDirectoryFilters` : il suit toutes les visites du catalogue et n'est pas un filtre du moteur). Le journal des recherches garde la phrase tapée sous la clé `expandedFrom` de `filters`, à côté de `query` qui porte les produits cherchés ; le rapport de demande ne la compte pas parmi les filtres utilisés.
+- **Écran** : prop `searchExpansion` (`{ from, terms }`, `null` sinon) et bandeau `SearchExpansionNotice` — « Recherche élargie à : tote bag, gourde, carnet. » avec un bouton « Revenir à « … » » qui cherche la phrase d'origine telle quelle (sans réinterprétation, filtres conservés). Saisir un autre terme retire `expandedFrom` (`catalogueUrlWithSearch`).
+- **Mesure du 5 décembre 2026** (Meilisearch réel, 12 fiches de démo, propositions écrites à la main à la place du modèle) : « de quoi boire au bureau » place le mug 6e, « mug, gourde, bouteille isotherme » place gourde inox, gourde sport et mug aux trois premières places ; « un petit cadeau pour la rentrée » ne remonte qu'un carnet, « stylo, carnet, crayon » remonte les six fiches d'écriture en tête. La qualité des propositions d'un vrai modèle n'a pas été mesurée (pas de clé d'API dans l'environnement de développement).
+- **Activation** : derrière `AI_SEARCH_INTERPRETATION_ENABLED` (éteint par défaut), même délai, même limite de débit et même cache que l'interprétation ; la phrase est envoyée au fournisseur d'IA, la mention de confidentialité reste à faire avant activation.
+
+### Plafonds libres : `priceMax`, `moqMax`, `leadTimeMax`
+
+Trois filtres numériques libres complètent les tranches à buckets (`priceBuckets`, `moqBuckets`) : « moins de 2 € », « pour 50 pièces », « sous 10 jours ». Bornes **incluses** ; un produit sans la donnée est écarté. Une valeur au-delà de `CATALOGUE_CEILING_MAX` (un milliard) est ignorée, dans l'URL comme dans la réponse du modèle : elle déborderait les colonnes entières de PostgreSQL.
+
+| Filtre        | Champ d'index  | Colonne PostgreSQL        | Lecture de l'URL               |
+| ------------- | -------------- | ------------------------- | ------------------------------ |
+| `priceMax`    | `priceMin`     | `products.price_min`      | nombre > 0                     |
+| `moqMax`      | `moq`          | `products.min_quantity`   | entier > 0 (arrondi inférieur) |
+| `leadTimeMax` | `leadTimeDays` | `products.lead_time_days` | entier > 0 (arrondi inférieur) |
+
+Comme les autres filtres, ils sont appliqués deux fois : par le moteur (`ceilingClauses` dans `buildProductFilter`) puis sur la page rechargée (`applyProductCeilings`). Ils servent aussi la navigation sans terme (`ProductCatalogueService`) et cadrent les compteurs de facettes. Les trois champs étaient déjà filtrables : pas de réindexation.
+
+### Pastilles de filtres
+
+`searchChips` (prop de la page catalogue) liste les filtres actifs qu'une phrase peut poser : catégorie, plafonds, provenance, valeurs d'attribut, certifications, techniques de marquage, éco-responsable. Construites par `buildFilterChips` à partir des filtres de l'URL et des libellés du référentiel (`SearchReferenceService#labels`). Le layout les affiche sous la barre (`search_filter_chips.vue`, second rang de `app_topbar.vue`, visible aussi sur mobile). Chaque pastille porte le paramètre d'URL à retirer : `catalogueUrlWithoutChip` enlève le paramètre, ou la seule valeur concernée d'une liste — quelle que soit la forme que l'URL lui donne (`x=a&x=b`, `x[]=a` écrit par une visite Inertia, `x[0]=a` écrit par la redirection du serveur ; `baseParamName`) ; retirer la catégorie retire les facettes d'attributs qui en dépendent. Une entité supprimée du référentiel garde une pastille au libellé générique, pour rester retirable.
+
+### Zéro ou peu de résultats
+
+Pour une recherche par terme, en première page, qui trouve au plus `SEARCH_FEW_RESULTS` (3) produits, `SearchFallbackService` remplit la prop `searchFallback` :
+
+- **Relâcher un filtre** (zéro résultat) : `relaxationVariants` (helper pur) produit une variante par pastille — ce filtre retiré —, 8 au plus, puis « sans aucun filtre » ; `ProductSearchService#relaxations` compte chaque variante par une requête au moteur (`hitsPerPage: 1`, **mots-clés seuls** : jusqu'à neuf comptages par recherche vide, à chaque pause de frappe sur le catalogue, sans faire vectoriser la requête à chaque fois — le compteur est un plancher, la recherche relâchée peut trouver davantage) et ne garde que celles qui trouvent des produits, la plus fournie d'abord. Un clic applique la variante.
+- **Produits proches** : `ProductSearchService#nearby` rejoue la même requête, filtres compris, **sans le seuil de pertinence** (`SEARCH_RANKING_SCORE_THRESHOLD`), bornée à 6 produits et sans ceux déjà affichés. Seulement en tri par pertinence : un tri explicite n'applique déjà aucun seuil, il n'y a rien de plus à montrer. C'est ce que le seuil a écarté : la section le dit (« ils ne correspondent pas exactement »). `SEARCH_NEARBY_SCORE_THRESHOLD` (0 par défaut) permet de poser un plancher : les scores sémantiques étant recalés autour de 0,5 par le réglage `distribution` de l'embedder, sans plancher les 6 voisins les plus proches sont montrés même lointains. À calibrer avec `search:evaluate` sur des données réelles avant de monter la valeur. En mots-clés seuls (embedder inactif), retirer le seuil change peu : la section est alors souvent vide.
+- **Catégories suggérées** (zéro résultat) : `ProductSearchService#categoryDistribution` demande au moteur la distribution `categoryId` de la requête **sans aucun filtre**, avec le classement du catalogue (hybride, seuil de pertinence : les documents que le seuil écarte ne sont pas comptés) ; les 4 catégories les plus fournies sont proposées, hors catégorie déjà sélectionnée. Si le sémantique échoue, la distribution est rejouée par mots-clés. Le compteur reste indicatif : la page ouverte revérifie la visibilité sur PostgreSQL.
+
+Une recherche qui trouve assez, une page suivante, une navigation sans terme ou une recherche qui vient d'échouer (moteur injoignable) ne déclenchent aucun appel au moteur. La prop est toujours un objet (vide s'il n'y a rien) : une prop absente d'une visite partielle garderait les pistes de la recherche précédente. Écrans : `search_empty_state.vue` (zéro résultat) et `nearby_products.vue` (sous la grille, peu de résultats).
+
+### Recherches récentes et populaires
+
+À l'ouverture de la barre vide, `search_suggestions_panel.vue` propose les recherches récentes puis les recherches populaires (`GET /:locale/search/suggestions`, JSON, sans authentification, limite de débit de l'aperçu). Les suggestions se pilotent aux flèches comme l'aperçu ; en choisir une lance la recherche.
+
+- **Récentes, utilisateur connecté** : ses 5 derniers termes distincts dans `search_events` (source `catalogue`), le plus récent d'abord (`SearchSuggestionService#recent`). Une phrase interprétée y figure sous son terme résiduel ; la barre ne la mémorise donc pas de son côté. Elles le suivent d'un appareil à l'autre et disparaissent avec la pseudonymisation du journal (90 jours). Rien n'est écrit dans le navigateur.
+- **Récentes, anonyme** : `localStorage` (clé `search:recent`, 5 termes), écrit à la validation, effaçable depuis la barre. Jamais lu pendant le rendu serveur.
+- **Populaires** : table `popular_searches`, recalculée en entier chaque nuit (`RefreshPopularSearchesJob`, 4 h 20, après la purge du journal) par `SearchSuggestionService#refreshPopular` : termes du catalogue des 30 derniers jours, **avec des résultats**, saisis par **au moins 5 visiteurs distincts** (le compte pour une recherche connectée — une même personne sur plusieurs sessions ou appareils ne compte qu'une fois —, l'empreinte de session pour un anonyme), par langue ; 20 termes gardés par langue, 5 affichés. Le seuil de visiteurs empêche qu'un terme saisi par une ou deux personnes — qui peut contenir une donnée personnelle — soit montré aux autres. La table ne contient ni utilisateur ni session.
 
 ## Journal des recherches (#171)
 
@@ -376,16 +519,119 @@ Chaque recherche significative d'un client est enregistrée dans `search_events`
 
 **Ce qui compte comme une recherche** : la première page uniquement (pagination et tri ne créent rien), et seulement si le visiteur a saisi un terme ou posé un filtre / une catégorie — l'ouverture nue du catalogue ou de l'annuaire n'écrit rien. Le mode réel est relevé par `ProductSearchService` via un `SearchTrace` optionnel. Le sélecteur de produit d'une RFQ n'écrit que sur le partial reload qui lance vraiment la recherche.
 
+**Frappe en direct** : sur le catalogue, chaque pause de frappe lance une recherche. Pour ne pas journaliser « mu », « mug », « mug b »…, un terme qui **prolonge** le précédent du même visiteur (même source, moins de 30 secondes) remplace la ligne existante au lieu d'en créer une (`isTypingContinuation`, `shared/helpers/search_events.ts`). Le visiteur est reconnu par `session_key`, empreinte SHA-256 de l'identifiant de session — jamais l'identifiant lui-même —, effacée par la purge en même temps que `user_id`. L'aperçu de la barre n'est pas journalisé.
+
 **Dédoublonnage** : un utilisateur connecté qui rejoue la même recherche (même source, terme, filtres et catégorie) dans les 30 secondes n'écrit qu'une ligne. Un visiteur anonyme n'est pas dédoublonné (rien ne permet de savoir si c'est la même personne).
 
 **RGPD** : `PurgeSearchEventsJob` (planifié chaque nuit, `start/scheduler.ts`) détache les événements de plus de **90 jours** de leur utilisateur (`user_id` → `NULL`) et supprime ceux de plus de **24 mois**. Les durées sont dans `shared/types/search_event.ts`. La politique de confidentialité (9 langues) mentionne cette collecte, sa base légale (intérêt légitime) et ses durées. Un terme saisi peut contenir une donnée personnelle : c'est la raison de la rétention bornée.
 
-## Recherche par image
+## Recherche par image (lot 3)
 
-Un acheteur connecté envoie une photo (`POST /:locale/products/image-search`). `ImageSearchService` la normalise (JPEG, 1024 px max, sans métadonnées), `ImageDescriptionProvider` (Claude si `ANTHROPIC_API_KEY` est présente, sinon Mistral Pixtral ; lié dans `providers/ai_provider.ts`, ADR 0006) la décrit en mots-clés, puis l'acheteur est redirigé vers `products.index?search=…` (un flash de session signale que le terme vient d'une photo). La recherche hybride ci-dessus fait le reste : aucun vecteur d'image, aucune réindexation. L'image n'est jamais stockée. Activation : `AI_VISION_ENABLED` + une clé de fournisseur (`ANTHROPIC_API_KEY`, sinon `MISTRAL_API_KEY`). Ce choix ne concerne pas les embeddings ci-dessus : Claude n'a pas d'API d'embeddings, ils restent pilotés par `AI_PROVIDER`. Le journal des recherches note ces requêtes avec la source `catalogue_image`. Évolution possible si la précision visuelle ne suffit pas : embeddings d'image (type CLIP) et second embedder Meilisearch.
+Un acheteur connecté (e-mail vérifié) envoie une photo depuis la barre de recherche. Deux traitements partent **en parallèle** ; la photo n'est jamais conservée. Décision d'architecture : [ADR 0007](adr/0007-similarite-image-vecteurs-application.md).
+
+| Traitement              | Qui                                                                       | Résultat                                                                                        |
+| ----------------------- | ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| **Similarité visuelle** | `ImageEmbeddingProvider#embedImage`                                       | vecteur de la photo, comparé aux vecteurs des images du catalogue (embedder `image` de l'index) |
+| **Description**         | `ImageDescriptionProvider#describe` (Claude ou Mistral Pixtral, ADR 0006) | mots-clés, et filtres déduits : catégorie, couleur, matière                                     |
+
+### Parcours
+
+1. `POST /:locale/products/image-search` (`ProductImageSearchController`, connecté + e-mail vérifié, quota `imageSearchThrottle`) → `ImageSearchService#start` : normalisation (`ImageNormalizer` : JPEG, 1024 px max, sans métadonnées), puis vecteur et description en parallèle.
+2. Une **session** est créée dans `image_search_sessions` : le vecteur (ou `NULL`), le modèle, les filtres déduits, pour une heure, liée à l'utilisateur.
+3. Redirection vers `products.index?image=<uuid>` avec les filtres déduits dans l'URL (`imageSearchQuery`) : ils deviennent des pastilles ordinaires, retirables une à une.
+4. `ProductsController#index` lit le jeton (`filters.imageSearchId`), `ImageSearchService#resolve` retrouve la session, et la page est servie par `ProductSearchService#similar` (recherche purement vectorielle, filtres du catalogue appliqués, rechargement PostgreSQL).
+
+### Deux modes
+
+| Mode         | Quand                                         | Ce qui est cherché                                                                                         |
+| ------------ | --------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `similarity` | `IMAGE_EMBEDDING_ENABLED` et vecteur obtenu   | le vecteur de la photo ; pas de terme dans l'URL                                                           |
+| `keywords`   | similarité éteinte, ou vectorisation en échec | les mots-clés de la description, posés comme terme (`search=…`) modifiable — comportement d'avant le lot 3 |
+
+Les deux traitements se couvrent : description en échec, la similarité sert seule (sans filtre déduit) ; vectorisation en échec, la description sert de terme ; les deux en échec, l'envoi est refusé avec un message. La fonction est disponible dès que l'un des deux est actif (`isImageSearchAvailable`).
+
+### Image + texte
+
+Sur une page qui porte `image=<uuid>`, le texte saisi dans la barre et les facettes **affinent** la photo, sans la renvoyer :
+
+- **texte** : `ImageSearchService#queryVector` projette le terme dans l'espace des images (`embedText`) et le combine au vecteur de la photo — `combineVectors` (`shared/helpers/vectors.ts`) : chaque vecteur normalisé, `(1 − w) × photo + w × texte`, résultat renormalisé ; `w` = `SEARCH_IMAGE_TEXT_WEIGHT` (0,35). Texte non vectorisable : la photo seule ;
+- **filtres** : appliqués par le moteur puis revérifiés sur PostgreSQL, comme pour toute recherche ;
+- le jeton fait partie des filtres du catalogue (`ProductDirectoryFilters.imageSearchId`, paramètre `image`) : filtres, tri, pagination et frappe le conservent. « Réinitialiser » et le retrait de la pastille l'enlèvent.
+
+Le vecteur d'un terme est mis en cache par instance (`TextVectorCache`, par modèle et terme normalisé, 1 h, 500 entrées) : pagination, facettes et rechargements ne rappellent pas le fournisseur. L'appel a un délai court (`textTimeoutMs`, 3 s) ; dépassé ou en échec, la photo seule est cherchée et rien n'est mis en cache. En mode `similarity`, les compteurs de facettes sont cadrés par les filtres seuls (`facetFilters`) : le terme, fondu dans le vecteur, n'est pas compté par mots-clés. Les pistes « zéro résultat » du lot 2 (calculées sur le terme) ne sont pas proposées en mode `similarity`.
+
+### Sessions (`image_search_sessions`)
+
+`id` (UUID, le jeton), `user_id`, `embedding` (`real[]`, `NULL` en mode `keywords`), `model`, `filters` (`jsonb`), `expires_at`. Le jeton n'est honoré que pour **l'utilisateur qui l'a créé** et pendant une heure (`IMAGE_SEARCH_SESSION_TTL_MINUTES`) : un lien copié ne donne rien à un autre compte ni à un visiteur anonyme — la page le signale (`imageSearch.expired`) et sert la recherche sans la photo. Il en va de même d'une session dont le vecteur vient d'un **autre modèle** que le modèle courant (changement de `MISTRAL_IMAGE_EMBED_MODEL`) : il n'est pas dans l'espace des vecteurs du catalogue. Purge chaque nuit à 3 h 55 (`PurgeImageSearchSessionsJob`) ; la suppression du compte supprime ses sessions.
+
+### Vecteurs du catalogue
+
+- **Fournisseur** : `ImageEmbeddingProvider` (classe abstraite, `app/services/image_embedding/`), liée dans `providers/ai_provider.ts` selon `IMAGE_EMBEDDING_PROVIDER` quand `IMAGE_EMBEDDING_ENABLED=true` : `LocalImageEmbeddingProvider` (`local`, défaut : modèle ouvert exécuté dans l'application, voir « Modèle local ») ou `MistralImageEmbeddingProvider` (`mistral`) ; sinon `NullImageEmbeddingProvider`.
+- **Table** `product_image_embeddings` : `product_image_id` (unique), `model`, `checksum` (empreinte du fichier, `storage_objects.checksum`), `embedding`.
+- **Images indexées** : rôles `primary` et `view`, fichier prêt sur Cellar. Pas `lifestyle`, `marked`, ni une image sans rôle ou sans fichier chez nous.
+- **Déclenchement** : `ProductChanged` → `SearchSyncService#queueImageEmbeddings` → `EmbedProductImagesJob` → `ImageEmbeddingService#syncProduct`. Un vecteur n'est recalculé que si l'empreinte ou le modèle a changé ; ceux des images retirées ou qui ont changé de rôle sont supprimés. Si quelque chose a changé, le produit est réindexé. Une image qui échoue (fichier illisible, fournisseur en erreur) est comptée (`failed`) sans bloquer les autres images ni les autres produits : le job est rejoué, et `search:embed-images` sort avec le code 1.
+- **Index** : `ProductIndexService` ajoute `_vectors.image` à chaque document — un vecteur par image, ou `null` — et `hasImageVector`, filtrable : une recherche par photo (seule ou avec du texte) filtre dessus (`buildSearchFilter`), sans quoi Meilisearch ajoute à la suite les fiches sans vecteur, sans rapport avec la photo. Second embedder `image`, source `userProvided`, dans `productIndexSettings` (`buildEmbedders`). Meilisearch fusionne les embedders reçus avec ceux en place : à chaque application des réglages, un embedder coupé depuis (texte ou image) est retiré nommément (`withRemovedEmbedders`, d'après les embedders lus sur l'index).
+- **Rattrapage** : à la première activation, `node ace search:reindex` **d'abord** (l'index déclare l'embedder et chaque document porte `_vectors.image`), puis `node ace search:embed-images` (sûr à relancer ; il réindexe les produits dont les vecteurs ont changé). Dans l'autre ordre, Meilisearch refuse l'embedder `userProvided` sur un index dont les documents n'ont pas de vecteur ; pour la même raison, les indexations lancées entre l'activation et la reconstruction échouent et sont rejouées par la queue.
+
+### Configuration
+
+| Variable                                | Rôle                                                                                                                                        |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `IMAGE_EMBEDDING_ENABLED`               | active la similarité (défaut : éteinte). Avec le pilote `mistral`, sans modèle ou sans `MISTRAL_API_KEY`, l'application refuse de démarrer. |
+| `IMAGE_EMBEDDING_PROVIDER`              | `local` (défaut : modèle exécuté dans l'application, aucune clé) ou `mistral`                                                               |
+| `LOCAL_IMAGE_EMBED_MODEL`               | dépôt Hugging Face du modèle local (défaut : `onnx-community/siglip2-base-patch16-224-ONNX`, 768 dimensions)                                |
+| `LOCAL_IMAGE_EMBED_REVISION`            | révision (commit Hugging Face) épinglée du modèle local ; à poser avec tout autre modèle que le défaut                                      |
+| `IMAGE_EMBEDDING_CACHE_DIR`             | dossier où les poids sont téléchargés une fois (défaut : `tmp/models`)                                                                      |
+| `MISTRAL_IMAGE_EMBED_MODEL`             | identifiant du modèle — **aucune valeur par défaut**                                                                                        |
+| `MISTRAL_IMAGE_EMBED_URL`               | endpoint d'embeddings (défaut : API Mistral) ; permet un déploiement privé du modèle                                                        |
+| `SEARCH_IMAGE_TEXT_WEIGHT`              | poids du texte qui affine une photo (0,35)                                                                                                  |
+| `SEARCH_IMAGE_SCORE_THRESHOLD`          | score minimal d'un résultat (0 : pas de seuil)                                                                                              |
+| `IMAGE_EMBEDDING_SCORE_MEAN` / `_SIGMA` | distribution des scores bruts, pour le recalage Meilisearch                                                                                 |
+| `AI_VISION_ENABLED`                     | description de la photo (mots-clés et filtres déduits)                                                                                      |
+
+⚠️ **État au 2026-12-04** : l'exposition de Mistral Multimodal Embed par l'API hébergée n'a pas pu être confirmée dans la documentation officielle. Le pilote Mistral n'a jamais été exécuté contre l'API réelle (format de l'entrée image supposé). La similarité est donc livrée **éteinte** : en production, la recherche par image fonctionne en mode `keywords`. Avant de l'activer : confirmer le modèle et son format d'entrée, puis mesurer les scores (`search:evaluate`) pour fixer distribution et seuil — un second embedder a sa propre distribution, sans rapport avec celle du texte.
+
+### Modèle local (`IMAGE_EMBEDDING_PROVIDER=local`)
+
+Le pilote `LocalImageEmbeddingProvider` exécute un modèle ouvert image + texte **dans le processus Node** (bibliothèque `@huggingface/transformers`, format ONNX, CPU) : aucune photo ni aucun texte ne sort de l'infrastructure pour le calcul des vecteurs, et il n'y a ni clé ni appel payant. Le modèle retenu est **SigLIP 2** (`onnx-community/siglip2-base-patch16-224-ONNX`, licence Apache 2.0, multilingue, 768 dimensions) : le texte qui affine une photo passe par le même modèle, donc « photo + mots en allemand » fonctionne sans traduction.
+
+- **Découpage** : `LocalImageEmbeddingRuntime` (classe abstraite : `embedImage`, `embedText`) liée à `SiglipImageEmbeddingRuntime`, qui charge le modèle **à la première demande** (jamais au démarrage) ; le pilote normalise les vecteurs, vérifie leur dimension et convertit toute erreur en `ImageEmbeddingFailedError` (repli sur les mots-clés, comme pour Mistral).
+- **Texte en minuscules** (`localImageQueryText`) : le modèle a été entraîné sur du texte en minuscules ; sans cela, un nom allemand avec majuscule rate sa cible (mesuré : 14 requêtes sur 14 après mise en minuscules).
+- **Précision** : tour texte quantifiée (`q8`), tour image en `fp32` (c'est la combinaison mesurée ; les autres précisions n'ont pas été comparées sur un catalogue réel).
+- **Mesuré le 5 décembre 2026** (4 cœurs, CPU) : environ 155 ms par image, 20 ms par texte, 1,4 Go de mémoire résidente une fois le modèle chargé, 660 Mo de poids sur disque ; la dépendance ajoute environ 430 Mo à l'image Docker.
+- **Révision épinglée** (`LOCAL_IMAGE_EMBED_REVISION`, défaut : le commit Hugging Face mesuré ici) : si le dépôt du modèle change, les vecteurs ne bougent pas. Changer de révision, c'est changer de modèle (`search:embed-images` puis `search:reindex`).
+- **Image démesurée refusée** : le nombre de pixels est lu dans l'en-tête, sans décoder ; au-delà de 50 mégapixels (`LOCAL_IMAGE_MAX_PIXELS`) ou si l'en-tête est illisible, pas de vecteur (repli sur les mots-clés).
+- **Poids** : téléchargés depuis `huggingface.co` au premier usage dans `IMAGE_EMBEDDING_CACHE_DIR`. Ce dossier doit survivre aux redémarrages (ou être rempli à la construction de l'image), sinon chaque instance retélécharge 660 Mo.
+
+**Limites connues, à lever avant d'activer en production** :
+
+- aucune mesure sur de vraies photos de produits : les fiches de démo n'ont pas d'image. Le test du vrai modèle (`tests/unit/siglip_image_embedding_runtime.spec.ts`, lancé seulement avec `IMAGE_EMBEDDING_MODEL_TEST=1`) vérifie la dimension, la norme et qu'un texte se rapproche de l'image qu'il décrit, pas la qualité du classement du catalogue ;
+- distribution des scores non mesurée : pas de recalage ni de seuil (`IMAGE_EMBEDDING_SCORE_MEAN` / `_SIGMA` absents, `SEARCH_IMAGE_SCORE_THRESHOLD` = 0) ;
+- l'application web **et** le worker chargent chacun le modèle (le web pour la photo et le texte du visiteur, le worker pour le catalogue) : compter 1,4 Go de plus par processus ;
+- le premier texte qui affine une photo après un démarrage attend le chargement du modèle et dépasse le délai court de l'appel : cette recherche-là se fait sur la photo seule ;
+- la **description** de la photo en mots-clés (`AI_VISION_ENABLED`, le repli) passe toujours par Claude ou Mistral : pour qu'aucune photo ne sorte, la laisser éteinte.
+
+### Interface
+
+- **Bouton appareil photo** dans la barre (variantes barre du haut et plein écran mobile) : il ouvre un panneau — zone de dépôt, « Choisir une photo », « Prendre une photo » sur mobile (`capture="environment"`). Déposer une image sur la barre lance aussi l'envoi. Pas de coller.
+- **Accès** (prop partagée `imageSearchAccess`) : `off` (fonction indisponible ou e-mail non vérifié : pas de bouton), `login` (visiteur anonyme : le bouton invite à se connecter), `enabled`.
+- **Pastille « photo »** sous la barre, avec une miniature fabriquée dans le navigateur et gardée en `sessionStorage` : elle ne vient jamais du serveur, qui n'a pas la photo. Les miniatures sont rangées **par jeton** (5 au plus) : la pastille montre celle du jeton de l'URL, ou une icône générique ; rien n'est écrit avant que l'envoi ait abouti. La retirer enlève `image` de l'URL.
+- **Bandeau** du catalogue selon le mode (prop `imageSearch` : `active`, `mode`, `expired`).
+
+### Journal et données personnelles
+
+Une recherche attachée à une photo est journalisée avec la source `catalogue_image` (mode `semantic` par similarité, même sans terme) ; le jeton de session n'est jamais enregistré. Avec le pilote `local`, la photo ne quitte pas l'application pour le calcul du vecteur (elle n'est transmise au prestataire d'IA que si `AI_VISION_ENABLED` est allumé, ou avec le pilote `mistral`) et n'est pas conservée ; seul son vecteur — non réversible en image — est gardé une heure. La mention affichée dans le panneau d'envoi le dit.
+
+### Jeu de requêtes image
+
+`search:evaluate` rejoue, en plus du jeu texte, des requêtes de famille `image` : celles du jeu versionné (un texte projeté dans l'espace des images, `img-texte-*`) et, dérivées de l'index, une requête par fiche qui a une image vectorisée — elle doit se retrouver **elle-même** dans les 3 premières (`img-self-<slug>` ; pas forcément en tête, deux fiches pouvant partager une photo). Un texte que le fournisseur ne vectorise pas est ignoré, le rapport sort quand même. Leurs scores sont affichés : c'est la mesure de la distribution de l'embedder `image`. Elles sont ignorées tant que la similarité est éteinte ou que les fiches attendues n'ont pas d'image vectorisée (le seed n'a pas de photos).
 
 ## Tests
 
+- Lot 3 (recherche par image) : `tests/unit/{vectors,image_search_helper,image_embedding_helper,image_embedding_providers,siglip_image_embedding_runtime,embeddings_activation,claude_image_description_provider,mistral_image_description_provider}.spec.ts` ; `tests/functional/image_search.spec.ts` (route, sessions, catalogue par vecteur, image + texte, journal) et `tests/functional/image_embedding.spec.ts` (vectorisation du catalogue, job, commande, documents d'index, évaluation) — fournisseurs remplacés par `FakeImageEmbeddingProvider` et `FakeImageDescriptionProvider`, moteur par `FakeSearchEngine` (`vectorRequests`) ; composants et parcours navigateur : `tests/inertia/` et `tests/browser/search/image_search.spec.ts`.
+- Demandes vagues : `tests/unit/search_interpretation.spec.ts` (groupe « demandes vagues »), `tests/functional/search_interpretation.spec.ts`, `tests/inertia/search_expansion_notice.spec.ts`, `tests/browser/search/vague_query.spec.ts`.
+- Lot 2 (langage naturel, zéro résultat, suggestions) : `tests/unit/{search_interpretation,search_chips,search_fallback_helper,recent_searches,async_helpers,search_interpretation_cache,claude_search_query_interpreter,mistral_search_query_interpreter}.spec.ts` ; `tests/functional/{product_ceiling_filters,search_interpretation,search_fallback,search_suggestions}.spec.ts` (services contre PostgreSQL avec `FakeSearchEngine`, modèle remplacé par `FakeSearchQueryInterpreter`) ; `tests/inertia/{search_filter_chips,search_suggestions_panel,search_empty_state}.spec.ts` ; parcours `tests/browser/search/{natural_language,zero_results,suggestions}.spec.ts`.
+- Barre de recherche : `tests/unit/{search_bar,catalogue_filters,product_search_params,search_events_helper,search_synonyms,search_document}.spec.ts` (helpers purs), `tests/functional/{search_preview,search_synonyms,catalogue_marking_facet}.spec.ts`, `tests/inertia/{search_box,global_search_bar,catalogue_toolbar}.spec.ts`, et le parcours complet dans `tests/browser/search/global_search.spec.ts` (aperçu, frappe en direct, tri, mobile, page d'accueil).
 - `tests/functional/search_indexing.spec.ts` : documents (noms par langue, facettes `attributeValueIds`, **facettes aplaties par slug** avec couleur famille déduite de la nuance, texte vectorisé), retrait des produits invisibles ou supprimés, idempotence, archivage et modération, réindexation par lots, déclencheurs — avec un moteur factice.
 - `tests/unit/meilisearch_engine.spec.ts` : le pilote contre un `fetch` simulé (création de l'index et de ses réglages une seule fois, tâche en échec, reconstruction par index temporaire et échange, requête hybride et filtre ET, **distributions de facettes** — `facets` + `limit: 0` + lecture de `facetDistribution` —, configuration de l'embedder `rest`).
 - `tests/functional/catalogue_facet_bar.spec.ts` : dérivation des slugs filtrables depuis `category_attributes.is_filter` (`FilterableFacetsService`) ; barre de filtres par catégorie (`CatalogueFacetBarService`) — attributs résolus (propres + hérités), facettes demandées au moteur, fusion des compteurs, repli sans compteur (moteur inerte ou injoignable).

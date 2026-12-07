@@ -242,11 +242,6 @@ export interface ProductAttributeValueType {
 }
 
 /**
- * Tri du catalogue : défaut par slug ; `price_asc` par prix du premier palier.
- */
-export type ProductSort = 'price_asc'
-
-/**
  * Filtres du catalogue public. `attributeValueIds` combine les facettes en
  * ET fiable (un produit doit porter *toutes* les valeurs sélectionnées).
  */
@@ -259,6 +254,12 @@ export type ProductDirectoryFilters = {
   // combinée en ET fiable (le produit doit porter *tous* les labels cochés).
   // Vide = pas de filtre certifications.
   certificationIds: number[]
+  // Techniques de marquage : facette transverse, combinée en ET fiable (le
+  // produit doit proposer *toutes* les techniques cochées). Vide = pas de filtre.
+  markingTechniqueIds: number[]
+  // Fournisseurs : facette transverse. Un produit n'a qu'un fournisseur, donc les
+  // fournisseurs cochés se combinent en OU. Vide = pas de filtre fournisseur.
+  supplierIds: number[]
   // Provenance à 3 états (écart 9) : les zones cochées se combinent en OU
   // (France OU Europe). Vide = pas de filtre de provenance.
   originZones: OriginZone[]
@@ -281,7 +282,39 @@ export type ProductDirectoryFilters = {
   // Filtre dérivé « Éco-responsable » (écart 4) : ne garde que les produits
   // `is_eco`. `false` = pas de filtre éco.
   ecoOnly: boolean
+  // Plafonds libres (lot 2 de la recherche) : « moins de 2 € », « à partir de 50
+  // pièces », « livré sous 10 jours ». Bornes **incluses**, `null` = pas de plafond.
+  // Posés par l'interprétation de la requête ou par l'URL ; indépendants des
+  // tranches à buckets (`priceBuckets`, `moqBuckets`), avec lesquelles ils se
+  // combinent en ET.
+  priceMax: number | null
+  moqMax: number | null
+  leadTimeMax: number | null
+  // Recherche par image (lot 3) : jeton de la session (`image=<uuid>` dans l'URL)
+  // qui porte le vecteur de la photo envoyée. Ce n'est pas un filtre : il désigne
+  // ce qu'on cherche, comme `search`. `null` = pas de photo.
+  imageSearchId: string | null
+  /**
+   * Phrase d'origine d'une demande vague élargie à des noms de produits (lot 3 de
+   * la recherche) : ce n'est pas un filtre, seulement de quoi l'afficher et y revenir.
+   */
+  expandedFrom: string | null
 }
+
+/**
+ * Plus grand plafond accepté : au-delà, la valeur n'a pas de sens métier et
+ * déborderait les colonnes entières de PostgreSQL (`min_quantity`,
+ * `lead_time_days`). Une valeur supérieure est ignorée.
+ */
+export const CATALOGUE_CEILING_MAX = 1_000_000_000
+
+/** Plafonds libres du catalogue : prix du premier palier, MOQ, délai de production (jours). */
+export const CATALOGUE_CEILING_FILTERS = ['priceMax', 'moqMax', 'leadTimeMax'] as const
+
+export type CatalogueCeilingFilter = (typeof CATALOGUE_CEILING_FILTERS)[number]
+
+/** Les plafonds libres d'une recherche, tels que les portent filtres d'URL et filtre du moteur. */
+export type CatalogueCeilings = Record<CatalogueCeilingFilter, number | null>
 
 /**
  * Facettes exposées à la barre de filtres : catégories disponibles + attributs

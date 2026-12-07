@@ -19,7 +19,7 @@ import {
   type DemandTargetRow,
   type DemandTrendRow,
 } from '#shared/types/admin_demand'
-import type { SearchEventMode } from '#shared/types/search_event'
+import { SEARCH_EVENT_EXPANDED_FROM_KEY, type SearchEventMode } from '#shared/types/search_event'
 import type { DbQuery } from '#shared/types/database'
 
 /** Langue de repli des libellés de catégorie quand la langue de l'écran manque. */
@@ -254,6 +254,8 @@ export default class AdminDemandService {
     const rows = await this.searches(filters)
       .whereRaw("jsonb_typeof(se.filters) = 'object'")
       .joinRaw('cross join lateral jsonb_object_keys(se.filters) as filter')
+      // La phrase d'origine d'une recherche élargie est rangée là sans être un filtre.
+      .whereRaw('filter <> ?', [SEARCH_EVENT_EXPANDED_FROM_KEY])
       .select('filter', db.raw('count(*)::int as searches'))
       .groupBy('filter')
       .orderBy('searches', 'desc')

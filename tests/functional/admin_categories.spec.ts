@@ -1,4 +1,5 @@
 import { test } from '@japa/runner'
+import app from '@adonisjs/core/services/app'
 import CategorySeeder from '#database/seeders/category_seeder'
 import DemoCategorySeeder from '#database/seeders/demo_category_seeder'
 import { OrganizationFactory } from '#database/factories/organization_factory'
@@ -8,6 +9,7 @@ import Category from '#models/category'
 import AdminAuditLog from '#models/admin_audit_log'
 import { CategoryFactory } from '#database/factories/category_factory'
 import CategoryTranslation from '#models/category_translation'
+import SearchSyncService from '#services/search_sync_service'
 import { createMember, joinOrganization } from '#tests/utils/organizations'
 import { useDatabase } from '#tests/utils/setup'
 import type { RoleSlug } from '#shared/types/role'
@@ -596,5 +598,87 @@ test.group('Administration des catégories — réordonnancement', (group) => {
     await a.refresh()
     assert.equal(a.position, 0)
     assert.lengthOf(await AdminAuditLog.query().where('action', 'category.reordered'), 0)
+  })
+})
+
+// ─────────────────────────────────────────────────────────────────────────────
+// queueSettings : rafraichissement des synonymes de l'index
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Cree un espion pour SearchSyncService qui enregistre les appels.
+ */
+function createSearchSyncSpy() {
+  const calls = {
+    queueProduct: [] as number[],
+    queueOrganization: [] as number[],
+    queueSettings: 0,
+  }
+  const spy = {
+    queueProduct: async (productId: number) => {
+      calls.queueProduct.push(productId)
+    },
+    queueOrganization: async (organizationId: number) => {
+      calls.queueOrganization.push(organizationId)
+    },
+    queueSettings: async () => {
+      calls.queueSettings++
+    },
+  } as unknown as SearchSyncService
+  return { spy, calls }
+}
+
+test.group('Administration des categories - queueSettings', (group) => {
+  useDatabase(group)
+
+  test("creation d'une categorie declenche queueSettings", async ({ client, assert }) => {
+    const admin = await platformAdmin()
+    const { spy, calls } = createSearchSyncSpy()
+    app.container.swap(SearchSyncService, () => spy)
+
+    try {
+      const response = await client
+        .post('/fr/admin/categories')
+        .withInertia()
+        .withCsrfToken()
+        .loginAs(admin)
+        .json({
+          slug: 'queuetest-cat',
+          parentId: null,
+          sourceLocale: 'fr',
+          translations: { fr: { name: 'Test Create' } },
+        })
+
+      response.assertStatus(200)
+      assert.equal(calls.queueSettings, 1, 'queueSettings doit etre appele a la creation')
+    } finally {
+      app.container.restore(SearchSyncService)
+    }
+  })
+
+  test("mise a jour d'une categorie declenche queueSettings", async ({ client, assert }) => {
+    const admin = await platformAdmin()
+    const category = await CategoryFactory.merge({ slug: 'queuetest-update' }).create()
+    await CategoryTranslation.create({ categoryId: category.id, locale: 'fr', name: 'Original' })
+
+    const { spy, calls } = createSearchSyncSpy()
+    app.container.swap(SearchSyncService, () => spy)
+
+    try {
+      const response = await client
+        .patch(`/fr/admin/categories/${category.id}`)
+        .withInertia()
+        .withCsrfToken()
+        .loginAs(admin)
+        .json({
+          synonyms: ['nouveau'],
+          translations: { fr: { name: 'Modifie' } },
+        })
+
+      response.assertStatus(200)
+      assert.equal(calls.queueSettings, 1, 'queueSettings doit etre appele a la mise a jour')
+    } finally {
+      app.container.restore(SearchSyncService)
+    }
   })
 })

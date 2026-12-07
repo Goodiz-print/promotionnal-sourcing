@@ -254,6 +254,32 @@ export interface Registry {
       rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/products_controller').default['show']>>>
     }
   }
+  'search.preview': {
+    methods: ["GET","HEAD"]
+    pattern: '/:locale/search/preview'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { locale: ParamValue }
+      query: ExtractQueryForGet<InferInput<(typeof import('#validators/search_preview').searchPreviewValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/search_preview_controller').default['show']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/search_preview_controller').default['show']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/search_preview_controller').default['show']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
+  'search.suggestions': {
+    methods: ["GET","HEAD"]
+    pattern: '/:locale/search/suggestions'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { locale: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/search_suggestions_controller').default['show']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/search_suggestions_controller').default['show']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/search_suggestions_controller').default['show']>>>
+    }
+  }
   'ads.click': {
     methods: ["GET","HEAD"]
     pattern: '/:locale/ads/click/:id'
@@ -668,6 +694,19 @@ export interface Registry {
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/dashboard_controller').default['show']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/dashboard_controller').default['show']>>>
       rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/dashboard_controller').default['show']>>>
+    }
+  }
+  'dashboard.widgets.update': {
+    methods: ["PUT"]
+    pattern: '/:locale/dashboard/widgets'
+    types: {
+      body: ExtractBody<InferInput<(typeof import('#validators/dashboard_preference').updateOrganizationDashboardWidgetsValidator)>>
+      paramsTuple: [ParamValue]
+      params: { locale: ParamValue }
+      query: ExtractQuery<InferInput<(typeof import('#validators/dashboard_preference').updateOrganizationDashboardWidgetsValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/dashboard_widgets_controller').default['updateOrganization']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/dashboard_widgets_controller').default['updateOrganization']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/dashboard_widgets_controller').default['updateOrganization']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'organization.settings': {
@@ -1912,10 +1951,23 @@ export interface Registry {
       body: {}
       paramsTuple: [ParamValue]
       params: { locale: ParamValue }
-      query: ExtractQueryForGet<InferInput<(typeof import('#validators/admin_period').adminPeriodValidator)>>
+      query: {}
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/admin/dashboard_controller').default['index']>>>
-      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/admin/dashboard_controller').default['index']>>> | { status: 422; response: { errors: SimpleError[] } }
-      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/admin/dashboard_controller').default['index']>>> | { status: 422; response: { errors: SimpleError[] } }
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/admin/dashboard_controller').default['index']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/admin/dashboard_controller').default['index']>>>
+    }
+  }
+  'admin.dashboard.widgets.update': {
+    methods: ["PUT"]
+    pattern: '/:locale/admin/widgets'
+    types: {
+      body: ExtractBody<InferInput<(typeof import('#validators/dashboard_preference').updateAdminDashboardWidgetsValidator)>>
+      paramsTuple: [ParamValue]
+      params: { locale: ParamValue }
+      query: ExtractQuery<InferInput<(typeof import('#validators/dashboard_preference').updateAdminDashboardWidgetsValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/dashboard_widgets_controller').default['updateAdmin']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/dashboard_widgets_controller').default['updateAdmin']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/dashboard_widgets_controller').default['updateAdmin']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'admin.ads.index': {

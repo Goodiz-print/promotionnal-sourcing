@@ -1,6 +1,6 @@
 import { test } from '@japa/runner'
 import { useBrowserApp } from '#tests/browser/utils/browser_setup'
-import { assertToast, button } from '#tests/browser/utils/pages'
+import { assertToast, button, confirmButton } from '#tests/browser/utils/pages'
 import { createSupplierOrg, createSupplierOrgWithProduct } from '#tests/browser/utils/supplier'
 import { CategoryFactory } from '#database/factories/category_factory'
 
@@ -67,7 +67,7 @@ test.group('Espace fournisseur — Produits', (group) => {
     await page.getByRole('button', { name: 'Supprimer' }).first().click()
 
     // Confirme dans le dialogue modal
-    await page.getByRole('button', { name: 'Supprimer', exact: true }).last().click()
+    await confirmButton(page, 'Supprimer').click()
 
     await assertToast(page, 'Produit supprimé.')
     // Le produit ne doit plus apparaître dans la liste

@@ -1,6 +1,8 @@
 import env from '#start/env'
 import { resolveLlmProvider } from '#shared/helpers/llm'
+import { resolveTranslationEnabled } from '#shared/helpers/translation_activation'
 import type { LlmApiKeys, LlmModels, LlmProvider } from '#shared/types/ai'
+import { SEARCH_INTERPRETATION_TIMEOUT_MS } from '#shared/types/search_interpretation'
 
 const apiKeys: LlmApiKeys = {
   claude: env.get('ANTHROPIC_API_KEY'),
@@ -20,8 +22,10 @@ const MODELS: Record<LlmProvider, LlmModels> = {
   mistral: {
     translation: env.get('MISTRAL_TRANSLATION_MODEL', 'mistral-small-latest'),
     vision: env.get('MISTRAL_VISION_MODEL', 'pixtral-12b-latest'),
-    // Quelques mots-clés suffisent : réponse courte.
-    visionMaxTokens: 200,
+    // Quelques mots-clés et identifiants de filtres : réponse courte.
+    visionMaxTokens: 300,
+    search: env.get('MISTRAL_SEARCH_MODEL', 'mistral-small-latest'),
+    searchMaxTokens: 400,
   },
   claude: {
     translation: env.get('CLAUDE_TRANSLATION_MODEL', 'claude-haiku-5-5'),
@@ -29,6 +33,10 @@ const MODELS: Record<LlmProvider, LlmModels> = {
     // La réflexion du modèle compte dans le plafond : il faut de la marge au-delà
     // des quelques mots-clés, sinon la réponse est coupée avant le texte.
     visionMaxTokens: 2000,
+    // Modèle rapide : l'acheteur attend sa recherche (délai de 3 s). Même marge
+    // pour la réflexion que la vision.
+    search: env.get('CLAUDE_SEARCH_MODEL', 'claude-haiku-5-5'),
+    searchMaxTokens: 2000,
   },
 }
 
@@ -54,7 +62,8 @@ const aiConfig = {
    * de modèle, ou bumper la version du prompt, force la retraduction.
    */
   translation: {
-    enabled: env.get('AI_TRANSLATION_ENABLED', false),
+    // Active par défaut, sauf en test (CI) : `resolveTranslationEnabled`.
+    enabled: resolveTranslationEnabled(env.get('AI_TRANSLATION_ENABLED'), env.get('NODE_ENV')),
     model: MODELS[provider].translation,
     promptVersion: 1,
     // Plafond de sortie d'un appel : les 31 langues cibles d'une fiche tiennent dans
@@ -86,6 +95,20 @@ const aiConfig = {
     // Appel fait pendant une requête HTTP : un fournisseur muet ne doit pas la figer.
     // Appliqué par le driver Claude (délai court, aucun réessai).
     timeoutMs: 20_000,
+  },
+
+  /**
+   * Interprétation des requêtes de recherche en langage naturel (lot 2) : à la
+   * validation de la barre, le modèle extrait des filtres (prix, MOQ, délai,
+   * provenance, catégorie…) de la phrase. Désactivée par défaut ; sans clé du
+   * fournisseur actif elle reste indisponible. Passé `timeoutMs`, la recherche
+   * simple prend le relais.
+   */
+  search: {
+    enabled: env.get('AI_SEARCH_INTERPRETATION_ENABLED', false),
+    model: MODELS[provider].search,
+    maxTokens: MODELS[provider].searchMaxTokens,
+    timeoutMs: SEARCH_INTERPRETATION_TIMEOUT_MS,
   },
 }
 

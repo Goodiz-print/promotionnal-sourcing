@@ -5,6 +5,7 @@ import CategoryTranslation from '#models/category_translation'
 import AdminAuditService from '#services/admin_audit_service'
 import TranslationQueueService from '#services/translation_queue_service'
 import TranslationBackfillService from '#services/translation_backfill_service'
+import SearchSyncService from '#services/search_sync_service'
 import { missingSourceTranslation } from '#exceptions/translation_errors'
 import { compareSiblingCategories, orderCategoriesAsTree } from '#shared/helpers/category_tree'
 import { CONTENT_LOCALES } from '#shared/types/i18n'
@@ -27,7 +28,8 @@ export default class CategoryService {
   constructor(
     private translationQueue: TranslationQueueService,
     private audit: AdminAuditService,
-    private backfill: TranslationBackfillService
+    private backfill: TranslationBackfillService,
+    private searchSync: SearchSyncService
   ) {}
 
   /**
@@ -180,6 +182,8 @@ export default class CategoryService {
     })
 
     await this.translationQueue.queue('category', category.id, data.sourceLocale)
+    // Les noms et synonymes de categorie alimentent la map de synonymes de l'index.
+    await this.searchSync.queueSettings()
     return category
   }
 
@@ -232,6 +236,8 @@ export default class CategoryService {
     })
 
     await this.translationQueue.queue('category', category.id, sourceLocale)
+    // Les noms et synonymes de categorie alimentent la map de synonymes de l'index.
+    await this.searchSync.queueSettings()
     return category
   }
 

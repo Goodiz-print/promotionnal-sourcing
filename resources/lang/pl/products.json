@@ -2,8 +2,6 @@
   "index": {
     "title": "Katalog produktów",
     "subtitle": "Wyszukuj i filtruj produkty promocyjne europejskich dostawców.",
-    "searchLabel": "Wyszukiwanie",
-    "searchPlaceholder": "Nazwa, materiał, kolor…",
     "category": "Kategoria",
     "allCategories": "Wszystkie kategorie",
     "madeInEurope": "Wyprodukowano w Europie",
@@ -53,7 +51,25 @@
     "filtersTitle": "Filtry",
     "reset": "Resetuj",
     "quickFilters": "Szybkie filtry",
-    "emptyHint": "Poszerz kryteria lub zresetuj filtry."
+    "emptyHint": "Poszerz kryteria lub zresetuj filtry.",
+    "sort": {
+      "label": "Sortuj według",
+      "relevance": "Trafność",
+      "price_asc": "Cena rosnąco",
+      "price_desc": "Cena malejąco",
+      "newest": "Nowości",
+      "moq_asc": "Minimalna ilość"
+    },
+    "filtersButton": "{count, plural, =0 {Filtry} other {Filtry (#)}}",
+    "closeFilters": "Zamknij filtry",
+    "marking": {
+      "title": "Techniki znakowania"
+    },
+    "supplier": {
+      "title": "Dostawca",
+      "search": "Szukaj dostawcy",
+      "empty": "Brak pasujących dostawców."
+    }
   },
   "show": {
     "backToCatalogue": "Powrót do katalogu",
@@ -235,6 +251,18 @@
     "disabled": "Wyszukiwanie po obrazie jest obecnie niedostępne.",
     "invalid": "Ten plik nie jest obrazem, który można użyć.",
     "failed": "Nie udało się przeanalizować tego zdjęcia. Spróbuj ponownie lub wpisz zapytanie.",
-    "privacy": "Serwer nie przechowuje zdjęcia; analizuje je nasz dostawca AI."
+    "privacy": "Zdjęcie nie jest przechowywane: analizuje je nasz dostawca AI, a jedynie cyfrowy odcisk (którego nie da się zamienić z powrotem w obraz) jest przechowywany przez godzinę, aby zawęzić Twoje wyszukiwanie.",
+    "drop": "Przeciągnij zdjęcie tutaj",
+    "choose": "Wybierz zdjęcie",
+    "capture": "Zrób zdjęcie",
+    "loginPrompt": "Zaloguj się, aby wyszukiwać na podstawie zdjęcia.",
+    "chip": "Zdjęcie",
+    "removeChip": "Usuń zdjęcie z wyszukiwania",
+    "similarity": "Wyniki wizualnie podobne do Twojego zdjęcia. Wpisz tekst lub użyj filtrów, aby zawęzić wyniki.",
+    "expired": "To wyszukiwanie po zdjęciu wygasło. Wyślij zdjęcie ponownie, aby je wznowić."
+  },
+  "searchExpansion": {
+    "notice": "Wyszukiwanie rozszerzone na: {terms}.",
+    "revert": "Wróć do „{query}”"
   }
 }

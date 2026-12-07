@@ -5,6 +5,7 @@ import IndexProductJob from '#jobs/index_product_job'
 import IndexOrganizationProductsJob from '#jobs/index_organization_products_job'
 import IndexSupplierProductsJob from '#jobs/index_supplier_products_job'
 import RefreshSearchSettingsJob from '#jobs/refresh_search_settings_job'
+import EmbedProductImagesJob from '#jobs/embed_product_images_job'
 
 /**
  * Point d'entree des ecritures qui changent ce que l'index doit contenir : met
@@ -37,6 +38,19 @@ export default class SearchSyncService {
   }
 
   /**
+   * Met en queue la vectorisation des images du produit (similarite visuelle,
+   * ADR 0007). No-op tant que `IMAGE_EMBEDDING_ENABLED` est eteint.
+   */
+  async queueImageEmbeddings(productId: number): Promise<void> {
+    if (!searchConfig.imageEmbedder.enabled) return
+    try {
+      await EmbedProductImagesJob.dispatch({ productId })
+    } catch (error) {
+      logger.warn({ err: error, productId }, 'failed to queue product image embeddings')
+    }
+  }
+
+  /**
    * Met en queue la synchronisation de tous les produits d'une fiche
    * fournisseur (rattachement ou detachement de son organisation, #231).
    */
@@ -51,8 +65,10 @@ export default class SearchSyncService {
 
   /**
    * Met en queue le rafraichissement des reglages de l'index (attributs
-   * filtrables). A appeler quand `is_filter` d'un pivot categorie-attribut
-   * change.
+   * filtrables, synonymes). A appeler quand :
+   * - `is_filter` d'un pivot categorie-attribut change ;
+   * - un synonyme ou un nom alimentant la map de synonymes change (categorie,
+   *   valeur d'attribut, certification, technique de marquage).
    */
   async queueSettings(): Promise<void> {
     if (!searchConfig.enabled) return
