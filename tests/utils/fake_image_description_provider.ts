@@ -31,13 +31,21 @@ export function useFakeImageDescription(group: Group): {
   const state = { provider: new FakeImageDescriptionProvider() }
 
   group.each.setup(() => {
-    const previous = { enabled: aiConfig.vision.enabled, apiKey: aiConfig.mistral.apiKey }
+    const previous = {
+      enabled: aiConfig.vision.enabled,
+      provider: aiConfig.provider,
+      apiKey: aiConfig.mistral.apiKey,
+    }
     state.provider = new FakeImageDescriptionProvider()
     aiConfig.vision.enabled = true
+    // Fournisseur imposé : déduit des clés de `.env` au chargement, il vaut
+    // `claude` sur un poste sans clé Mistral, et la clé posée ici ne compterait pas.
+    aiConfig.provider = 'mistral'
     aiConfig.mistral.apiKey = 'test-key'
     app.container.swap(ImageDescriptionProvider, () => state.provider)
     return () => {
       aiConfig.vision.enabled = previous.enabled
+      aiConfig.provider = previous.provider
       aiConfig.mistral.apiKey = previous.apiKey
       app.container.restore(ImageDescriptionProvider)
     }
