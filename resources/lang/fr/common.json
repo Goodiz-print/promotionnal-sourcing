@@ -58,5 +58,9 @@
   "choices": {
     "search": "Rechercher…",
     "noResults": "Aucun résultat"
+  },
+  "passwordVisibility": {
+    "show": "Afficher le mot de passe",
+    "hide": "Masquer le mot de passe"
   }
 }
