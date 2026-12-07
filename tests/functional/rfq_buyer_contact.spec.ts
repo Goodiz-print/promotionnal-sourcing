@@ -34,7 +34,12 @@ const AGENCY = {
   country: 'FR',
 }
 
-const AUTHOR = { firstName: 'Alice', lastName: 'Martin', email: 'alice@zorglub.test' }
+// Prénom et nom introuvables dans les données de faker : les tests d'anonymat
+// cherchent ces chaînes dans toute la réponse, où figure aussi le fournisseur
+// connecté, au nom aléatoire (un « Martin » ou une « Alice » y faisait échouer
+// le test au hasard).
+const AUTHOR = { firstName: 'Zéphyrine', lastName: 'Zorglubienne', email: 'alice@zorglub.test' }
+const AUTHOR_NAME = `${AUTHOR.firstName} ${AUTHOR.lastName}`
 
 interface Scenario {
   buyer: Organization
@@ -152,7 +157,7 @@ async function sendFromCart(client: ApiClient, { supplier }: Scenario, member: U
 
 const EXPECTED_CONTACT = {
   agencyName: AGENCY.name,
-  requesterName: 'Alice Martin',
+  requesterName: AUTHOR_NAME,
   email: AGENCY.email,
   phone: AGENCY.phone,
   addressLines: ['12 rue des Lilas', '75011 Paris', 'France'],
@@ -181,7 +186,13 @@ test.group('Coordonnées de l’agence — écran fournisseur', (group) => {
     const { response, rfq: props } = await detailProps(client, ctx, rfq.id)
 
     assert.isNull(props.buyerContact)
-    const secrets = [AGENCY.email, AGENCY.phone, AGENCY.addressLine1, 'Alice', 'Martin']
+    const secrets = [
+      AGENCY.email,
+      AGENCY.phone,
+      AGENCY.addressLine1,
+      AUTHOR.firstName,
+      AUTHOR.lastName,
+    ]
     secrets.forEach((secret) => assert.notInclude(response.text(), secret))
   })
 
@@ -276,7 +287,7 @@ test.group('Coordonnées de l’agence — mails de demande et de relance', (gro
     assert.lengthOf(data, 1)
     assert.isNull(data[0].buyerContact)
     const payload = JSON.stringify(data[0])
-    const secrets = [AGENCY.email, AGENCY.phone, AGENCY.addressLine1, 'Alice']
+    const secrets = [AGENCY.email, AGENCY.phone, AGENCY.addressLine1, AUTHOR.firstName]
     secrets.forEach((secret) => assert.notInclude(payload, secret))
   })
 

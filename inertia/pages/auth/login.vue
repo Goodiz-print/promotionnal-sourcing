@@ -37,7 +37,7 @@ function submit() {
         id="email"
         v-model="form.email"
         type="email"
-        autocomplete="username"
+        autocomplete="username webauthn"
         :label="t('auth.fields.email')"
         :error="form.errors.email"
       />

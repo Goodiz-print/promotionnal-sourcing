@@ -1,4 +1,4 @@
-import type { CDPSession } from 'playwright'
+import type { BrowserContext, CDPSession } from 'playwright'
 
 /**
  * Helpers d'authentification partagés entre les specs navigateur du domaine
@@ -36,4 +36,19 @@ export async function enableVirtualAuthenticator(
     },
   })) as { authenticatorId: string }
   return result.authenticatorId
+}
+
+/**
+ * Simule un navigateur sans saisie automatique des passkeys (« conditional UI ») :
+ * la page de login ne propose alors la passkey que via son bouton. À appeler
+ * avant la navigation, le script s'appliquant aux pages chargées ensuite.
+ *
+ * Utile pour tester le bouton : l'authentificateur virtuel de Chromium répond
+ * sinon tout seul à la saisie automatique dès l'arrivée sur la page.
+ */
+export async function disablePasskeyAutofill(context: BrowserContext): Promise<void> {
+  // Script en texte : la config TypeScript des tests n'inclut pas les types du DOM.
+  await context.addInitScript({
+    content: 'PublicKeyCredential.isConditionalMediationAvailable = async () => false',
+  })
 }
