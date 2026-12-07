@@ -41,6 +41,22 @@ test.group('KeepFlashMiddleware', () => {
     assert.deepEqual(calls, { commit: 0, reflash: 0 })
   })
 
+  test('requête de fond : le message flash est remis avant la suite du traitement', async ({
+    assert,
+  }) => {
+    // Magasin en mémoire : une redirection lue pendant que la requête de fond
+    // est en cours (flux `/__transmit/events`) doit encore y trouver le message.
+    const flash = { success: 'Profil mis à jour' }
+    const { ctx, values } = fakeContext('/__transmit/events', { auth: 3 }, flash)
+    let duringRequest: unknown
+
+    await new KeepFlashMiddleware().handle(ctx, async () => {
+      duringRequest = structuredClone(values)
+    })
+
+    assert.deepEqual(duringRequest, { auth: 3, __flash__: flash })
+  })
+
   test('requête de fond qui change la session : enregistrée, messages flash reconduits', async ({
     assert,
   }) => {
