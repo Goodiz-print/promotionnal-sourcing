@@ -30,6 +30,8 @@ const destroy = vi.fn()
 const supported = ref(true)
 const register = vi.fn()
 const authenticate = vi.fn()
+const autofill = vi.fn()
+const cancel = vi.fn()
 
 vi.mock('@inertiajs/vue3', () => ({
   usePage: () => ({ props: { locale: 'fr', supportedLocales: ['fr', 'en'], translations } }),
@@ -49,7 +51,7 @@ vi.mock('~/client', () => ({
     `/fr/${name}${params?.id ? `/${params.id}` : ''}`,
 }))
 vi.mock('~/composables/use_passkey', () => ({
-  usePasskey: () => ({ supported, register, authenticate }),
+  usePasskey: () => ({ supported, register, authenticate, autofill, cancel }),
 }))
 
 const { default: PasskeysSection } = await import('~/components/account/passkeys_section.vue')
@@ -67,6 +69,8 @@ const passkey: PasskeyType = {
 beforeEach(() => {
   vi.clearAllMocks()
   supported.value = true
+  // Par défaut, la saisie automatique reste sans réponse (aucune passkey choisie).
+  autofill.mockResolvedValue(null)
 })
 
 describe('account/passkeys_section', () => {
@@ -153,7 +157,10 @@ describe('auth/passkey_login', () => {
     await flushPromises()
 
     expect(authenticate).toHaveBeenCalledWith('/fr/passkey.login.options')
-    expect(post).toHaveBeenCalledWith('/fr/passkey.login?redirect=%2Ffr%2Fsuppliers')
+    expect(post).toHaveBeenCalledWith(
+      '/fr/passkey.login?redirect=%2Ffr%2Fsuppliers',
+      expect.any(Object)
+    )
   })
 
   it('affiche une erreur si la cérémonie échoue', async () => {
@@ -165,5 +172,65 @@ describe('auth/passkey_login', () => {
 
     expect(post).not.toHaveBeenCalled()
     expect(wrapper.text()).toContain('Connexion impossible.')
+  })
+
+  it('lance la saisie automatique au montage et poste la passkey choisie', async () => {
+    autofill.mockResolvedValue('{"id":"abc"}')
+    mount(PasskeyLogin, { props: { redirect: '/fr/suppliers' } })
+    await flushPromises()
+
+    expect(autofill).toHaveBeenCalledWith('/fr/passkey.login.options')
+    expect(post).toHaveBeenCalledWith(
+      '/fr/passkey.login?redirect=%2Ffr%2Fsuppliers',
+      expect.objectContaining({ onError: expect.any(Function) })
+    )
+  })
+
+  it('relance la saisie automatique quand la connexion est refusée', async () => {
+    autofill.mockResolvedValueOnce('{"id":"abc"}')
+    mount(PasskeyLogin)
+    await flushPromises()
+
+    const { onError } = post.mock.calls[0][1] as { onError: () => void }
+    onError()
+    await flushPromises()
+
+    expect(autofill).toHaveBeenCalledTimes(2)
+  })
+
+  it('ne poste rien tant que la saisie automatique attend', async () => {
+    mount(PasskeyLogin)
+    await flushPromises()
+
+    expect(autofill).toHaveBeenCalledOnce()
+    expect(post).not.toHaveBeenCalled()
+  })
+
+  it("relance la saisie automatique quand l'utilisateur ferme la fenêtre du bouton", async () => {
+    authenticate.mockResolvedValue(null)
+    const wrapper = mount(PasskeyLogin)
+    await flushPromises()
+
+    await wrapper.find('button').trigger('click')
+    await flushPromises()
+
+    expect(autofill).toHaveBeenCalledTimes(2)
+    expect(post).not.toHaveBeenCalled()
+  })
+
+  it('reste silencieux si la saisie automatique échoue', async () => {
+    autofill.mockRejectedValue(new Error('boom'))
+    const wrapper = mount(PasskeyLogin)
+    await flushPromises()
+
+    expect(wrapper.text()).not.toContain('Connexion impossible.')
+  })
+
+  it('abandonne la cérémonie en attente au départ de la page', async () => {
+    const wrapper = mount(PasskeyLogin)
+    await flushPromises()
+
+    wrapper.unmount()
+    expect(cancel).toHaveBeenCalledOnce()
   })
 })
