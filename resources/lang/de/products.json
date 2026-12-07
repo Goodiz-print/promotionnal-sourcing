@@ -106,7 +106,8 @@
       },
       "emptyDescription": "Fügen Sie Ihre Produkte hinzu, damit sie im Katalog erscheinen und in Angebotsanfragen genannt werden können.",
       "noPrice": "Preis auf Anfrage",
-      "priceRange": "{min} – {max}"
+      "priceRange": "{min} – {max}",
+      "references": "{reference} · Lieferantenref. {supplierReference}"
     },
     "create": {
       "title": "Neues Produkt"
@@ -166,7 +167,10 @@
       "outerCartonWidthMm": "Breite Umkarton (mm)",
       "outerCartonHeightMm": "Höhe Umkarton (mm)",
       "outerCartonGrossWeightG": "Bruttogewicht Umkarton (g)",
-      "outerCartonVolumeM3": "Volumen Umkarton (m³)"
+      "outerCartonVolumeM3": "Volumen Umkarton (m³)",
+      "supplierReference": "Lieferantenreferenz",
+      "supplierReferenceHint": "Ihre Referenz für dieses Produkt, eindeutig in Ihrem Katalog. Interne Referenz: {prefix}-[Ihre Referenz]",
+      "internalReferencePreview": "Interne Referenz: {reference}"
     },
     "variants": {
       "title": "Varianten",

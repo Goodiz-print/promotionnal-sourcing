@@ -5,6 +5,7 @@ import AttributeValue from '#models/attribute_value'
 import MarkingTechnique from '#models/marking_technique'
 import Supplier from '#models/supplier'
 import SupplierTranslation from '#models/supplier_translation'
+import SupplierReferencePrefixService from '#services/supplier_reference_prefix_service'
 import ReferenceMatcher from '#shared/helpers/reference_matcher'
 import { MATERIAL_ATTRIBUTE_SLUG } from '#shared/types/certification'
 import type {
@@ -32,14 +33,21 @@ function slugLabel(slug: string): string {
  */
 @inject()
 export default class SupplierReferenceService {
+  constructor(private referencePrefixes: SupplierReferencePrefixService) {}
+
+  /**
+   * Crée ou met à jour la fiche du flux. Le préfixe de référence interne n'est
+   * posé qu'à la création : il reste figé ensuite, même si le nom change.
+   */
   async upsertSupplier(
     identity: SupplierFeedIdentity,
     locale: SupplierFeedLocale
   ): Promise<Supplier> {
-    const supplier = await Supplier.updateOrCreate(
-      { slug: identity.slug },
-      { country: identity.country, website: identity.website, isActive: true }
-    )
+    const columns = { country: identity.country, website: identity.website, isActive: true }
+    const existing = await Supplier.findBy('slug', identity.slug)
+    const supplier = existing
+      ? await existing.merge(columns).save()
+      : await this.referencePrefixes.create(identity.name, { ...columns, slug: identity.slug })
     await SupplierTranslation.updateOrCreate(
       { supplierId: supplier.id, locale },
       { name: identity.name }

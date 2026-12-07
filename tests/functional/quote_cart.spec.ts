@@ -778,6 +778,32 @@ test.group('Panier de devis — options et prix dégressifs', (optionsGroup) => 
     ])
   })
 
+  test('sans variante, le mail donne la référence fournisseur puis l’interne', async ({
+    client,
+    assert,
+  }) => {
+    const { owner } = await buyerWithOwner()
+    const product = await supplierProduct()
+    await product.supplier.organization.merge({ email: 'devis@fournisseur.test' }).save()
+    await addToCart(client, owner, product.id, 100)
+
+    const { mails } = mail.fake()
+    let sent: unknown[]
+    try {
+      await checkout(client, owner, { title: 'Salon 2027' })
+      sent = mails.sent((mailer) => mailer instanceof RfqReceivedNotification)
+    } finally {
+      mail.restore()
+    }
+
+    assert.lengthOf(sent, 1)
+    const { data } = sent[0] as { data: RfqReceivedMailData }
+    assert.equal(
+      data.lines?.[0]?.reference,
+      `${product.supplierReference} (${product.supplier.referencePrefix}-${product.supplierReference})`
+    )
+  })
+
   test('une ligne sans option ni grille ne porte pas de specs', async ({ client, assert }) => {
     const { org, owner } = await buyerWithOwner()
     const [product] = await productsOfTwoSuppliers()

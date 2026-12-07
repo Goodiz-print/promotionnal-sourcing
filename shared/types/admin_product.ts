@@ -63,6 +63,10 @@ export type AdminProductListItem = {
   id: number
   name: string | null
   slug: string
+  /** Référence interne `<PRÉFIXE>-<référence fournisseur>`. */
+  reference: string
+  /** Référence du produit chez le fournisseur. */
+  supplierReference: string
   supplierName: string | null
   supplierOrganizationId: number | null
   categoryName: string | null

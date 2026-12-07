@@ -1,3 +1,4 @@
+import { supplierFacingReference } from '#shared/helpers/product_reference'
 import { inject } from '@adonisjs/core'
 import { urlFor } from '@adonisjs/core/services/url_builder'
 import logger from '@adonisjs/core/services/logger'
@@ -259,7 +260,7 @@ export default class RfqNotificationService {
     const items = await RfqItem.query()
       .select('id', 'name', 'description', 'quantity', 'unit', 'specs', 'productId')
       .where('rfqId', rfq.id)
-      .preload('product', (product) => product.select('id', 'reference'))
+      .preload('product', (product) => product.select('id', 'reference', 'supplierReference'))
       .orderBy('id', 'asc')
 
     return items.map((item) =>
@@ -269,7 +270,10 @@ export default class RfqNotificationService {
         quantity: item.quantity,
         unit: item.unit,
         specs: item.specs,
-        productReference: item.product?.reference ?? null,
+        // Mail lu par le fournisseur : sa référence d'abord, l'interne en repère.
+        productReference: item.product
+          ? supplierFacingReference(item.product.supplierReference, item.product.reference)
+          : null,
       })
     )
   }

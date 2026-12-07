@@ -106,7 +106,8 @@
       },
       "emptyDescription": "Adicione os seus produtos para que apareçam no catálogo e possam ser referidos nos pedidos de orçamento.",
       "noPrice": "Preço sob consulta",
-      "priceRange": "{min} – {max}"
+      "priceRange": "{min} – {max}",
+      "references": "{reference} · ref. fornecedor {supplierReference}"
     },
     "create": {
       "title": "Novo produto"
@@ -166,7 +167,10 @@
       "outerCartonWidthMm": "Largura da caixa de transporte (mm)",
       "outerCartonHeightMm": "Altura da caixa de transporte (mm)",
       "outerCartonGrossWeightG": "Peso bruto da caixa de transporte (g)",
-      "outerCartonVolumeM3": "Volume da caixa de transporte (m³)"
+      "outerCartonVolumeM3": "Volume da caixa de transporte (m³)",
+      "supplierReference": "Referência do fornecedor",
+      "supplierReferenceHint": "A sua referência para este produto, única no seu catálogo. Referência interna: {prefix}-[a sua referência]",
+      "internalReferencePreview": "Referência interna: {reference}"
     },
     "variants": {
       "title": "Variantes",

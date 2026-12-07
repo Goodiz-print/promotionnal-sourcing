@@ -192,7 +192,10 @@ export type ProductType = {
   categoryId: number
   name: string | null
   slug: string
-  reference: string | null
+  /** Référence interne `<PRÉFIXE>-<référence fournisseur>`. */
+  reference: string
+  /** Référence du produit chez le fournisseur. */
+  supplierReference: string
   description: string | null
   // Colonnes decimal serialisees en chaine par Lucid.
   priceMin: string | null
@@ -440,6 +443,11 @@ export type ProductDetailType = ProductType & {
 export type ProductEditType = {
   id: number
   slug: string
+  /** Référence interne (lecture seule, dérivée). */
+  reference: string
+  supplierReference: string
+  /** Préfixe du fournisseur, pour l'aperçu de la référence interne. */
+  referencePrefix: string
   categoryId: number
   priceMin: string | null
   priceMax: string | null
@@ -560,6 +568,8 @@ export interface LocalizedProductContent {
  */
 export interface SupplierProductInput {
   categoryId: number
+  /** Référence du produit chez le fournisseur (base de la référence interne). */
+  supplierReference: string
   sourceLocale: ContentLocale
   translations: Partial<Record<ContentLocale, LocalizedProductContent>>
   priceMin?: number | null
@@ -604,8 +614,19 @@ export interface SupplierProductInput {
  * (`attributeValueIds` absent = facettes conservées). Une seule locale peut être
  * corrigée sans renvoyer le produit.
  */
+/**
+ * Contexte de validation d'un produit fournisseur : fiche fournisseur de l'org
+ * (`null` tant qu'elle n'existe pas) et produit modifié (`null` à la création),
+ * pour le contrôle d'unicité de la référence fournisseur.
+ */
+export interface SupplierProductValidationMeta {
+  supplierId: number | null
+  productId: number | null
+}
+
 export interface SupplierProductUpdateInput {
   categoryId?: number
+  supplierReference?: string
   sourceLocale?: ContentLocale
   translations?: Partial<Record<ContentLocale, Partial<LocalizedProductContent>>>
   priceMin?: number | null

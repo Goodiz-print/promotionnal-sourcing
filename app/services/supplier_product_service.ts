@@ -18,6 +18,10 @@ import ProductMarkingService from '#services/product_marking_service'
 import ProductOriginService from '#services/product_origin_service'
 import ProductEcoService from '#services/product_eco_service'
 import ProductStockService from '#services/product_stock_service'
+import SupplierReferencePrefixService from '#services/supplier_reference_prefix_service'
+import { isUniqueViolationOn } from '#shared/helpers/database'
+import { PRODUCT_REFERENCE_CONSTRAINTS } from '#shared/helpers/product_reference'
+import { supplierReferenceTaken } from '#exceptions/product_reference_errors'
 import ProductTranslation from '#models/product_translation'
 import SupplierTranslation from '#models/supplier_translation'
 import StorageService from '#services/storage/storage_service'
@@ -52,19 +56,52 @@ export default class SupplierProductService {
     private marking: ProductMarkingService,
     private origin: ProductOriginService,
     private eco: ProductEcoService,
-    private stock: ProductStockService
+    private stock: ProductStockService,
+    private referencePrefixes: SupplierReferencePrefixService
   ) {}
+
+  /**
+   * Fiche fournisseur de l'organisation, celle où `create` range ses produits
+   * (la plus ancienne), ou `null` si elle n'existe pas encore.
+   */
+  findSupplier(org: Organization): Promise<Supplier | null> {
+    return Supplier.query().where('organizationId', org.id).orderBy('id').first()
+  }
+
+  /**
+   * Exécute une écriture du produit. Deux saisies simultanées de la même
+   * référence fournisseur passent toutes deux la validation ; l'index unique
+   * rejette la seconde, rendue comme une erreur du champ au lieu d'une 500.
+   * Étape d'orchestration (traduction d'une erreur de la base) : pas un helper.
+   */
+  private async guardReferences<T>(write: () => Promise<T>): Promise<T> {
+    try {
+      return await write()
+    } catch (error) {
+      if (isUniqueViolationOn(error, PRODUCT_REFERENCE_CONSTRAINTS)) throw supplierReferenceTaken()
+      throw error
+    }
+  }
+
+  /**
+   * Préfixe de référence interne des produits de l'org : celui de sa fiche
+   * fournisseur, ou celui qu'elle recevra à sa création (premier produit).
+   */
+  async referencePrefixFor(org: Organization): Promise<string> {
+    const supplier = await this.findSupplier(org)
+    return supplier?.referencePrefix ?? this.referencePrefixes.pick(org.name)
+  }
 
   /**
    * Résout le fournisseur (fiche catalogue) de l'organisation. Le crée si l'org
    * n'en a pas encore (nom = nom de l'org, slug dérivé, pays de l'org).
    */
   async resolveSupplier(org: Organization): Promise<Supplier> {
-    const existing = await Supplier.query().where('organizationId', org.id).orderBy('id').first()
+    const existing = await this.findSupplier(org)
     if (existing) return existing
 
     const slug = await this.uniqueSlug(org.name, async (s) => !!(await Supplier.findBy('slug', s)))
-    const supplier = await Supplier.create({
+    const supplier = await this.referencePrefixes.create(org.name, {
       slug,
       country: org.country ?? 'FR',
       isActive: true,
@@ -101,6 +138,8 @@ export default class SupplierProductService {
       Product.query()
         .where('id', productId)
         .whereHas('supplier', (supplier) => supplier.where('organizationId', org.id))
+        // Préfixe de référence interne (aperçu dans le formulaire).
+        .preload('supplier')
         .preload('translations')
         .preload('images', (images) => images.orderBy('position').preload('variants'))
         .preload('attributeValues')
@@ -154,30 +193,32 @@ export default class SupplierProductService {
 
     // Produit + variantes + paliers dans une même transaction : une variante
     // invalide n'abandonne pas un produit à moitié créé.
-    const product = await db.transaction(async (trx) => {
-      const created = await Product.create(
-        {
-          supplierId: supplier.id,
-          slug,
-          sourceLocale: data.sourceLocale,
-          ...this.toColumns(data),
-          // Explicite : sans cela, `product.isActive` resterait indéfini après l'insert.
-          isActive: data.isActive ?? true,
-          // Zone de provenance dérivée (écart 9) — jamais saisie.
-          originZone: this.origin.deriveZone(
-            data.originCountry ?? null,
-            data.madeInEurope ?? false
-          ),
-        },
-        { client: trx }
-      )
-      await this.variants.sync(trx, created, data.variants, data.priceTiers)
-      // Conditionnement (écart 3) dans la même transaction que le save produit.
-      await this.syncPackaging(trx, created, data.packaging)
-      // Marquage structuré (écart 2) dans la même transaction (remplacement d'ensemble).
-      await this.marking.sync(trx, created, data.markingPositions, data.markingPriceTiers)
-      return created
-    })
+    const product = await this.guardReferences(() =>
+      db.transaction(async (trx) => {
+        const created = await Product.createForSupplier(
+          supplier,
+          {
+            slug,
+            sourceLocale: data.sourceLocale,
+            ...this.toColumns(data),
+            // Explicite : sans cela, `product.isActive` resterait indéfini après l'insert.
+            isActive: data.isActive ?? true,
+            // Zone de provenance dérivée (écart 9) — jamais saisie.
+            originZone: this.origin.deriveZone(
+              data.originCountry ?? null,
+              data.madeInEurope ?? false
+            ),
+          },
+          trx
+        )
+        await this.variants.sync(trx, created, data.variants, data.priceTiers)
+        // Conditionnement (écart 3) dans la même transaction que le save produit.
+        await this.syncPackaging(trx, created, data.packaging)
+        // Marquage structuré (écart 2) dans la même transaction (remplacement d'ensemble).
+        await this.marking.sync(trx, created, data.markingPositions, data.markingPriceTiers)
+        return created
+      })
+    )
 
     await this.writeTranslations(product, data.translations)
     await this.syncFacets(product, data.attributeValueIds)
@@ -212,19 +253,21 @@ export default class SupplierProductService {
     const sourceLocale = (data.sourceLocale ?? product.sourceLocale) as ContentLocale
     await this.assertSourceExists(product, sourceLocale, data.translations?.[sourceLocale])
 
-    await db.transaction(async (trx) => {
-      product.useTransaction(trx)
-      product.merge({ ...this.toColumns(data), sourceLocale })
-      // Recalcule la zone dérivée (écart 9) sur les valeurs effectives après merge :
-      // un changement de pays OU du drapeau « made in Europe » la met à jour.
-      product.originZone = this.origin.deriveZone(product.originCountry, product.madeInEurope)
-      await product.save()
-      await this.variants.sync(trx, product, data.variants, data.priceTiers)
-      // Conditionnement (écart 3) dans la même transaction que le save produit.
-      await this.syncPackaging(trx, product, data.packaging)
-      // Marquage structuré (écart 2) dans la même transaction (remplacement d'ensemble).
-      await this.marking.sync(trx, product, data.markingPositions, data.markingPriceTiers)
-    })
+    await this.guardReferences(() =>
+      db.transaction(async (trx) => {
+        product.useTransaction(trx)
+        product.merge({ ...this.toColumns(data), sourceLocale })
+        // Recalcule la zone dérivée (écart 9) sur les valeurs effectives après merge :
+        // un changement de pays OU du drapeau « made in Europe » la met à jour.
+        product.originZone = this.origin.deriveZone(product.originCountry, product.madeInEurope)
+        await product.save()
+        await this.variants.sync(trx, product, data.variants, data.priceTiers)
+        // Conditionnement (écart 3) dans la même transaction que le save produit.
+        await this.syncPackaging(trx, product, data.packaging)
+        // Marquage structuré (écart 2) dans la même transaction (remplacement d'ensemble).
+        await this.marking.sync(trx, product, data.markingPositions, data.markingPriceTiers)
+      })
+    )
     await this.writeTranslations(product, data.translations)
     if (data.attributeValueIds !== undefined) await this.syncFacets(product, data.attributeValueIds)
     if (data.certificationIds !== undefined)
@@ -371,6 +414,7 @@ export default class SupplierProductService {
       Pick<
         Product,
         | 'categoryId'
+        | 'supplierReference'
         | 'priceMin'
         | 'priceMax'
         | 'currency'
@@ -396,6 +440,7 @@ export default class SupplierProductService {
     const decimal = (value: number | null) => (typeof value === 'number' ? String(value) : null)
 
     if (data.categoryId !== undefined) columns.categoryId = data.categoryId
+    if (data.supplierReference !== undefined) columns.supplierReference = data.supplierReference
     if (data.priceMin !== undefined) columns.priceMin = decimal(data.priceMin)
     if (data.priceMax !== undefined) columns.priceMax = decimal(data.priceMax)
     if (data.currency !== undefined) columns.currency = data.currency

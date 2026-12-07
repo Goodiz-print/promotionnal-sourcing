@@ -16,7 +16,8 @@
       "activity": "verksamhet",
       "activityOther": "beskrivning av verksamheten",
       "certifiesProfessional": "yrkesintyg",
-      "acceptsTerms": "användarvillkor"
+      "acceptsTerms": "användarvillkor",
+      "supplierReference": "leverantörsreferens"
     },
     "messages": {
       "required": "Fältet {field} är obligatoriskt",

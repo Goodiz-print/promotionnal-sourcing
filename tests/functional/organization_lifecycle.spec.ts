@@ -213,10 +213,20 @@ test.group("Cycle de vie de l'organisation", (group) => {
     const archived = await OrganizationFactory.merge({ name: 'Acme', slug: 'acme' }).create()
     const live = await OrganizationFactory.merge({ name: 'Beta', slug: 'beta' }).create()
 
-    await Supplier.create({ slug: 'acme-supplier', country: 'FR', organizationId: archived.id })
-    await Supplier.create({ slug: 'beta-supplier', country: 'FR', organizationId: live.id })
+    await Supplier.create({
+      slug: 'acme-supplier',
+      referencePrefix: 'ACM',
+      country: 'FR',
+      organizationId: archived.id,
+    })
+    await Supplier.create({
+      slug: 'beta-supplier',
+      referencePrefix: 'BET',
+      country: 'FR',
+      organizationId: live.id,
+    })
     // Fiche importée non encore rattachée : pas publiée (#240).
-    await Supplier.create({ slug: 'orphan-supplier', country: 'FR' })
+    await Supplier.create({ slug: 'orphan-supplier', referencePrefix: 'ORP', country: 'FR' })
 
     const service = await app.container.make(OrganizationService)
     await service.archive(archived)

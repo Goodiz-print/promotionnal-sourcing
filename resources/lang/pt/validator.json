@@ -16,7 +16,8 @@
       "activity": "atividade",
       "activityOther": "detalhe da atividade",
       "certifiesProfessional": "certificação profissional",
-      "acceptsTerms": "condições gerais"
+      "acceptsTerms": "condições gerais",
+      "supplierReference": "referência do fornecedor"
     },
     "messages": {
       "required": "O campo {field} é obrigatório",

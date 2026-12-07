@@ -106,7 +106,8 @@
       },
       "emptyDescription": "Ajoutez vos produits pour qu'ils apparaissent dans le catalogue et puissent être cités dans les demandes de devis.",
       "noPrice": "Prix sur demande",
-      "priceRange": "{min} – {max}"
+      "priceRange": "{min} – {max}",
+      "references": "{reference} · réf. fournisseur {supplierReference}"
     },
     "create": {
       "title": "Nouveau produit"
@@ -166,7 +167,10 @@
       "outerCartonWidthMm": "Largeur carton maître (mm)",
       "outerCartonHeightMm": "Hauteur carton maître (mm)",
       "outerCartonGrossWeightG": "Poids brut carton maître (g)",
-      "outerCartonVolumeM3": "Volume carton maître (m³)"
+      "outerCartonVolumeM3": "Volume carton maître (m³)",
+      "supplierReference": "Référence fournisseur",
+      "supplierReferenceHint": "Votre référence pour ce produit, unique dans votre catalogue. Référence interne : {prefix}-[votre référence]",
+      "internalReferencePreview": "Référence interne : {reference}"
     },
     "variants": {
       "title": "Variantes",

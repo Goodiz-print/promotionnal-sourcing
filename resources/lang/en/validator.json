@@ -16,7 +16,8 @@
       "activity": "activity",
       "activityOther": "activity details",
       "certifiesProfessional": "professional certification",
-      "acceptsTerms": "terms of use"
+      "acceptsTerms": "terms of use",
+      "supplierReference": "supplier reference"
     },
     "messages": {
       "required": "The {field} field is required",

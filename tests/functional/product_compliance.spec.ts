@@ -7,6 +7,7 @@ import Product from '#models/product'
 import { ProductDocumentFactory } from '#database/factories/product_document_factory'
 import { useDatabase } from '#tests/utils/setup'
 import { seededDevUser } from '#tests/utils/organizations'
+import { nextSupplierReference } from '#tests/utils/products'
 
 /**
  * Conformité produit (écart 4) : persistance des champs saisis (recyclé,
@@ -33,6 +34,7 @@ test.group('Conformité produit — persistance & dérivation is_eco', (group) =
       .loginAs(user)
       .json({
         categoryId: crayon.id,
+        supplierReference: nextSupplierReference(),
         sourceLocale: 'fr',
         translations: {
           fr: { name: slug, description: null },

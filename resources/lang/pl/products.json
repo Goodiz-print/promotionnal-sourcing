@@ -106,7 +106,8 @@
       },
       "emptyDescription": "Dodaj swoje produkty, aby pojawiły się w katalogu i mogły być uwzględniane w zapytaniach ofertowych.",
       "noPrice": "Cena na zapytanie",
-      "priceRange": "{min} – {max}"
+      "priceRange": "{min} – {max}",
+      "references": "{reference} · nr dostawcy {supplierReference}"
     },
     "create": {
       "title": "Nowy produkt"
@@ -166,7 +167,10 @@
       "outerCartonWidthMm": "Szerokość kartonu zbiorczego (mm)",
       "outerCartonHeightMm": "Wysokość kartonu zbiorczego (mm)",
       "outerCartonGrossWeightG": "Waga brutto kartonu zbiorczego (g)",
-      "outerCartonVolumeM3": "Objętość kartonu zbiorczego (m³)"
+      "outerCartonVolumeM3": "Objętość kartonu zbiorczego (m³)",
+      "supplierReference": "Numer referencyjny dostawcy",
+      "supplierReferenceHint": "Twój numer referencyjny tego produktu, unikalny w Twoim katalogu. Numer wewnętrzny: {prefix}-[Twój numer]",
+      "internalReferencePreview": "Numer wewnętrzny: {reference}"
     },
     "variants": {
       "title": "Warianty",

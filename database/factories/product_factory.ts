@@ -12,12 +12,17 @@ import type { ProductLifecycleStatus } from '#shared/types/product'
  * - ou `.merge({ supplierId, categoryId })` pour réutiliser des enregistrements
  *   existants.
  *
+ * `supplierReference` est aléatoire ; la référence interne s'en déduit avec le
+ * préfixe du fournisseur (hook `Product.deriveInternalReference`).
+ *
  * L'état `retired` simule un produit archivé (lifecycleStatus='retired',
  * isActive=false).
  */
 export const ProductFactory = factory
   .define(Product, ({ faker }) => ({
     slug: stringHelpers.slug(`product-${faker.string.alphanumeric(8)}`, { lower: true }),
+    // La référence interne (`reference`) est dérivée par le modèle à l'insert.
+    supplierReference: faker.string.alphanumeric({ length: 12, casing: 'upper' }),
     sourceLocale: 'fr' as TranslationLocale,
     lifecycleStatus: 'active' as ProductLifecycleStatus,
     isActive: true,

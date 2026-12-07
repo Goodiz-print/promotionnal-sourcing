@@ -16,7 +16,8 @@
       "activity": "activiteit",
       "activityOther": "omschrijving van de activiteit",
       "certifiesProfessional": "beroepsverklaring",
-      "acceptsTerms": "gebruiksvoorwaarden"
+      "acceptsTerms": "gebruiksvoorwaarden",
+      "supplierReference": "leveranciersreferentie"
     },
     "messages": {
       "required": "Het veld {field} is verplicht",

@@ -51,7 +51,10 @@ export default class ProductController {
     const org = await this.organizations.currentFor(auth.getUserOrFail())
     await bouncer.authorize('canManageProducts', org)
 
-    return inertia.render('supplier/products/create', await this.facetData(i18n.locale as Locale))
+    return inertia.render('supplier/products/create', {
+      ...(await this.facetData(i18n.locale as Locale)),
+      referencePrefix: await this.service.referencePrefixFor(org),
+    })
   }
 
   /**
@@ -61,7 +64,10 @@ export default class ProductController {
     const org = await this.organizations.currentFor(auth.getUserOrFail())
     await bouncer.authorize('canManageProducts', org)
 
-    const payload = await request.validateUsing(createSupplierProductValidator)
+    const supplier = await this.service.findSupplier(org)
+    const payload = await request.validateUsing(createSupplierProductValidator, {
+      meta: { supplierId: supplier?.id ?? null, productId: null },
+    })
     await this.service.create(org, payload, payload.images ?? [])
 
     session.flash('success', i18n.t('products.manage.created'))
@@ -98,7 +104,9 @@ export default class ProductController {
     const product = await this.service.findOwned(org, Number(params.id))
     if (!product) throw new ProductNotFoundException()
 
-    const payload = await request.validateUsing(updateSupplierProductValidator)
+    const payload = await request.validateUsing(updateSupplierProductValidator, {
+      meta: { supplierId: product.supplierId, productId: product.id },
+    })
     await this.service.update(product, payload, payload.images ?? [], payload.removedImageIds ?? [])
 
     session.flash('success', i18n.t('products.manage.updated'))

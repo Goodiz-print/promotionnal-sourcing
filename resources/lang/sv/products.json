@@ -106,7 +106,8 @@
       },
       "emptyDescription": "Lägg till dina produkter så att de visas i katalogen och kan anges i offertförfrågningar.",
       "noPrice": "Pris på begäran",
-      "priceRange": "{min} – {max}"
+      "priceRange": "{min} – {max}",
+      "references": "{reference} · leverantörsref. {supplierReference}"
     },
     "create": {
       "title": "Ny produkt"
@@ -166,7 +167,10 @@
       "outerCartonWidthMm": "Yttre kartongens bredd (mm)",
       "outerCartonHeightMm": "Yttre kartongens höjd (mm)",
       "outerCartonGrossWeightG": "Yttre kartongens bruttovikt (g)",
-      "outerCartonVolumeM3": "Yttre kartongens volym (m³)"
+      "outerCartonVolumeM3": "Yttre kartongens volym (m³)",
+      "supplierReference": "Leverantörsreferens",
+      "supplierReferenceHint": "Er referens för den här produkten, unik i er katalog. Intern referens: {prefix}-[er referens]",
+      "internalReferencePreview": "Intern referens: {reference}"
     },
     "variants": {
       "title": "Varianter",

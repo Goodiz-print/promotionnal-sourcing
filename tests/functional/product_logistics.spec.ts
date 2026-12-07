@@ -6,6 +6,7 @@ import ProductPackaging from '#models/product_packaging'
 import { ProductPackagingFactory } from '#database/factories/product_packaging_factory'
 import { useDatabase } from '#tests/utils/setup'
 import { seededDevUser } from '#tests/utils/organizations'
+import { nextSupplierReference } from '#tests/utils/products'
 
 /**
  * Logistique / conditionnement produit (écart 3) : persistance 1:1 (upsert),
@@ -31,6 +32,7 @@ test.group('Logistique produit — conditionnement 1:1 (écart 3)', (group) => {
       .loginAs(user)
       .json({
         categoryId: crayon.id,
+        supplierReference: nextSupplierReference(),
         sourceLocale: 'fr',
         translations: {
           fr: { name: slug, description: null },
@@ -56,6 +58,7 @@ test.group('Logistique produit — conditionnement 1:1 (écart 3)', (group) => {
         .loginAs(user)
         .json({
           categoryId: crayon.id,
+          supplierReference: nextSupplierReference(),
           sourceLocale: 'fr',
           translations: { fr: { name: slug, description: null }, en: { name: slug } },
           isActive: true,

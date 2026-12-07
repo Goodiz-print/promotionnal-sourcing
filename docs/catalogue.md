@@ -23,7 +23,10 @@ requête arrivent dans un incrément ultérieur.
   `slug`, `synonyms text[]`), unique `(attribute_id, slug)`. Texte (`label`)
   dans `attribute_value_translations`.
 - **`products`** — cœur du catalogue : FK `supplier_id` (`CASCADE`),
-  `category_id` (`RESTRICT`), `slug` unique, `reference`, `price_min`/`price_max`
+  `category_id` (`RESTRICT`), `slug` unique, `supplier_reference` (référence du
+  produit chez le fournisseur, unique par fournisseur), `reference` (référence
+  interne `<PRÉFIXE>-<supplier_reference>`, unique, dérivée — voir
+  `docs/changelog/2026-12-08-reference-interne-produit.md`), `price_min`/`price_max`
   (`decimal(12,2)`), `currency` (défaut `EUR`), `min_quantity`, `image_url`,
   `origin_country` (ISO2), `made_in_europe`, `is_active`, `embedding
 vector(1024)`. Texte (`name`, `description`) dans `product_translations`.

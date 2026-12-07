@@ -9,6 +9,7 @@ import { installFakeEngine, type FakeEngineHandle } from '#tests/utils/fake_sear
 import { useDatabase } from '#tests/utils/setup'
 import { seededDevUser } from '#tests/utils/organizations'
 import type { ProductVariantInput } from '#shared/types/product'
+import { nextSupplierReference } from '#tests/utils/products'
 
 /**
  * Stock par variante (plan L98) : agrégation au niveau produit (facette
@@ -32,6 +33,7 @@ async function createProduct(
     .loginAs(user)
     .json({
       categoryId: crayon.id,
+      supplierReference: nextSupplierReference(),
       sourceLocale: 'fr',
       translations: {
         fr: { name: slug, description: null },
