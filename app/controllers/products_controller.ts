@@ -37,8 +37,7 @@ import { catalogueQuery } from '#shared/helpers/catalogue_filters'
 import { facetFilters } from '#shared/helpers/image_search'
 import { interpretationVisitorKey, searchExpansion } from '#shared/helpers/search_interpretation'
 import { SEARCH_INTERPRET_PARAM } from '#shared/types/search_interpretation'
-
-const PER_PAGE = 12
+import { CATALOGUE_PER_PAGE } from '#shared/types/product'
 
 @inject()
 export default class ProductsController {
@@ -100,7 +99,7 @@ export default class ProductsController {
     // « aucun résultat ».
     const trace: SearchTrace = {}
     const paginator = await this.results(
-      { ...filters, page, perPage: PER_PAGE, sort },
+      { ...filters, page, perPage: CATALOGUE_PER_PAGE, sort },
       image,
       trace
     )
@@ -180,7 +179,7 @@ export default class ProductsController {
         data: shown.map((product) => new ProductTransformer(product, locale).toObject()),
         meta: {
           total: paginator?.total ?? 0,
-          perPage: paginator?.perPage ?? PER_PAGE,
+          perPage: paginator?.perPage ?? CATALOGUE_PER_PAGE,
           currentPage: paginator?.currentPage ?? 1,
           lastPage: paginator?.lastPage ?? 1,
         },
