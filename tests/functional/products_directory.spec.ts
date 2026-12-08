@@ -2,6 +2,10 @@ import { test } from '@japa/runner'
 import Category from '#models/category'
 import AttributeValue from '#models/attribute_value'
 import { useDatabase } from '#tests/utils/setup'
+import { CATALOGUE_PER_PAGE } from '#shared/types/product'
+import { OrganizationFactory } from '#database/factories/organization_factory'
+import { SupplierFactory } from '#database/factories/supplier_factory'
+import { ProductFactory } from '#database/factories/product_factory'
 
 test.group('Catalogue public produits', (group) => {
   useDatabase(group, { seed: 'full', perTest: false })
@@ -11,8 +15,10 @@ test.group('Catalogue public produits', (group) => {
 
     response.assertStatus(200)
     response.assertInertiaComponent('products/index')
-    assert.lengthOf(response.inertiaProps.products.data, 12)
-    assert.equal(response.inertiaProps.products.meta.currentPage, 1)
+    const { data, meta } = response.inertiaProps.products
+    assert.equal(meta.perPage, CATALOGUE_PER_PAGE)
+    assert.lengthOf(data, Math.min(meta.total, CATALOGUE_PER_PAGE))
+    assert.equal(meta.currentPage, 1)
     assert.isFalse(response.inertiaProps.searchUnavailable)
   })
 
@@ -116,5 +122,26 @@ test.group('Catalogue public produits', (group) => {
   test('une fiche inconnue renvoie 404', async ({ client }) => {
     const response = await client.get('/fr/products/inconnu').withInertia()
     response.assertStatus(404)
+  })
+})
+
+test.group('Catalogue public produits — pagination', (group) => {
+  useDatabase(group)
+
+  test('une page affiche CATALOGUE_PER_PAGE produits, le reste en page 2', async ({
+    client,
+    assert,
+  }) => {
+    const organization = await OrganizationFactory.apply('supplier').create()
+    const supplier = await SupplierFactory.merge({ organizationId: organization.id }).create()
+    await ProductFactory.merge({ supplierId: supplier.id }).with('category').createMany(60)
+
+    const first = await client.get('/fr/products').withInertia()
+    const second = await client.get('/fr/products').qs({ page: 2 }).withInertia()
+
+    assert.equal(CATALOGUE_PER_PAGE, 48)
+    assert.lengthOf(first.inertiaProps.products.data, CATALOGUE_PER_PAGE)
+    assert.lengthOf(second.inertiaProps.products.data, 60 - CATALOGUE_PER_PAGE)
+    assert.equal(first.inertiaProps.products.meta.lastPage, 2)
   })
 })

@@ -15,6 +15,7 @@ import { SEARCH_INTERPRETATION_RATE } from '#shared/types/search_interpretation'
 import { installFakeEngine, type FakeEngineHandle } from '#tests/utils/fake_search_engine'
 import { rawInterpretation, useFakeInterpreter } from '#tests/utils/fake_search_query_interpreter'
 import { useDatabase } from '#tests/utils/setup'
+import { CATALOGUE_PER_PAGE } from '#shared/types/product'
 
 const PHRASE = 'crayon moins de 2 € fabriqué en Europe'
 const VISITOR = 'search_interpretation_ip_test'
@@ -479,7 +480,9 @@ test.group('Recherche — interprétation à la validation (catalogue)', (group)
     assert.isString(searchChips[0].label)
     assert.equal(searchChips[1].amount, 2)
 
-    const request = handle.engine.requests.find((candidate) => candidate.perPage === 12)!
+    const request = handle.engine.requests.find(
+      (candidate) => candidate.perPage === CATALOGUE_PER_PAGE
+    )!
     assert.equal(request.query, 'crayon')
     assert.equal(request.filter.categoryId, crayons)
     assert.equal(request.filter.priceMax, 2)
@@ -656,7 +659,9 @@ test.group('Recherche — interprétation à la validation (catalogue)', (group)
       terms: ['tote bag', 'gourde', 'carnet'],
     })
     assert.equal(response.inertiaProps.filters.expandedFrom, VAGUE_PHRASE)
-    const request = handle.engine.requests.find((candidate) => candidate.perPage === 12)!
+    const request = handle.engine.requests.find(
+      (candidate) => candidate.perPage === CATALOGUE_PER_PAGE
+    )!
     assert.equal(request.query, 'tote bag, gourde, carnet')
     // Sans appel au modèle : l'URL suffit, un rechargement ne réinterprète rien.
     assert.lengthOf(fake.interpreter.calls, 0)

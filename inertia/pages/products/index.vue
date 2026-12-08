@@ -148,10 +148,10 @@ function visit(filters: ProductDirectoryFilters, sort: ProductSearchSort, page =
         <div
           v-if="loading"
           role="status"
-          class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3"
+          class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4"
           :aria-label="t('products.index.loading')"
         >
-          <ProductCardSkeleton v-for="n in 6" :key="n" />
+          <ProductCardSkeleton v-for="n in 8" :key="n" />
         </div>
 
         <SearchEmptyState
@@ -167,7 +167,11 @@ function visit(filters: ProductDirectoryFilters, sort: ProductSearchSort, page =
           :icon="PackageSearch"
         />
 
-        <div v-else-if="products.data.length > 0" class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <div
+          v-else-if="products.data.length > 0"
+          data-testid="catalogue-grid"
+          class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4"
+        >
           <div v-for="product in products.data" :key="product.id" class="relative">
             <Link
               route="products.show"
