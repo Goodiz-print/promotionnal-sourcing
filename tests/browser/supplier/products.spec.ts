@@ -3,6 +3,9 @@ import { useBrowserApp } from '#tests/browser/utils/browser_setup'
 import { assertToast, button, confirmButton } from '#tests/browser/utils/pages'
 import { createSupplierOrg, createSupplierOrgWithProduct } from '#tests/browser/utils/supplier'
 import { CategoryFactory } from '#database/factories/category_factory'
+import { waitForHydration } from '#tests/browser/utils/hydration'
+import Product from '#models/product'
+import Supplier from '#models/supplier'
 
 /**
  * Espace fournisseur — gestion des produits
@@ -12,6 +15,7 @@ import { CategoryFactory } from '#database/factories/category_factory'
  * - édition (changement de nom)
  * - suppression via dialogue de confirmation
  * - erreurs de validation affichées
+ * - référence fournisseur : aperçu de la référence interne, liste, persistance
  */
 test.group('Espace fournisseur — Produits', (group) => {
   useBrowserApp(group)
@@ -24,7 +28,8 @@ test.group('Espace fournisseur — Produits', (group) => {
     const page = await visit('/fr/supplier/products/new')
     await page.assertPath('/fr/supplier/products/new')
 
-    // Remplit le nom dans la langue source (fr par défaut)
+    // Remplit la référence fournisseur et le nom dans la langue source (fr par défaut)
+    await page.getByLabel('Référence fournisseur').fill('TOTE-01')
     await page.getByLabel('Nom').first().fill('Tote Bag Coton Bio')
 
     // Sélectionne la catégorie créée
@@ -91,5 +96,41 @@ test.group('Espace fournisseur — Produits', (group) => {
 
     // VineJS renvoie des erreurs ; le champ catégorie devrait en avoir une
     await page.assertTextContains('body', 'Catégorie')
+  })
+
+  test('la référence fournisseur donne la référence interne, visible et persistée', async ({
+    visit,
+    browserContext,
+    assert,
+  }) => {
+    const { organization, owner } = await createSupplierOrg({ name: 'Zèbre Goodies' })
+    const category = await CategoryFactory.create()
+    await browserContext.loginAs(owner)
+
+    const page = await visit('/fr/supplier/products/new')
+    await page.getByLabel('Référence fournisseur').fill('AB 123')
+    // Aperçu recalculé à la saisie : préfixe du fournisseur + référence.
+    await page.assertTextContains('body', 'Référence interne : ZEB-AB 123')
+
+    await page.getByLabel('Nom').first().fill('Gourde Zèbre')
+    await page.locator('#category').selectOption({ value: String(category.id) })
+    await button(page, 'Enregistrer').click()
+
+    await page.assertPath('/fr/supplier/products')
+    await assertToast(page, 'Produit créé.')
+
+    // Rechargement complet : la liste relit les références en base.
+    await page.reload()
+    await waitForHydration(page)
+    await page.assertTextContains(
+      '[data-testid="product-references"]',
+      'ZEB-AB 123 · réf. fournisseur AB 123'
+    )
+
+    const supplier = await Supplier.findByOrFail('organizationId', organization.id)
+    const product = await Product.findByOrFail('supplierId', supplier.id)
+    assert.equal(supplier.referencePrefix, 'ZEB')
+    assert.equal(product.supplierReference, 'AB 123')
+    assert.equal(product.reference, 'ZEB-AB 123')
   })
 })

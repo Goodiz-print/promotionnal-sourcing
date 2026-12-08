@@ -6,6 +6,7 @@ import ProductTranslation from '#models/product_translation'
 import ProductVariant from '#models/product_variant'
 import { useDatabase } from '#tests/utils/setup'
 import { seededDevUser } from '#tests/utils/organizations'
+import { nextSupplierReference } from '#tests/utils/products'
 
 /**
  * ÉTAPE 2 — identité/classification (écart 5), commercial (écart 7), médias
@@ -30,6 +31,7 @@ test.group('Produit — identité, commercial, médias', (group) => {
       .loginAs(user)
       .json({
         categoryId: crayon.id,
+        supplierReference: nextSupplierReference(),
         sourceLocale: 'fr',
         translations: {
           fr: {

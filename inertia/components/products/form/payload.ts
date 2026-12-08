@@ -32,6 +32,7 @@ export function buildProductPayload(
 ): Record<string, unknown> {
   const payload: Record<string, unknown> = {
     categoryId: data.categoryId,
+    supplierReference: data.supplierReference.trim(),
     sourceLocale: data.sourceLocale,
     translations: changedTranslations(data, product),
     currency: data.currency || 'EUR',

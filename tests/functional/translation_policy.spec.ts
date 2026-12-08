@@ -9,6 +9,7 @@ import aiConfig from '#config/ai'
 import { UserFactory } from '#database/factories/user_factory'
 import { useDatabase } from '#tests/utils/setup'
 import { seededDevUser } from '#tests/utils/organizations'
+import { nextSupplierReference } from '#tests/utils/products'
 
 /** Traducteur factice : préfixe le texte par la locale cible, sans réseau. */
 class FakeTranslator extends TranslationProvider {
@@ -53,7 +54,7 @@ test.group('Politique de traduction — produits', (group) => {
       .withInertia()
       .withCsrfToken()
       .loginAs(user)
-      .json({ categoryId: crayon.id, ...body })
+      .json({ categoryId: crayon.id, supplierReference: nextSupplierReference(), ...body })
   }
 
   test('création avec la seule langue source : l’autre est générée et marquée auto', async ({

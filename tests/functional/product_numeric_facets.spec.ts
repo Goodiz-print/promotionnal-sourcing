@@ -9,6 +9,7 @@ import ProductIndexService from '#services/product_index_service'
 import { installFakeEngine, type FakeEngineHandle } from '#tests/utils/fake_search_engine'
 import { useDatabase } from '#tests/utils/setup'
 import { seededDevUser } from '#tests/utils/organizations'
+import { nextSupplierReference } from '#tests/utils/products'
 
 /**
  * Facettes à tranches numériques (plan L125) : prix (palier le plus bas) et MOQ
@@ -33,6 +34,7 @@ async function createProduct(
     .loginAs(user)
     .json({
       categoryId: crayon.id,
+      supplierReference: nextSupplierReference(),
       sourceLocale: 'fr',
       translations: {
         fr: { name: slug, description: null },

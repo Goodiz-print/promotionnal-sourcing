@@ -60,7 +60,8 @@ const FALLBACK_LOCALE = 'fr'
 export default class AdminProductService {
   /**
    * Liste paginée, filtrable par fournisseur, catégorie, visibilité, qualité,
-   * avec recherche sur nom traduit, slug, SKU de variante ou nom d'organisation.
+   * avec recherche sur nom traduit, slug, référence interne ou fournisseur, SKU
+   * de variante ou nom d'organisation.
    * Les plus récents d'abord.
    */
   async list(
@@ -74,12 +75,14 @@ export default class AdminProductService {
       .withCount('variants', (q) => q.as('variants_count'))
       .withCount('images', (q) => q.as('images_count'))
 
-    // Recherche sur nom traduit, slug, SKU de variante ou nom d'organisation
+    // Recherche sur nom traduit, slug, références, SKU de variante ou nom d'organisation
     if (search) {
       const pattern = `%${escapeLike(search)}%`
       query = query.where((sub) =>
         sub
           .whereILike('slug', pattern)
+          .orWhereILike('reference', pattern)
+          .orWhereILike('supplierReference', pattern)
           .orWhereHas('translations', (t) => t.whereILike('name', pattern))
           .orWhereHas('variants', (v) => v.whereILike('sku', pattern))
           .orWhereHas('supplier', (s) =>

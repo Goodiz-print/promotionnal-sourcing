@@ -1025,7 +1025,8 @@
       "actionsTitle": "Åtgärder",
       "archivedNotice": "Denna produkt är arkiverad.",
       "slug": "Slug",
-      "imageAlt": "Bild {position} av {name}"
+      "imageAlt": "Bild {position} av {name}",
+      "references": "{reference} · leverantörsref. {supplierReference}"
     },
     "lifecycleStatus": {
       "active": "Aktiv",

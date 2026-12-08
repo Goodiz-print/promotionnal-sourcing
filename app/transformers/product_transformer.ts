@@ -26,6 +26,7 @@ export default class ProductTransformer extends BaseTransformer<Product> {
         'categoryId',
         'slug',
         'reference',
+        'supplierReference',
         'priceMin',
         'priceMax',
         'currency',

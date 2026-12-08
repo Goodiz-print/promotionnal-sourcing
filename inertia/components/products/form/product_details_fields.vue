@@ -1,18 +1,30 @@
 <script setup lang="ts">
-import { inject } from 'vue'
+import { computed, inject } from 'vue'
 import { useI18n } from '~/i18n'
 import BaseInput from '~/components/base/base_input.vue'
 import BaseSelect from '~/components/base/base_select.vue'
 import BaseCheckbox from '~/components/base/base_checkbox.vue'
 import CountrySelect from '~/components/country_select.vue'
 import type { CategoryType } from '#shared/types/category'
+import { buildInternalReference } from '#shared/helpers/product_reference'
 import { ProductFormKey } from './types'
 
-defineProps<{ categories: CategoryType[] }>()
+const props = defineProps<{ categories: CategoryType[]; referencePrefix: string }>()
 
 const form = inject(ProductFormKey)!
 
 const { t } = useI18n()
+
+/** Aperçu de la référence interne, recalculée à chaque saisie. */
+const referenceHint = computed(() => {
+  const supplierReference = form.supplierReference.trim()
+  if (!supplierReference) {
+    return t('products.manage.fields.supplierReferenceHint', { prefix: props.referencePrefix })
+  }
+  return t('products.manage.fields.internalReferencePreview', {
+    reference: buildInternalReference(props.referencePrefix, supplierReference),
+  })
+})
 
 function onCategory(value: string | null) {
   form.categoryId = value ? Number(value) : null
@@ -21,6 +33,15 @@ function onCategory(value: string | null) {
 
 <template>
   <div class="flex flex-col gap-4">
+    <BaseInput
+      id="supplierReference"
+      v-model="form.supplierReference"
+      required
+      :label="t('products.manage.fields.supplierReference')"
+      :hint="referenceHint"
+      :error="form.errors.supplierReference"
+    />
+
     <BaseSelect
       id="category"
       :model-value="form.categoryId === null ? '' : String(form.categoryId)"

@@ -8,6 +8,7 @@ import ProductSearchService from '#services/product_search_service'
 import { installFakeEngine, type FakeEngineHandle } from '#tests/utils/fake_search_engine'
 import { useDatabase } from '#tests/utils/setup'
 import { seededDevUser } from '#tests/utils/organizations'
+import { nextSupplierReference } from '#tests/utils/products'
 
 /**
  * Facette **certifications** filtrables (écart 4, ÉTAPE 6 — finalisation
@@ -32,6 +33,7 @@ async function createProduct(
     .loginAs(user)
     .json({
       categoryId: crayon.id,
+      supplierReference: nextSupplierReference(),
       sourceLocale: 'fr',
       translations: {
         fr: { name: slug, description: null },

@@ -31,6 +31,8 @@ const props = defineProps<{
   attributes: AttributeWithValuesType[]
   certifications: CertificationType[]
   markingTechniques: MarkingTechniqueType[]
+  /** Préfixe de référence interne du fournisseur (aperçu `PFC-<référence>`). */
+  referencePrefix: string
   product?: ProductEditType
 }>()
 
@@ -49,6 +51,7 @@ function initialTranslations(): ProductFormState['translations'] {
 
 const form = useForm<ProductFormState>({
   categoryId: props.product?.categoryId ?? null,
+  supplierReference: props.product?.supplierReference ?? '',
   sourceLocale: props.product?.sourceLocale ?? DEFAULT_CONTENT_LOCALE,
   translations: initialTranslations(),
   priceMin: props.product?.priceMin ? Number(props.product.priceMin) : null,
@@ -158,7 +161,7 @@ function cancel() {
     </BaseSection>
 
     <BaseSection as="fieldset" :title="t('products.manage.sections.details')">
-      <ProductDetailsFields :categories="categories" />
+      <ProductDetailsFields :categories="categories" :reference-prefix="referencePrefix" />
     </BaseSection>
 
     <BaseSection as="fieldset" :title="t('products.manage.commercial')">

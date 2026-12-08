@@ -11,9 +11,11 @@ import SupplierProductService from '#services/supplier_product_service'
 import ProductImageTransformer from '#transformers/product_image_transformer'
 import { useDatabase } from '#tests/utils/setup'
 import { uploadedFile, useFakeStorage } from '#tests/utils/storage'
+import { nextSupplierReference } from '#tests/utils/products'
 
 const input = (categoryId: number) => ({
   categoryId,
+  supplierReference: nextSupplierReference(),
   sourceLocale: 'fr' as const,
   translations: {
     fr: { name: 'Sac Variantes', description: null },

@@ -2168,6 +2168,7 @@ export class ProductSchema extends BaseModel {
     'stockStatus',
     'supplierCategoryRaw',
     'supplierId',
+    'supplierReference',
     'updatedAt',
     'videoUrl',
   ] as const
@@ -2217,7 +2218,7 @@ export class ProductSchema extends BaseModel {
   @column()
   declare recycledContentPercent: number | null
   @column()
-  declare reference: string | null
+  declare reference: string
   @column.date()
   declare releasedAt: DateTime | null
   @column()
@@ -2234,6 +2235,8 @@ export class ProductSchema extends BaseModel {
   declare supplierCategoryRaw: string | null
   @column()
   declare supplierId: number
+  @column()
+  declare supplierReference: string
   @column.dateTime({ autoCreate: true, autoUpdate: true })
   declare updatedAt: DateTime | null
   @column()
@@ -3022,6 +3025,7 @@ export class SupplierSchema extends BaseModel {
     'logoUrl',
     'organizationId',
     'phone',
+    'referencePrefix',
     'slug',
     'updatedAt',
     'website',
@@ -3047,6 +3051,8 @@ export class SupplierSchema extends BaseModel {
   declare organizationId: number | null
   @column()
   declare phone: string | null
+  @column()
+  declare referencePrefix: string
   @column()
   declare slug: string
   @column.dateTime({ autoCreate: true, autoUpdate: true })

@@ -121,8 +121,13 @@ async function destroy(product: ProductType) {
               >
                 {{ product.name ?? product.slug }}
               </Link>
-              <span v-if="product.reference" class="text-caption text-text-muted">
-                {{ product.reference }}
+              <span class="text-caption text-text-muted" data-testid="product-references">
+                {{
+                  t('products.manage.index.references', {
+                    reference: product.reference,
+                    supplierReference: product.supplierReference,
+                  })
+                }}
               </span>
             </div>
           </div>

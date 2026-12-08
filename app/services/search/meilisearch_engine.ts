@@ -190,6 +190,7 @@ export interface ProductIndexSettingsInput {
 const SEARCHABLE_ATTRIBUTES = [
   'names',
   'reference',
+  'supplierReference',
   'skus',
   'gtins',
   'brand',

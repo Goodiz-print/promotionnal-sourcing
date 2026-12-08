@@ -1,4 +1,6 @@
 import { BaseSeeder } from '@adonisjs/lucid/seeders'
+import app from '@adonisjs/core/services/app'
+import SupplierReferencePrefixService from '#services/supplier_reference_prefix_service'
 import Organization from '#models/organization'
 import Supplier from '#models/supplier'
 import SupplierTranslation from '#models/supplier_translation'
@@ -49,23 +51,34 @@ const SUPPLIERS: SupplierSeed[] = [
 ]
 
 export default class SupplierSeeder extends BaseSeeder {
-  /** Fiches indépendantes les unes des autres : écrites en parallèle. */
+  /**
+   * Fiches écrites **l'une après l'autre** : le préfixe de référence interne
+   * d'une fiche dépend de ceux déjà attribués.
+   */
   async run() {
-    await Promise.all(SUPPLIERS.map((seed) => this.seedSupplier(seed)))
+    const prefixes = await app.container.make(SupplierReferencePrefixService)
+    await SUPPLIERS.reduce(
+      (previous, seed) => previous.then(() => this.seedSupplier(seed, prefixes)),
+      Promise.resolve()
+    )
   }
 
   /** Une fiche, rattachée à son organisation, et ses traductions. */
-  private async seedSupplier(seed: SupplierSeed): Promise<void> {
+  private async seedSupplier(
+    seed: SupplierSeed,
+    prefixes: SupplierReferencePrefixService
+  ): Promise<void> {
     const organization = await this.organizationFor(seed)
-    const supplier = await Supplier.updateOrCreate(
-      { slug: seed.slug },
-      {
-        country: seed.country,
-        website: seed.website,
-        isActive: true,
-        organizationId: organization.id,
-      }
-    )
+    const columns = {
+      country: seed.country,
+      website: seed.website,
+      isActive: true,
+      organizationId: organization.id,
+    }
+    const existing = await Supplier.findBy('slug', seed.slug)
+    const supplier = existing
+      ? await existing.merge(columns).save()
+      : await prefixes.create(seed.translations.fr.name, { ...columns, slug: seed.slug })
 
     const locales = Object.keys(seed.translations) as SeedLocale[]
     await Promise.all(

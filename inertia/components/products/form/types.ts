@@ -82,6 +82,8 @@ export interface ProductMarkingPriceTierFormRow {
  */
 export interface ProductFormState {
   categoryId: number | null
+  /** Référence du produit chez le fournisseur (base de la référence interne). */
+  supplierReference: string
   sourceLocale: ContentLocale
   translations: Record<ContentLocale, { name: string; description: string }>
   priceMin: number | null

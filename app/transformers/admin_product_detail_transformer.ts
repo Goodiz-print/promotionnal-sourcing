@@ -53,6 +53,8 @@ export default class AdminProductDetailTransformer extends BaseTransformer<Admin
       id: product.id,
       name: nameResolved?.name ?? null,
       slug: product.slug,
+      reference: product.reference,
+      supplierReference: product.supplierReference,
       supplierName,
       supplierSlug,
       supplierOrganizationId,

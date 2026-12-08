@@ -165,7 +165,8 @@ function document(id: number): ProductSearchDocument {
   return {
     id,
     slug: `produit-${id}`,
-    reference: null,
+    reference: 'PFC-1023',
+    supplierReference: '1023',
     categoryId: 1,
     supplierId: 1,
     madeInEurope: true,
@@ -1040,6 +1041,7 @@ test.group('Meilisearch — embedder', (group) => {
     assert.deepEqual(settings.searchableAttributes, [
       'names',
       'reference',
+      'supplierReference',
       'skus',
       'gtins',
       'brand',

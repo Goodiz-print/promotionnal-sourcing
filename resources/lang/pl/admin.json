@@ -1025,7 +1025,8 @@
       "actionsTitle": "Działania",
       "archivedNotice": "Ten produkt jest zarchiwizowany.",
       "slug": "Slug",
-      "imageAlt": "Obraz {position} produktu {name}"
+      "imageAlt": "Obraz {position} produktu {name}",
+      "references": "{reference} · nr dostawcy {supplierReference}"
     },
     "lifecycleStatus": {
       "active": "Aktywny",

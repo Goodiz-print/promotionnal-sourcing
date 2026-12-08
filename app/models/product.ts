@@ -1,6 +1,7 @@
-import { belongsTo, hasMany, hasOne, manyToMany, scope } from '@adonisjs/lucid/orm'
+import { beforeSave, belongsTo, hasMany, hasOne, manyToMany, scope } from '@adonisjs/lucid/orm'
 import type { BelongsTo, HasMany, HasOne, ManyToMany } from '@adonisjs/lucid/types/relations'
-import type { ModelQueryBuilderContract } from '@adonisjs/lucid/types/model'
+import type { ModelAttributes, ModelQueryBuilderContract } from '@adonisjs/lucid/types/model'
+import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import { ProductSchema } from '#database/schema'
 import Supplier from '#models/supplier'
 import Category from '#models/category'
@@ -11,6 +12,7 @@ import ProductTranslation from '#models/product_translation'
 import type { TranslationLocale } from '#shared/types/i18n'
 import type { OriginZone, ProductLifecycleStatus, ProductStockStatus } from '#shared/types/product'
 import { latestDecisionIsRejectedSql } from '#shared/helpers/moderation'
+import { buildInternalReference } from '#shared/helpers/product_reference'
 import ProductImage from '#models/product_image'
 import ProductVariant from '#models/product_variant'
 import ProductPriceTier from '#models/product_price_tier'
@@ -21,6 +23,58 @@ import ProductMarkingPriceTier from '#models/product_marking_price_tier'
 
 export default class Product extends ProductSchema {
   static table = 'products'
+
+  /**
+   * Référence interne `<PRÉFIXE FOURNISSEUR>-<RÉFÉRENCE FOURNISSEUR>`, colonne
+   * **dérivée** et jamais saisie : recalculée à chaque écriture qui change la
+   * référence fournisseur ou le fournisseur. Hook de modèle plutôt que service :
+   * toutes les voies d'écriture (formulaire fournisseur, imports de flux,
+   * seeders, factories) passent ainsi par la même règle, dans la transaction
+   * de l'écriture.
+   */
+  @beforeSave()
+  static async deriveInternalReference(product: Product) {
+    const isAffected =
+      product.$dirty.supplierReference !== undefined || product.$dirty.supplierId !== undefined
+    if (!isAffected) return
+
+    const prefix = await Product.supplierPrefixOf(product)
+    product.reference = buildInternalReference(prefix, product.supplierReference)
+  }
+
+  /**
+   * Préfixe du fournisseur du produit : celui du fournisseur préchargé s'il
+   * correspond (aucune requête — cf. `createForSupplier`), sinon relu en base
+   * dans la transaction de l'écriture. Étape d'orchestration du hook (lecture
+   * en base), d'où sa place ici plutôt que dans `shared/helpers`.
+   */
+  private static async supplierPrefixOf(product: Product): Promise<string> {
+    const preloaded = product.$preloaded.supplier as Supplier | undefined
+    if (preloaded?.id === product.supplierId) return preloaded.referencePrefix
+
+    const supplier = await Supplier.query(product.$trx ? { client: product.$trx } : undefined)
+      .select('referencePrefix')
+      .where('id', product.supplierId)
+      .firstOrFail()
+    return supplier.referencePrefix
+  }
+
+  /**
+   * Crée un produit de `supplier`, déjà chargé par l'appelant : la référence
+   * interne en est dérivée sans relire le fournisseur (imports de flux).
+   */
+  static async createForSupplier(
+    supplier: Supplier,
+    values: Partial<ModelAttributes<Product>>,
+    client?: TransactionClientContract
+  ): Promise<Product> {
+    const product = new Product()
+    product.$setRelated('supplier', supplier)
+    product.merge({ ...values, supplierId: supplier.id })
+    if (client) product.useTransaction(client)
+    await product.save()
+    return product
+  }
 
   /** Langue dans laquelle le fournisseur a saisi le contenu (#75). */
   declare sourceLocale: TranslationLocale

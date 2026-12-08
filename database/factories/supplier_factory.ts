@@ -11,6 +11,8 @@ import Supplier from '#models/supplier'
 export const SupplierFactory = factory
   .define(Supplier, ({ faker }) => ({
     slug: stringHelpers.slug(`supplier-${faker.string.alphanumeric(8)}`, { lower: true }),
+    // 8 caractères aléatoires : collision improbable sur l'index unique.
+    referencePrefix: faker.string.alpha({ length: 8, casing: 'upper' }),
     country: 'FR',
     isActive: true,
   }))

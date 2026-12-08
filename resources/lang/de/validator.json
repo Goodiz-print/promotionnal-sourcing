@@ -16,7 +16,8 @@
       "activity": "Tätigkeit",
       "activityOther": "Tätigkeitsbeschreibung",
       "certifiesProfessional": "Berufsbestätigung",
-      "acceptsTerms": "Nutzungsbedingungen"
+      "acceptsTerms": "Nutzungsbedingungen",
+      "supplierReference": "Lieferantenreferenz"
     },
     "messages": {
       "required": "Das Feld {field} ist erforderlich",

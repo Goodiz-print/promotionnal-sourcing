@@ -106,7 +106,8 @@
       },
       "emptyDescription": "Add your products so they show up in the catalogue and can be referenced in quote requests.",
       "noPrice": "Price on request",
-      "priceRange": "{min} – {max}"
+      "priceRange": "{min} – {max}",
+      "references": "{reference} · supplier ref. {supplierReference}"
     },
     "create": {
       "title": "New product"
@@ -166,7 +167,10 @@
       "outerCartonWidthMm": "Outer carton width (mm)",
       "outerCartonHeightMm": "Outer carton height (mm)",
       "outerCartonGrossWeightG": "Outer carton gross weight (g)",
-      "outerCartonVolumeM3": "Outer carton volume (m³)"
+      "outerCartonVolumeM3": "Outer carton volume (m³)",
+      "supplierReference": "Supplier reference",
+      "supplierReferenceHint": "Your reference for this product, unique in your catalogue. Internal reference: {prefix}-[your reference]",
+      "internalReferencePreview": "Internal reference: {reference}"
     },
     "variants": {
       "title": "Variants",

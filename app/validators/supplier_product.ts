@@ -1,4 +1,8 @@
 import vine from '@vinejs/vine'
+import db from '@adonisjs/lucid/services/db'
+import type { FieldContext } from '@vinejs/vine/types'
+import { SUPPLIER_REFERENCE_MAX_LENGTH } from '#shared/helpers/product_reference'
+import type { SupplierProductValidationMeta } from '#shared/types/product'
 import { CONTENT_LOCALES } from '#shared/types/i18n'
 import { perContentLocale } from '#validators/localized_content'
 import { PRODUCT_LIFECYCLE_STATUSES, PRODUCT_STOCK_STATUSES } from '#shared/types/product'
@@ -201,26 +205,62 @@ const commonFields = () => ({
 })
 
 /**
+ * La référence est libre chez ce fournisseur : aucun autre de ses produits ne
+ * la porte. Sans fiche fournisseur encore créée (`supplierId` nul), aucun
+ * produit ne peut entrer en collision.
+ */
+async function isSupplierReferenceFree(value: string, field: FieldContext): Promise<boolean> {
+  const { supplierId, productId } = field.meta as SupplierProductValidationMeta
+  if (supplierId === null) return true
+  const row = await db
+    .from('products')
+    .where('products.supplier_id', supplierId)
+    .where('products.supplier_reference', value)
+    .if(productId !== null, (query) => query.whereNot('products.id', productId as number))
+    .select('products.id')
+    .first()
+  return !row
+}
+
+/**
+ * Référence du produit chez le fournisseur : base de la référence interne
+ * (`PFC-<référence>`), unique chez ce fournisseur.
+ */
+const supplierReference = () =>
+  vine
+    .string()
+    .trim()
+    .minLength(1)
+    .maxLength(SUPPLIER_REFERENCE_MAX_LENGTH)
+    .unique((_, value, field) => isSupplierReferenceFree(value, field))
+
+/**
  * Création d'un produit fournisseur. `sourceLocale` est obligatoire ; seule la
  * traduction de cette langue est requise (contrôlé par le service), les autres
  * langues sont optionnelles et générées automatiquement si absentes.
  */
-export const createSupplierProductValidator = vine.create({
-  categoryId: vine.number().positive(),
-  sourceLocale: sourceLocale(),
-  translations: vine.object(perContentLocale(localizedContent)),
-  ...commonFields(),
-})
+export const createSupplierProductValidator = vine
+  .withMetaData<SupplierProductValidationMeta>()
+  .create({
+    categoryId: vine.number().positive(),
+    supplierReference: supplierReference(),
+    sourceLocale: sourceLocale(),
+    translations: vine.object(perContentLocale(localizedContent)),
+    ...commonFields(),
+  })
 
 /**
  * Mise à jour partielle : rien n'est obligatoire. Un champ absent n'est pas
  * modifié ; une seule langue peut être corrigée sans renvoyer le produit.
  * `removedImageIds` n'existe qu'à l'édition.
  */
-export const updateSupplierProductValidator = vine.create({
-  categoryId: vine.number().positive().optional(),
-  sourceLocale: sourceLocale().optional(),
-  translations: vine.object(perContentLocale(partialLocalizedContent)).optional(),
-  ...commonFields(),
-  removedImageIds: vine.array(vine.number().positive()).optional(),
-})
+export const updateSupplierProductValidator = vine
+  .withMetaData<SupplierProductValidationMeta>()
+  .create({
+    categoryId: vine.number().positive().optional(),
+    supplierReference: supplierReference().optional(),
+    sourceLocale: sourceLocale().optional(),
+    translations: vine.object(perContentLocale(partialLocalizedContent)).optional(),
+    ...commonFields(),
+    removedImageIds: vine.array(vine.number().positive()).optional(),
+  })

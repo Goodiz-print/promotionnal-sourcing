@@ -1,3 +1,4 @@
+import { SUPPLIER_REFERENCE_MAX_LENGTH } from '#shared/helpers/product_reference'
 import { inject } from '@adonisjs/core'
 import { DateTime } from 'luxon'
 import db from '@adonisjs/lucid/services/db'
@@ -392,7 +393,8 @@ export default class SupplierCatalogueImporter {
       supplierId: supplier.id,
       externalId: normalized.externalId,
       categoryId: this.categoryFor(normalized, refs),
-      reference: normalized.externalId,
+      // Référence interne `<PRÉFIXE>-<externalId>` dérivée par le modèle.
+      supplierReference: normalized.externalId.slice(0, SUPPLIER_REFERENCE_MAX_LENGTH),
       currency: normalized.currency,
       minQuantity: normalized.priceTiers[0]?.minQuantity ?? null,
       brand: normalized.brand,
@@ -413,6 +415,8 @@ export default class SupplierCatalogueImporter {
 
     let product: Product
     if (existing) {
+      // Fournisseur déjà chargé : la référence interne s'en dérive sans requête.
+      existing.$setRelated('supplier', supplier)
       product = existing.merge(columns)
       await product.save()
     } else {
@@ -422,14 +426,15 @@ export default class SupplierCatalogueImporter {
           `${supplierSlug}-${stringHelpers.slug(normalized.externalId, { lower: true })}`
         )
       )
-      product = await Product.create(
+      product = await Product.createForSupplier(
+        supplier,
         {
           ...columns,
           slug,
           isActive: true,
           releasedAt: normalized.lifecycleStatus === 'new' ? DateTime.now() : null,
         },
-        { client: trx }
+        trx
       )
     }
 

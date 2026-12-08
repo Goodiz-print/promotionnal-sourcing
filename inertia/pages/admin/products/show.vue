@@ -32,7 +32,12 @@ const title = computed(() => props.product.name ?? props.product.slug)
   <div class="flex flex-col gap-8">
     <BasePageHeader
       :title="title"
-      :description="product.slug"
+      :description="
+        t('admin.products.detail.references', {
+          reference: product.reference,
+          supplierReference: product.supplierReference,
+        })
+      "
       :back-href="indexUrl"
       :back-label="t('admin.products.back')"
     >

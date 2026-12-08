@@ -16,7 +16,8 @@
       "activity": "działalność",
       "activityOther": "opis działalności",
       "certifiesProfessional": "oświadczenie zawodowe",
-      "acceptsTerms": "regulamin"
+      "acceptsTerms": "regulamin",
+      "supplierReference": "numer referencyjny dostawcy"
     },
     "messages": {
       "required": "Pole {field} jest wymagane",

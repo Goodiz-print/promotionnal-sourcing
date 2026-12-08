@@ -252,6 +252,7 @@ test.group('Ce que cherchent les clients — agrégations', (group) => {
       db.table('suppliers').insert({
         id,
         slug: `demande-fiche-${id}`,
+        reference_prefix: `DF${id}`,
         country: 'FR',
         is_active: true,
         organization_id: organizationId,

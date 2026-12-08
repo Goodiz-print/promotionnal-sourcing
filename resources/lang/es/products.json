@@ -106,7 +106,8 @@
       },
       "emptyDescription": "Añada sus productos para que aparezcan en el catálogo y puedan citarse en las solicitudes de presupuesto.",
       "noPrice": "Precio bajo petición",
-      "priceRange": "{min} – {max}"
+      "priceRange": "{min} – {max}",
+      "references": "{reference} · ref. proveedor {supplierReference}"
     },
     "create": {
       "title": "Nuevo producto"
@@ -166,7 +167,10 @@
       "outerCartonWidthMm": "Anchura de la caja exterior (mm)",
       "outerCartonHeightMm": "Altura de la caja exterior (mm)",
       "outerCartonGrossWeightG": "Peso bruto de la caja exterior (g)",
-      "outerCartonVolumeM3": "Volumen de la caja exterior (m³)"
+      "outerCartonVolumeM3": "Volumen de la caja exterior (m³)",
+      "supplierReference": "Referencia del proveedor",
+      "supplierReferenceHint": "Su referencia para este producto, única en su catálogo. Referencia interna: {prefix}-[su referencia]",
+      "internalReferencePreview": "Referencia interna: {reference}"
     },
     "variants": {
       "title": "Variantes",

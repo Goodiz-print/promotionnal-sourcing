@@ -106,7 +106,8 @@
       },
       "emptyDescription": "Aggiunga i Suoi prodotti perché compaiano nel catalogo e possano essere citati nelle richieste di preventivo.",
       "noPrice": "Prezzo su richiesta",
-      "priceRange": "{min} – {max}"
+      "priceRange": "{min} – {max}",
+      "references": "{reference} · rif. fornitore {supplierReference}"
     },
     "create": {
       "title": "Nuovo prodotto"
@@ -166,7 +167,10 @@
       "outerCartonWidthMm": "Larghezza cartone master (mm)",
       "outerCartonHeightMm": "Altezza cartone master (mm)",
       "outerCartonGrossWeightG": "Peso lordo cartone master (g)",
-      "outerCartonVolumeM3": "Volume cartone master (m³)"
+      "outerCartonVolumeM3": "Volume cartone master (m³)",
+      "supplierReference": "Riferimento fornitore",
+      "supplierReferenceHint": "Il vostro riferimento per questo prodotto, unico nel vostro catalogo. Riferimento interno: {prefix}-[vostro riferimento]",
+      "internalReferencePreview": "Riferimento interno: {reference}"
     },
     "variants": {
       "title": "Varianti",

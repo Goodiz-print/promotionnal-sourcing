@@ -178,3 +178,15 @@ export type SupplierFacetBarType = {
   suppliers: SupplierFacetType[]
   hasCounts: boolean
 }
+
+/**
+ * Colonnes d'une nouvelle fiche fournisseur, hors préfixe de référence interne
+ * (attribué par `SupplierReferencePrefixService.create`).
+ */
+export interface NewSupplierColumns {
+  slug: string
+  country: string
+  isActive: boolean
+  website?: string | null
+  organizationId?: number | null
+}

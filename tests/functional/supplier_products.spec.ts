@@ -5,6 +5,7 @@ import Product from '#models/product'
 import ProductTranslation from '#models/product_translation'
 import { useDatabase } from '#tests/utils/setup'
 import { seededDevUser } from '#tests/utils/organizations'
+import { nextSupplierReference } from '#tests/utils/products'
 
 test.group('Gestion produits fournisseur — CRUD', (group) => {
   useDatabase(group, { seed: 'full' })
@@ -24,6 +25,7 @@ test.group('Gestion produits fournisseur — CRUD', (group) => {
       .loginAs(user)
       .json({
         categoryId: crayon.id,
+        supplierReference: nextSupplierReference(),
         sourceLocale: 'fr',
         translations: {
           fr: { name: 'Mug Test', description: 'Mug en céramique' },

@@ -106,7 +106,8 @@
       },
       "emptyDescription": "Voeg uw producten toe zodat ze in de catalogus verschijnen en in offerteaanvragen kunnen worden genoemd.",
       "noPrice": "Prijs op aanvraag",
-      "priceRange": "{min} – {max}"
+      "priceRange": "{min} – {max}",
+      "references": "{reference} · leveranciersref. {supplierReference}"
     },
     "create": {
       "title": "Nieuw product"
@@ -166,7 +167,10 @@
       "outerCartonWidthMm": "Breedte master carton (mm)",
       "outerCartonHeightMm": "Hoogte master carton (mm)",
       "outerCartonGrossWeightG": "Brutogewicht master carton (g)",
-      "outerCartonVolumeM3": "Volume master carton (m³)"
+      "outerCartonVolumeM3": "Volume master carton (m³)",
+      "supplierReference": "Leveranciersreferentie",
+      "supplierReferenceHint": "Uw referentie voor dit product, uniek in uw catalogus. Interne referentie: {prefix}-[uw referentie]",
+      "internalReferencePreview": "Interne referentie: {reference}"
     },
     "variants": {
       "title": "Varianten",

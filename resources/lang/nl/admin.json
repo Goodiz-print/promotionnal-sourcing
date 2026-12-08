@@ -1025,7 +1025,8 @@
       "actionsTitle": "Acties",
       "archivedNotice": "Dit product is gearchiveerd.",
       "slug": "Slug",
-      "imageAlt": "Afbeelding {position} van {name}"
+      "imageAlt": "Afbeelding {position} van {name}",
+      "references": "{reference} · leveranciersref. {supplierReference}"
     },
     "lifecycleStatus": {
       "active": "Actief",

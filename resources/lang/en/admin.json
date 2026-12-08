@@ -1025,7 +1025,8 @@
       "actionsTitle": "Actions",
       "archivedNotice": "This product is archived.",
       "slug": "Slug",
-      "imageAlt": "Image {position} of {name}"
+      "imageAlt": "Image {position} of {name}",
+      "references": "{reference} · supplier ref. {supplierReference}"
     },
     "lifecycleStatus": {
       "active": "Active",

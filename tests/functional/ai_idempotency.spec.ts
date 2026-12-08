@@ -437,35 +437,47 @@ test.group('MistralTranslationProvider', () => {
 test.group('Validateur produit — langue source', () => {
   const base = {
     categoryId: 1,
+    supplierReference: 'CRAYON-1',
     translations: { fr: { name: 'Crayon' } },
   }
+  const meta = { supplierId: null, productId: null }
 
   test('accepte une langue source et un contenu partiel', async ({ assert }) => {
-    const data = await createSupplierProductValidator.validate({ ...base, sourceLocale: 'fr' })
+    const data = await createSupplierProductValidator.validate(
+      { ...base, sourceLocale: 'fr' },
+      { meta }
+    )
     assert.equal(data.sourceLocale, 'fr')
   })
 
   test('accepte une langue source parmi les 32 langues de contenu', async ({ assert }) => {
-    const data = await createSupplierProductValidator.validate({
-      categoryId: 1,
-      sourceLocale: 'bg',
-      translations: { bg: { name: 'Молив' } },
-    })
+    const data = await createSupplierProductValidator.validate(
+      {
+        categoryId: 1,
+        supplierReference: 'CRAYON-1',
+        sourceLocale: 'bg',
+        translations: { bg: { name: 'Молив' } },
+      },
+      { meta }
+    )
     assert.equal(data.sourceLocale, 'bg')
     assert.equal(data.translations.bg?.name, 'Молив')
   })
 
   test('refuse une langue source hors liste (ru est exclue)', async ({ assert }) => {
     await assert.rejects(() =>
-      createSupplierProductValidator.validate({ ...base, sourceLocale: 'ru' })
+      createSupplierProductValidator.validate({ ...base, sourceLocale: 'ru' }, { meta })
     )
   })
 
   test('l’édition n’accepte pas de changement de langue source', async ({ assert }) => {
-    const data = await updateSupplierProductValidator.validate({
-      categoryId: 1,
-      translations: { fr: { name: 'Crayon' } },
-    })
+    const data = await updateSupplierProductValidator.validate(
+      {
+        categoryId: 1,
+        translations: { fr: { name: 'Crayon' } },
+      },
+      { meta }
+    )
     assert.deepEqual(Object.keys(data.translations ?? {}), ['fr'])
     assert.isUndefined((data as Record<string, unknown>).sourceLocale)
   })

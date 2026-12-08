@@ -46,6 +46,8 @@ export default class AdminProductTransformer extends BaseTransformer<Product> {
       id: this.resource.id,
       name: names.get(this.resource.id) ?? null,
       slug: this.resource.slug,
+      reference: this.resource.reference,
+      supplierReference: this.resource.supplierReference,
       supplierName,
       supplierOrganizationId: this.resource.supplier?.organizationId ?? null,
       categoryName: categoryResolved?.name ?? null,

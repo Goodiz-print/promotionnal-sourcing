@@ -9,6 +9,7 @@ import StorageObject from '#models/storage_object'
 import app from '@adonisjs/core/services/app'
 import { useDatabase } from '#tests/utils/setup'
 import { uploadedFile, useFakeStorage } from '#tests/utils/storage'
+import { nextSupplierReference } from '#tests/utils/products'
 
 function service() {
   return app.container.make(SupplierProductService)
@@ -16,6 +17,7 @@ function service() {
 
 const baseInput = (categoryId: number) => ({
   categoryId,
+  supplierReference: nextSupplierReference(),
   sourceLocale: 'fr' as const,
   translations: {
     fr: { name: 'Sac Test', description: null },

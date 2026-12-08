@@ -133,7 +133,11 @@ test.group('Comptes — profils agence et fournisseur enrichis', (group) => {
 
   test('les agences gardent leurs fournisseurs favoris', async ({ assert }) => {
     const agency = await OrganizationFactory.create()
-    const supplier = await Supplier.create({ slug: 'abeilles', country: 'FR' })
+    const supplier = await Supplier.create({
+      slug: 'abeilles',
+      referencePrefix: 'ABE',
+      country: 'FR',
+    })
     await agency.related('favoriteSuppliers').attach([supplier.id])
 
     const loaded = await Organization.query()
