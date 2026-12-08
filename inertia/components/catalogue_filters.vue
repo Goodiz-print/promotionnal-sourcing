@@ -17,9 +17,7 @@ import type { MarkingFacetBarType } from '#shared/types/marking'
 import type { SupplierFacetBarType } from '#shared/types/supplier'
 import {
   ORIGIN_ZONES,
-  PRODUCT_STOCK_STATUSES,
   type OriginZone,
-  type ProductStockStatus,
   type CatalogueNumericFacetsType,
   type CatalogueEnumFacetsType,
   type ProductDirectoryFilters,
@@ -46,7 +44,6 @@ const emit = defineEmits<{
 const { t } = useI18n()
 
 const originLabel = (zone: OriginZone) => t(`products.index.origin.${zone}`)
-const stockLabel = (status: ProductStockStatus) => t(`products.index.stock.${status}`)
 
 // Copie locale des filtres pilotée par le composable : la barre remonte l'état
 // complet au parent via `apply`, et se resynchronise avec les filtres du serveur.
@@ -56,7 +53,6 @@ const {
   onCategory,
   setFlag,
   toggleOriginZone,
-  toggleStockStatus,
   toggleValue,
   toggleCertification,
   toggleMarkingTechnique,
@@ -113,15 +109,7 @@ const {
       id-prefix="origin"
       @toggle="toggleOriginZone"
     />
-    <EnumFacetGroup
-      :title="t('products.index.stock.title')"
-      :options="PRODUCT_STOCK_STATUSES"
-      :selected="state.stockStatuses"
-      :counts="enumFacets?.stock"
-      :label-for="stockLabel"
-      id-prefix="stock"
-      @toggle="toggleStockStatus"
-    />
+    <!-- Facette Stock désactivée pour le moment (backend et composable conservés pour la réactiver). -->
 
     <!-- Prix & MOQ (plan L125) : facettes transverses à buckets, toujours affichées. -->
     <NumericFacetGroup
