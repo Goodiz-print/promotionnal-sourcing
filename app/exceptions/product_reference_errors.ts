@@ -15,3 +15,14 @@ export function supplierReferenceTaken() {
     },
   ])
 }
+
+/**
+ * Produit créé pour un fournisseur introuvable : aucun numéro de référence
+ * interne ne peut lui être attribué.
+ */
+export class UnknownProductSupplierError extends Error {
+  constructor(supplierId: number) {
+    super(`Cannot assign an internal reference: supplier ${supplierId} not found`)
+    this.name = 'UnknownProductSupplierError'
+  }
+}

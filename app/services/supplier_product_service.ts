@@ -86,15 +86,6 @@ export default class SupplierProductService {
   }
 
   /**
-   * Préfixe de référence interne des produits de l'org : celui de sa fiche
-   * fournisseur, ou celui qu'elle recevra à sa création (premier produit).
-   */
-  async referencePrefixFor(org: Organization): Promise<string> {
-    const supplier = await this.findSupplier(org)
-    return supplier?.referencePrefix ?? this.referencePrefixes.pick(org.name)
-  }
-
-  /**
    * Résout le fournisseur (fiche catalogue) de l'organisation. Le crée si l'org
    * n'en a pas encore (nom = nom de l'org, slug dérivé, pays de l'org).
    */
@@ -148,8 +139,6 @@ export default class SupplierProductService {
       Product.query()
         .where('id', productId)
         .whereHas('supplier', (supplier) => supplier.where('organizationId', org.id))
-        // Préfixe de référence interne (aperçu dans le formulaire).
-        .preload('supplier')
         .preload('translations')
         .preload('images', (images) => images.orderBy('position').preload('variants'))
         .preload('attributeValues')
@@ -205,9 +194,9 @@ export default class SupplierProductService {
     // invalide n'abandonne pas un produit à moitié créé.
     const product = await this.guardReferences(() =>
       db.transaction(async (trx) => {
-        const created = await Product.createForSupplier(
-          supplier,
+        const created = await Product.create(
           {
+            supplierId: supplier.id,
             slug,
             sourceLocale: data.sourceLocale,
             ...this.toColumns(data),
@@ -219,7 +208,7 @@ export default class SupplierProductService {
               data.madeInEurope ?? false
             ),
           },
-          trx
+          { client: trx }
         )
         await this.variants.sync(trx, created, data.variants, data.priceTiers)
         // Conditionnement (écart 3) dans la même transaction que le save produit.

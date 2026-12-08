@@ -169,8 +169,8 @@
       "outerCartonGrossWeightG": "Poids brut carton maître (g)",
       "outerCartonVolumeM3": "Volume carton maître (m³)",
       "supplierReference": "Référence fournisseur",
-      "supplierReferenceHint": "Votre référence pour ce produit, unique dans votre catalogue. Référence interne : {prefix}-[votre référence]",
-      "internalReferencePreview": "Référence interne : {reference}"
+      "supplierReferenceHint": "Votre référence pour ce produit, unique dans votre catalogue. Elle n'est pas montrée aux acheteurs : ils voient la référence interne attribuée à l'enregistrement.",
+      "internalReferenceAssigned": "Référence interne : {reference}. Votre référence n'est pas montrée aux acheteurs."
     },
     "variants": {
       "title": "Variantes",

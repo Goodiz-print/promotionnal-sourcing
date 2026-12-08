@@ -108,7 +108,7 @@ function item(id: number, extra: Partial<AdminProductListItem> = {}): AdminProdu
     id,
     name: `Produit ${id}`,
     slug: `produit-${id}`,
-    reference: `TST-${id}`,
+    reference: `TST-${String(id).padStart(6, '0')}`,
     supplierReference: `${id}`,
     supplierName: 'Acme',
     supplierOrganizationId: 9,

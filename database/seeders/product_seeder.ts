@@ -486,7 +486,7 @@ export default class ProductSeeder extends BaseSeeder {
         {
           supplierId,
           categoryId,
-          // Référence interne `<PRÉFIXE>-<référence>` dérivée par le modèle.
+          // Référence interne `<PRÉFIXE>-<NUMÉRO>` attribuée par le modèle à la création.
           supplierReference: seed.slug.toUpperCase(),
           priceMin: String(seed.priceMin),
           priceMax: String(seed.priceMax),

@@ -3025,6 +3025,7 @@ export class SupplierSchema extends BaseModel {
     'logoUrl',
     'organizationId',
     'phone',
+    'referenceCounter',
     'referencePrefix',
     'slug',
     'updatedAt',
@@ -3051,6 +3052,8 @@ export class SupplierSchema extends BaseModel {
   declare organizationId: number | null
   @column()
   declare phone: string | null
+  @column()
+  declare referenceCounter: number
   @column()
   declare referencePrefix: string
   @column()

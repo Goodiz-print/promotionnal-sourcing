@@ -1,8 +1,8 @@
 import { test } from '@japa/runner'
 import { DateTime } from 'luxon'
 import { ProductFactory } from '#database/factories/product_factory'
-import { SupplierFactory } from '#database/factories/supplier_factory'
 import ProductTransformer from '#transformers/product_transformer'
+import SupplierProductListTransformer from '#transformers/supplier_product_list_transformer'
 import ProductEditTransformer from '#transformers/product_edit_transformer'
 import AdminProductTransformer from '#transformers/admin_product_transformer'
 import AdminProductDetailTransformer from '#transformers/admin_product_detail_transformer'
@@ -10,8 +10,9 @@ import type Product from '#models/product'
 
 /**
  * Références d'un produit exposées par les transformers : la référence interne
- * (`reference`) et la référence fournisseur (`supplierReference`), jamais
- * l'identifiant de flux (`externalId`), clé technique d'import.
+ * (`reference`) partout, la référence fournisseur (`supplierReference`)
+ * seulement au fournisseur et à l'équipe plateforme — jamais aux acheteurs —,
+ * et jamais l'identifiant de flux (`externalId`), clé technique d'import.
  */
 async function product(): Promise<Product> {
   const row = await ProductFactory.merge({
@@ -20,11 +21,13 @@ async function product(): Promise<Product> {
     categoryId: 4,
     slug: 'mug-bleu',
     supplierReference: '10234500',
-    reference: 'PFC-10234500',
+    reference: 'PFC-000042',
     externalId: 'FEED-SECRET-ID',
     createdAt: DateTime.fromISO('2026-12-01T10:00:00.000Z', { zone: 'utc' }),
   }).make()
-  row.$setRelated('translations', [])
+  ;(['translations', 'images', 'variants'] as const).forEach((relation) =>
+    row.$setRelated(relation, [])
+  )
   return row
 }
 
@@ -36,16 +39,26 @@ function assertNoFeedId(
 }
 
 test.group('Transformers produit — références', () => {
-  test('ProductTransformer expose les deux références', async ({ assert }) => {
+  test('ProductTransformer (acheteurs) cache la référence fournisseur', async ({ assert }) => {
     const output = new ProductTransformer(await product(), 'fr').toObject()
 
-    assert.equal(output.reference, 'PFC-10234500')
-    assert.equal(output.supplierReference, '10234500')
+    assert.equal(output.reference, 'PFC-000042')
+    assert.notProperty(output, 'supplierReference')
     assert.notProperty(output, 'externalId')
+    assert.notInclude(JSON.stringify(output), '10234500')
     assertNoFeedId(output, assert)
   })
 
-  test('ProductEditTransformer expose les deux références et le préfixe', async ({ assert }) => {
+  test('SupplierProductListTransformer ajoute la référence du fournisseur', async ({ assert }) => {
+    const output = new SupplierProductListTransformer(await product(), 'fr').toObject()
+
+    assert.equal(output.reference, 'PFC-000042')
+    assert.equal(output.supplierReference, '10234500')
+    assert.equal(output.slug, 'mug-bleu')
+    assertNoFeedId(output, assert)
+  })
+
+  test('ProductEditTransformer expose les deux références', async ({ assert }) => {
     const row = await product()
     ;(
       [
@@ -60,16 +73,11 @@ test.group('Transformers produit — références', () => {
       ] as const
     ).forEach((relation) => row.$setRelated(relation, []))
     row.$setRelated('packaging', null)
-    row.$setRelated(
-      'supplier',
-      await SupplierFactory.merge({ id: 3, referencePrefix: 'PFC' }).make()
-    )
 
     const output = new ProductEditTransformer(row, () => '', 'fr').toObject()
 
-    assert.equal(output.reference, 'PFC-10234500')
+    assert.equal(output.reference, 'PFC-000042')
     assert.equal(output.supplierReference, '10234500')
-    assert.equal(output.referencePrefix, 'PFC')
     assertNoFeedId(output, assert)
   })
 
@@ -83,7 +91,7 @@ test.group('Transformers produit — références', () => {
       locale: 'fr',
     }).toObject()
 
-    assert.equal(output.reference, 'PFC-10234500')
+    assert.equal(output.reference, 'PFC-000042')
     assert.equal(output.supplierReference, '10234500')
     assertNoFeedId(output, assert)
   })
@@ -112,7 +120,7 @@ test.group('Transformers produit — références', () => {
       { canManage: false, locale: 'fr' }
     ).toObject()
 
-    assert.equal(output.reference, 'PFC-10234500')
+    assert.equal(output.reference, 'PFC-000042')
     assert.equal(output.supplierReference, '10234500')
     assertNoFeedId(output, assert)
   })

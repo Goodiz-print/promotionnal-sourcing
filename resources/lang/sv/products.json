@@ -169,8 +169,8 @@
       "outerCartonGrossWeightG": "Yttre kartongens bruttovikt (g)",
       "outerCartonVolumeM3": "Yttre kartongens volym (m³)",
       "supplierReference": "Leverantörsreferens",
-      "supplierReferenceHint": "Er referens för den här produkten, unik i er katalog. Intern referens: {prefix}-[er referens]",
-      "internalReferencePreview": "Intern referens: {reference}"
+      "supplierReferenceHint": "Er referens för den här produkten, unik i er katalog. Den visas inte för köpare: de ser den interna referens som tilldelas när ni sparar.",
+      "internalReferenceAssigned": "Intern referens: {reference}. Er referens visas inte för köpare."
     },
     "variants": {
       "title": "Varianter",

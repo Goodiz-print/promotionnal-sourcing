@@ -98,7 +98,7 @@ test.group('Espace fournisseur — Produits', (group) => {
     await page.assertTextContains('body', 'Catégorie')
   })
 
-  test('la référence fournisseur donne la référence interne, visible et persistée', async ({
+  test('la référence fournisseur reste privée, la référence interne est numérotée', async ({
     visit,
     browserContext,
     assert,
@@ -108,10 +108,8 @@ test.group('Espace fournisseur — Produits', (group) => {
     await browserContext.loginAs(owner)
 
     const page = await visit('/fr/supplier/products/new')
+    await page.assertTextContains('body', "Elle n'est pas montrée aux acheteurs")
     await page.getByLabel('Référence fournisseur').fill('AB 123')
-    // Aperçu recalculé à la saisie : préfixe du fournisseur + référence.
-    await page.assertTextContains('body', 'Référence interne : ZEB-AB 123')
-
     await page.getByLabel('Nom').first().fill('Gourde Zèbre')
     await page.locator('#category').selectOption({ value: String(category.id) })
     await button(page, 'Enregistrer').click()
@@ -124,13 +122,17 @@ test.group('Espace fournisseur — Produits', (group) => {
     await waitForHydration(page)
     await page.assertTextContains(
       '[data-testid="product-references"]',
-      'ZEB-AB 123 · réf. fournisseur AB 123'
+      'ZEB-000001 · réf. fournisseur AB 123'
     )
 
     const supplier = await Supplier.findByOrFail('organizationId', organization.id)
     const product = await Product.findByOrFail('supplierId', supplier.id)
     assert.equal(supplier.referencePrefix, 'ZEB')
     assert.equal(product.supplierReference, 'AB 123')
-    assert.equal(product.reference, 'ZEB-AB 123')
+    assert.equal(product.reference, 'ZEB-000001')
+
+    // L'édition rappelle la référence interne attribuée.
+    const edit = await visit(`/fr/supplier/products/${product.id}/edit`)
+    await edit.assertTextContains('body', 'Référence interne : ZEB-000001')
   })
 })

@@ -224,8 +224,8 @@ async function isSupplierReferenceFree(value: string, field: FieldContext): Prom
 }
 
 /**
- * Référence du produit chez le fournisseur : base de la référence interne
- * (`PFC-<référence>`), unique chez ce fournisseur.
+ * Référence du produit chez le fournisseur, unique chez ce fournisseur. Elle
+ * n'entre pas dans la référence interne (`PFC-000123`) et reste privée.
  */
 const supplierReference = () =>
   vine

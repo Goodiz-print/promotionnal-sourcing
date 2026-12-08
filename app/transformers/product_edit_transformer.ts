@@ -15,7 +15,7 @@ import type { ProductEditType } from '#shared/types/product'
 /**
  * Produit pour le formulaire d'édition fournisseur : traductions par locale
  * (les deux, vides si absentes), facettes sélectionnées et galerie. Requiert
- * `supplier`, `translations`, `attributeValues`, `images`, `variants.attributes` et
+ * `translations`, `attributeValues`, `images`, `variants.attributes` et
  * `priceTiers` et `documents.storageObject` préchargés (cf. `findOwned`).
  */
 export default class ProductEditTransformer extends BaseTransformer<Product> {
@@ -45,7 +45,6 @@ export default class ProductEditTransformer extends BaseTransformer<Product> {
       slug: this.resource.slug,
       reference: this.resource.reference,
       supplierReference: this.resource.supplierReference,
-      referencePrefix: this.resource.supplier.referencePrefix,
       categoryId: this.resource.categoryId,
       sourceLocale: this.resource.sourceLocale as ContentLocale,
       priceMin: this.resource.priceMin,

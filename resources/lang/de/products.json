@@ -169,8 +169,8 @@
       "outerCartonGrossWeightG": "Bruttogewicht Umkarton (g)",
       "outerCartonVolumeM3": "Volumen Umkarton (m³)",
       "supplierReference": "Lieferantenreferenz",
-      "supplierReferenceHint": "Ihre Referenz für dieses Produkt, eindeutig in Ihrem Katalog. Interne Referenz: {prefix}-[Ihre Referenz]",
-      "internalReferencePreview": "Interne Referenz: {reference}"
+      "supplierReferenceHint": "Ihre Referenz für dieses Produkt, eindeutig in Ihrem Katalog. Sie wird Käufern nicht angezeigt: Sie sehen die beim Speichern vergebene interne Referenz.",
+      "internalReferenceAssigned": "Interne Referenz: {reference}. Ihre Referenz wird Käufern nicht angezeigt."
     },
     "variants": {
       "title": "Varianten",

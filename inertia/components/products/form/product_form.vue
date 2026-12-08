@@ -31,8 +31,6 @@ const props = defineProps<{
   attributes: AttributeWithValuesType[]
   certifications: CertificationType[]
   markingTechniques: MarkingTechniqueType[]
-  /** Préfixe de référence interne du fournisseur (aperçu `PFC-<référence>`). */
-  referencePrefix: string
   product?: ProductEditType
 }>()
 
@@ -161,7 +159,10 @@ function cancel() {
     </BaseSection>
 
     <BaseSection as="fieldset" :title="t('products.manage.sections.details')">
-      <ProductDetailsFields :categories="categories" :reference-prefix="referencePrefix" />
+      <ProductDetailsFields
+        :categories="categories"
+        :internal-reference="product?.reference ?? null"
+      />
     </BaseSection>
 
     <BaseSection as="fieldset" :title="t('products.manage.commercial')">

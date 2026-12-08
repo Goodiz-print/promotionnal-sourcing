@@ -196,10 +196,11 @@ export type ProductType = {
   categoryId: number
   name: string | null
   slug: string
-  /** Référence interne `<PRÉFIXE>-<référence fournisseur>`. */
+  /**
+   * Référence interne `<PRÉFIXE>-<NUMÉRO>`. La référence du fournisseur n'est
+   * jamais exposée aux acheteurs (voir `SupplierProductListItemType`).
+   */
   reference: string
-  /** Référence du produit chez le fournisseur. */
-  supplierReference: string
   description: string | null
   // Colonnes decimal serialisees en chaine par Lucid.
   priceMin: string | null
@@ -236,9 +237,13 @@ export type ProductType = {
   updatedAt: string | null
 }
 
-/** Ligne de la liste « Mes produits » du fournisseur : le produit et ses manques. */
+/**
+ * Ligne de la liste « Mes produits » du fournisseur : le produit, ses manques
+ * et sa propre référence, réservée au fournisseur et à l'équipe plateforme.
+ */
 export type SupplierProductListItemType = ProductType & {
   qualityIssues: ProductQualityIssue[]
+  supplierReference: string
 }
 
 /**
@@ -455,8 +460,6 @@ export type ProductEditType = {
   /** Référence interne (lecture seule, dérivée). */
   reference: string
   supplierReference: string
-  /** Préfixe du fournisseur, pour l'aperçu de la référence interne. */
-  referencePrefix: string
   categoryId: number
   priceMin: string | null
   priceMax: string | null

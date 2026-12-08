@@ -25,7 +25,8 @@ requête arrivent dans un incrément ultérieur.
 - **`products`** — cœur du catalogue : FK `supplier_id` (`CASCADE`),
   `category_id` (`RESTRICT`), `slug` unique, `supplier_reference` (référence du
   produit chez le fournisseur, unique par fournisseur), `reference` (référence
-  interne `<PRÉFIXE>-<supplier_reference>`, unique, dérivée — voir
+  interne `<PRÉFIXE>-<NUMÉRO>`, ex. `PFC-000123`, unique, attribuée à la création ;
+  seule référence montrée aux acheteurs — voir
   `docs/changelog/2026-12-08-reference-interne-produit.md`), `price_min`/`price_max`
   (`decimal(12,2)`), `currency` (défaut `EUR`), `min_quantity`, `image_url`,
   `origin_country` (ISO2), `made_in_europe`, `is_active`, `embedding

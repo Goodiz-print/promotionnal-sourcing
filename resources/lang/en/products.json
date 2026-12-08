@@ -169,8 +169,8 @@
       "outerCartonGrossWeightG": "Outer carton gross weight (g)",
       "outerCartonVolumeM3": "Outer carton volume (m³)",
       "supplierReference": "Supplier reference",
-      "supplierReferenceHint": "Your reference for this product, unique in your catalogue. Internal reference: {prefix}-[your reference]",
-      "internalReferencePreview": "Internal reference: {reference}"
+      "supplierReferenceHint": "Your reference for this product, unique in your catalogue. It is not shown to buyers: they see the internal reference assigned on save.",
+      "internalReferenceAssigned": "Internal reference: {reference}. Your reference is not shown to buyers."
     },
     "variants": {
       "title": "Variants",

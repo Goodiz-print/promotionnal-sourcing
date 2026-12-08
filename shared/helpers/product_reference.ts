@@ -1,14 +1,16 @@
 /**
- * Référence interne des produits : `<PRÉFIXE>-<RÉFÉRENCE FOURNISSEUR>`
- * (ex. `PFC-10234500`).
+ * Référence interne des produits : `<PRÉFIXE>-<NUMÉRO>` (ex. `PFC-000123`).
  *
- * Le préfixe est propre à chaque fournisseur et figé à sa création : les
- * 3 premiers caractères alphanumériques de son nom, ou plus seulement si ces
- * 3 caractères sont déjà pris par un autre fournisseur. Il ne contient jamais
- * de tiret : le premier tiret d'une référence interne sépare donc toujours le
- * préfixe de la référence fournisseur, ce qui rend la référence interne unique
- * dès que le préfixe l'est et que la référence fournisseur l'est chez ce
- * fournisseur.
+ * - Le préfixe est propre à chaque fournisseur et figé à sa création : les
+ *   3 premiers caractères alphanumériques de son nom, ou plus seulement si ces
+ *   3 caractères sont déjà pris par un autre fournisseur. Il ne contient
+ *   jamais de tiret.
+ * - Le numéro est séquentiel **par fournisseur** (compteur
+ *   `suppliers.reference_counter`), attribué à la création du produit puis
+ *   figé. Il ne dit rien de la référence du fournisseur : un acheteur ne peut
+ *   pas en déduire la référence à demander directement au fournisseur.
+ *
+ * Préfixe unique + numéro unique chez ce fournisseur = référence unique.
  */
 
 /** Longueur standard d'un préfixe. */
@@ -23,7 +25,14 @@ export const REFERENCE_PREFIX_MAX_LENGTH = 8
  */
 export const SUPPLIER_REFERENCE_MAX_LENGTH = 100
 
-/** Longueur de `products.reference` : préfixe, tiret et référence fournisseur. */
+/** Chiffres minimum du numéro (complété par des zéros : `000123`). */
+export const REFERENCE_NUMBER_DIGITS = 6
+
+/**
+ * Longueur de `products.reference`. Dimensionnée pour l'ancien format
+ * `<PRÉFIXE>-<RÉFÉRENCE FOURNISSEUR>` (migration 048, déjà déployée) et gardée
+ * telle quelle : un préfixe, un tiret et un numéro y tiennent largement.
+ */
 export const INTERNAL_REFERENCE_MAX_LENGTH = 120
 
 /** Contrainte d'unicité de `suppliers.reference_prefix`. */
@@ -51,7 +60,7 @@ const PADDING_CHAR = 'X'
 export function normalizePrefixSource(name: string): string {
   return name
     .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
+    .replace(/[\u0300-\u036f]/g, '')
     .toUpperCase()
     .replace(/[^A-Z0-9]/g, '')
 }
@@ -90,14 +99,11 @@ export function pickReferencePrefix(name: string, taken: ReadonlySet<string>): s
 }
 
 /**
- * Référence interne d'un produit : `<PRÉFIXE>-<RÉFÉRENCE FOURNISSEUR>`. La
- * référence fournisseur est reprise **telle quelle** (le formulaire la nettoie
- * à la saisie) : deux références distinctes chez le fournisseur (`AB 12`,
- * `AB-12`, `AB 12 `) donnent deux références internes distinctes, et
- * l'unicité par fournisseur suffit à garantir celle de la référence interne.
+ * Référence interne d'un produit : préfixe du fournisseur et numéro du produit
+ * chez ce fournisseur, sur 6 chiffres au moins (`PFC-000123`, `PFC-1234567`).
  */
-export function buildInternalReference(prefix: string, supplierReference: string): string {
-  return `${prefix}-${supplierReference}`
+export function buildInternalReference(prefix: string, sequence: number): string {
+  return `${prefix}-${String(sequence).padStart(REFERENCE_NUMBER_DIGITS, '0')}`
 }
 
 /** Fournisseur à doter d'un préfixe lors du backfill. */
@@ -121,7 +127,7 @@ export function assignSupplierPrefixes(suppliers: PrefixBackfillSupplier[]): Map
   )
 }
 
-/** Produit existant dont les références sont à recalculer. */
+/** Produit existant dont les références sont à calculer. */
 export interface ReferenceBackfillProduct {
   id: number
   supplierId: number
@@ -141,16 +147,20 @@ function withSuffix(base: string, suffix: string): string {
   return `${base.slice(0, SUPPLIER_REFERENCE_MAX_LENGTH - suffix.length)}${suffix}`
 }
 
+/** Clé d'unicité d'une référence fournisseur : unique **par fournisseur**. */
+function supplierReferenceKey(supplierId: number, supplierReference: string): string {
+  return `${supplierId}:${supplierReference}`
+}
+
 /**
- * Première référence fournisseur libre pour ce produit : la référence telle
- * quelle, puis `-<id>`, puis `-<id>-2`, `-<id>-3`… Le suffixe lui-même peut
- * coïncider avec la référence d'un autre produit (`X-11` existant, doublon de
- * `X` d'id 11) : chaque candidat est donc vérifié. Parmi `used.size + 2`
- * candidats distincts, au moins un est forcément libre.
+ * Première référence fournisseur libre pour ce produit chez son fournisseur :
+ * la référence telle quelle, puis `-<id>`, puis `-<id>-2`… Le suffixe lui-même
+ * peut coïncider avec la référence d'un autre produit (`X-11` existant,
+ * doublon de `X` d'id 11) : chaque candidat est donc vérifié. Parmi
+ * `used.size + 2` candidats distincts, au moins un est forcément libre.
  */
 function freeSupplierReference(
   product: ReferenceBackfillProduct,
-  prefix: string,
   used: ReadonlySet<string>
 ): string {
   const base = product.source.slice(0, SUPPLIER_REFERENCE_MAX_LENGTH)
@@ -162,26 +172,56 @@ function freeSupplierReference(
   ]
   const free = suffixes
     .map((suffix) => withSuffix(base, suffix))
-    .find((candidate) => !used.has(buildInternalReference(prefix, candidate)))
+    .find((candidate) => !used.has(supplierReferenceKey(product.supplierId, candidate)))
   return free as string
 }
 
+/** Produit existant à numéroter chez son fournisseur. */
+export interface ReferenceNumberingProduct {
+  id: number
+  supplierId: number
+}
+
+/** Référence interne attribuée à un produit existant. */
+export interface ReferenceNumberingRow {
+  id: number
+  reference: string
+}
+
 /**
- * Références fournisseur et internes des produits existants. Une référence
- * interne déjà attribuée (doublon chez un même fournisseur) est désambiguïsée
- * par l'id du produit : `<référence>-<id>` (voir `freeSupplierReference`).
+ * Références internes des produits existants, reçus par `id` croissant :
+ * numérotés de 1 à n chez chaque fournisseur, dans l'ordre de création. Le
+ * compteur d'un fournisseur vaut ensuite son nombre de produits.
+ */
+export function planReferenceNumbering(
+  products: ReferenceNumberingProduct[],
+  prefixes: ReadonlyMap<number, string>
+): ReferenceNumberingRow[] {
+  const counters = new Map<number, number>()
+  return products.map((product) => {
+    const sequence = (counters.get(product.supplierId) ?? 0) + 1
+    counters.set(product.supplierId, sequence)
+    const prefix = prefixes.get(product.supplierId) ?? EMPTY_NAME_PREFIX
+    return { id: product.id, reference: buildInternalReference(prefix, sequence) }
+  })
+}
+
+/**
+ * Références des produits existants, reçus par `id` croissant : référence
+ * fournisseur dédoublonnée chez chaque fournisseur (voir
+ * `freeSupplierReference`), référence interne numérotée par fournisseur (voir
+ * `planReferenceNumbering`).
  */
 export function planReferenceBackfill(
   products: ReferenceBackfillProduct[],
   prefixes: ReadonlyMap<number, string>
 ): ReferenceBackfillRow[] {
   const used = new Set<string>()
-  return products.map((product) => {
-    const prefix = prefixes.get(product.supplierId) ?? EMPTY_NAME_PREFIX
-    const supplierReference = freeSupplierReference(product, prefix, used)
-    const reference = buildInternalReference(prefix, supplierReference)
-    used.add(reference)
-    return { id: product.id, supplierReference, reference }
+  const numbered = planReferenceNumbering(products, prefixes)
+  return products.map((product, index) => {
+    const supplierReference = freeSupplierReference(product, used)
+    used.add(supplierReferenceKey(product.supplierId, supplierReference))
+    return { id: product.id, supplierReference, reference: numbered[index].reference }
   })
 }
 

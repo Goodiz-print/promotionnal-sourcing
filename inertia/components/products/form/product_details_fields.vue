@@ -6,23 +6,26 @@ import BaseSelect from '~/components/base/base_select.vue'
 import BaseCheckbox from '~/components/base/base_checkbox.vue'
 import CountrySelect from '~/components/country_select.vue'
 import type { CategoryType } from '#shared/types/category'
-import { buildInternalReference } from '#shared/helpers/product_reference'
 import { ProductFormKey } from './types'
 
-const props = defineProps<{ categories: CategoryType[]; referencePrefix: string }>()
+const props = defineProps<{
+  categories: CategoryType[]
+  /** Référence interne déjà attribuée (édition), `null` à la création. */
+  internalReference: string | null
+}>()
 
 const form = inject(ProductFormKey)!
 
 const { t } = useI18n()
 
-/** Aperçu de la référence interne, recalculée à chaque saisie. */
+/**
+ * À la création, la référence interne n'existe pas encore (numéro attribué à
+ * l'enregistrement) ; à l'édition, elle est rappelée.
+ */
 const referenceHint = computed(() => {
-  const supplierReference = form.supplierReference.trim()
-  if (!supplierReference) {
-    return t('products.manage.fields.supplierReferenceHint', { prefix: props.referencePrefix })
-  }
-  return t('products.manage.fields.internalReferencePreview', {
-    reference: buildInternalReference(props.referencePrefix, supplierReference),
+  if (!props.internalReference) return t('products.manage.fields.supplierReferenceHint')
+  return t('products.manage.fields.internalReferenceAssigned', {
+    reference: props.internalReference,
   })
 })
 

@@ -47,7 +47,7 @@ function product(id: number, name: string, slug: string) {
     categoryId: 1,
     name,
     slug,
-    reference: 'TST-1',
+    reference: 'TST-000001',
     supplierReference: '1',
     description: null,
     priceMin: null,

@@ -13,14 +13,17 @@ import { ProductFactory } from '#database/factories/product_factory'
 import { SupplierFactory } from '#database/factories/supplier_factory'
 import { CategoryFactory } from '#database/factories/category_factory'
 import { useDatabase } from '#tests/utils/setup'
+import { buildInternalReference } from '#shared/helpers/product_reference'
 import { seededDevUser } from '#tests/utils/organizations'
 import type { ApiClient } from '@japa/api-client'
 import type User from '#models/user'
 
 /**
- * Référence interne des produits (`<PRÉFIXE>-<référence fournisseur>`) :
- * préfixe figé à la création du fournisseur, référence fournisseur saisie au
- * formulaire (obligatoire, unique chez ce fournisseur) ou reprise du flux.
+ * Références des produits : interne `<PRÉFIXE>-<NUMÉRO>` (préfixe figé à la
+ * création du fournisseur, numéro séquentiel par fournisseur, figé à la
+ * création du produit) et référence fournisseur saisie au formulaire
+ * (obligatoire, unique chez ce fournisseur, jamais montrée aux acheteurs) ou
+ * reprise du flux.
  */
 
 async function eurogoods(): Promise<{ user: User; supplier: Supplier }> {
@@ -91,8 +94,14 @@ test.group('Références produit — formulaire fournisseur', (group) => {
     response.assertStatus(302)
 
     const product = await Product.findByOrFail('slug', 'mug-reference')
+    await supplier.refresh()
     assert.equal(product.supplierReference, 'AB 123')
-    assert.equal(product.reference, `${supplier.referencePrefix}-AB 123`)
+    // Numéro suivant du compteur du fournisseur : rien de la référence fournisseur.
+    assert.equal(
+      product.reference,
+      buildInternalReference(supplier.referencePrefix, supplier.referenceCounter)
+    )
+    assert.notInclude(product.reference, 'AB')
   })
 
   test('refuse une création sans référence fournisseur', async ({ client, assert }) => {
@@ -131,8 +140,11 @@ test.group('Références produit — formulaire fournisseur', (group) => {
     assert.isNull(await Product.findBy('slug', 'mug-copie'))
   })
 
-  test('la mise à jour recalcule la référence interne', async ({ client, assert }) => {
-    const { user, supplier } = await eurogoods()
+  test('la mise à jour change la référence fournisseur, pas la référence interne', async ({
+    client,
+    assert,
+  }) => {
+    const { user } = await eurogoods()
     const created = await createProduct({
       client,
       user,
@@ -141,6 +153,7 @@ test.group('Références produit — formulaire fournisseur', (group) => {
     })
     created.assertStatus(302)
     const product = await Product.findByOrFail('slug', 'mug-renomme')
+    const internalReference = product.reference
 
     // Sa propre référence, inchangée, n'est pas un doublon.
     const unchanged = await updateProduct({
@@ -162,7 +175,25 @@ test.group('Références produit — formulaire fournisseur', (group) => {
 
     await product.refresh()
     assert.equal(product.supplierReference, 'NEW-1')
-    assert.equal(product.reference, `${supplier.referencePrefix}-NEW-1`)
+    assert.equal(product.reference, internalReference)
+  })
+
+  test('les pages acheteurs ne montrent jamais la référence du fournisseur', async ({
+    client,
+    assert,
+  }) => {
+    const product = await Product.findByOrFail('slug', 'crayon-aquarelle-bleu')
+    await product.merge({ supplierReference: 'SECRET-REF-42' }).save()
+
+    const detail = await client.get(`/fr/products/${product.slug}`).withInertia()
+    detail.assertStatus(200)
+    const detailProps = JSON.stringify(detail.inertiaProps)
+    assert.include(detailProps, product.reference)
+    assert.notInclude(detailProps, 'SECRET-REF-42')
+
+    const catalogue = await client.get('/fr/products').withInertia()
+    catalogue.assertStatus(200)
+    assert.notInclude(JSON.stringify(catalogue.inertiaProps), 'SECRET-REF-42')
   })
 
   test('une organisation acheteuse ne peut pas créer de produit', async ({ client, assert }) => {
@@ -202,13 +233,12 @@ test.group('Références produit — préfixe fournisseur', (group) => {
     const service = await app.container.make(SupplierProductService)
 
     assert.isNull(await service.findSupplier(org))
-    assert.equal(await service.referencePrefixFor(org), 'ZEB')
-    // L'aperçu ne crée pas la fiche.
-    assert.isNull(await service.findSupplier(org))
 
     const supplier = await service.resolveSupplier(org)
     assert.equal(supplier.referencePrefix, 'ZEB')
-    assert.equal(await service.referencePrefixFor(org), 'ZEB')
+    const found = await service.findSupplier(org)
+    assert.equal(found?.id, supplier.id)
+    assert.equal(found?.referenceCounter, 0)
     const resolvedAgain = await service.resolveSupplier(org)
     assert.equal(resolvedAgain.id, supplier.id)
   })
@@ -230,21 +260,27 @@ test.group('Références produit — préfixe fournisseur', (group) => {
     assert.equal(renamed.referencePrefix, 'MAK')
   })
 
-  test('la référence interne suit la référence fournisseur et le fournisseur', async ({
-    assert,
-  }) => {
+  test('numéros séquentiels par fournisseur, figés après la création', async ({ assert }) => {
     const first = await SupplierFactory.merge({ referencePrefix: 'AAA' }).create()
     const second = await SupplierFactory.merge({ referencePrefix: 'BBB' }).create()
-    const product = await ProductFactory.merge({ supplierId: first.id, supplierReference: 'R-1' })
-      .with('category')
-      .create()
-    assert.equal(product.reference, 'AAA-R-1')
+    const make = (supplierId: number) =>
+      ProductFactory.merge({ supplierId }).with('category').create()
 
-    await product.merge({ supplierReference: 'R-2' }).save()
-    assert.equal(product.reference, 'AAA-R-2')
+    const one = await make(first.id)
+    const two = await make(first.id)
+    const other = await make(second.id)
+    assert.deepEqual(
+      [one.reference, two.reference, other.reference],
+      ['AAA-000001', 'AAA-000002', 'BBB-000001']
+    )
 
-    await product.merge({ supplierId: second.id }).save()
-    assert.equal(product.reference, 'BBB-R-2')
+    await one.merge({ supplierReference: 'NOUVELLE-REF' }).save()
+    await one.merge({ supplierId: second.id }).save()
+    await one.refresh()
+    assert.equal(one.reference, 'AAA-000001')
+
+    await first.refresh()
+    assert.equal(first.referenceCounter, 2)
   })
 
   test('un préfixe pris entre la lecture et l’insertion est recalculé', async ({ assert }) => {
@@ -292,38 +328,5 @@ test.group('Références produit — préfixe fournisseur', (group) => {
       ),
       ['supplierReference']
     )
-  })
-
-  test('createForSupplier dérive la référence du fournisseur fourni', async ({ assert }) => {
-    const supplier = await SupplierFactory.merge({ referencePrefix: 'CCC' }).create()
-    const category = await CategoryFactory.create()
-
-    const product = await Product.createForSupplier(supplier, {
-      categoryId: category.id,
-      slug: 'produit-ccc',
-      supplierReference: 'R-9',
-      sourceLocale: 'fr',
-    })
-
-    assert.equal(product.supplierId, supplier.id)
-    assert.equal(product.reference, 'CCC-R-9')
-  })
-
-  test('un fournisseur préchargé périmé est ignoré au changement de fournisseur', async ({
-    assert,
-  }) => {
-    const first = await SupplierFactory.merge({ referencePrefix: 'DDD' }).create()
-    const second = await SupplierFactory.merge({ referencePrefix: 'EEE' }).create()
-    const category = await CategoryFactory.create()
-    const product = await Product.createForSupplier(first, {
-      categoryId: category.id,
-      slug: 'produit-ddd',
-      supplierReference: 'R-3',
-      sourceLocale: 'fr',
-    })
-
-    await product.merge({ supplierId: second.id }).save()
-
-    assert.equal(product.reference, 'EEE-R-3')
   })
 })

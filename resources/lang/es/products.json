@@ -169,8 +169,8 @@
       "outerCartonGrossWeightG": "Peso bruto de la caja exterior (g)",
       "outerCartonVolumeM3": "Volumen de la caja exterior (m³)",
       "supplierReference": "Referencia del proveedor",
-      "supplierReferenceHint": "Su referencia para este producto, única en su catálogo. Referencia interna: {prefix}-[su referencia]",
-      "internalReferencePreview": "Referencia interna: {reference}"
+      "supplierReferenceHint": "Su referencia para este producto, única en su catálogo. No se muestra a los compradores: ven la referencia interna asignada al guardar.",
+      "internalReferenceAssigned": "Referencia interna: {reference}. Su referencia no se muestra a los compradores."
     },
     "variants": {
       "title": "Variantes",
