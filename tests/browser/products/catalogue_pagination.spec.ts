@@ -13,11 +13,12 @@ function gridCards(page: Page) {
   return page.getByTestId('catalogue-grid').locator(':scope > div')
 }
 
-/** Nombre de colonnes réellement rendues par la grille du catalogue. */
-function gridColumns(page: Page): Promise<number> {
-  return page
-    .getByTestId('catalogue-grid')
-    .evaluate((grid) => getComputedStyle(grid).gridTemplateColumns.split(' ').length)
+/** Nombre de colonnes rendues : cartes alignées sur la première ligne (positions mesurées). */
+async function gridColumns(page: Page): Promise<number> {
+  const boxes = await Promise.all(
+    Array.from({ length: 6 }, (_, index) => gridCards(page).nth(index).boundingBox())
+  )
+  return boxes.filter((box) => box?.y === boxes[0]?.y).length
 }
 
 /**
