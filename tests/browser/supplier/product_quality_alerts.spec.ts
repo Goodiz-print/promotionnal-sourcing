@@ -7,6 +7,7 @@ import ProductTranslation from '#models/product_translation'
 import { useBrowserApp } from '#tests/browser/utils/browser_setup'
 import { waitForHydration } from '#tests/browser/utils/hydration'
 import { createSupplierOrgWithProduct } from '#tests/browser/utils/supplier'
+import { joinOrganization } from '#tests/utils/organizations'
 import type Product from '#models/product'
 
 /**
@@ -106,6 +107,34 @@ test.group('Alertes qualité produit — fournisseur', (group) => {
     await page.waitForURL('**/fr/supplier/products?quality=missing_translation')
     await page.assertTextContains('body', 'Gourde Verte')
     await page.getByTestId('quality-badge-missing_translation').waitFor()
+  })
+
+  test("le lien d'une alerte d'une autre organisation propose d'y basculer", async ({
+    visit,
+    browserContext,
+    assert,
+  }) => {
+    const { owner } = await createSupplierOrgWithProduct('Stylo Rouge')
+    const other = await createSupplierOrgWithProduct('Tote Bag Lin')
+    await joinOrganization(owner, other.organization, 'owner', { asCurrent: false })
+    await browserContext.loginAs(owner)
+
+    const page = await visit(
+      `/fr/supplier/products?quality=missing_image&organization=${other.organization.id}`
+    )
+    const notice = page.getByTestId('organization-switch-notice')
+    await notice.waitFor()
+    assert.equal(await page.getByText('Tote Bag Lin').count(), 0)
+
+    await notice.getByRole('button', { name: `Passer sur ${other.organization.name}` }).click()
+    await page.getByText('Tote Bag Lin').waitFor()
+    assert.equal(await notice.count(), 0)
+
+    // Rechargement complet : la bascule est persistée.
+    await reload(page)
+    await page.getByText('Tote Bag Lin').waitFor()
+    await owner.refresh()
+    assert.equal(owner.currentOrganizationId, other.organization.id)
   })
 })
 

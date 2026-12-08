@@ -96,7 +96,9 @@
   "switch": {
     "label": "Organizacja",
     "done": "Pracują Państwo teraz w organizacji {name}.",
-    "unavailable": "Ta organizacja nie jest już dostępna."
+    "unavailable": "Ta organizacja nie jest już dostępna.",
+    "otherNotice": "Ten link dotyczy organizacji {name}, która nie jest Twoją aktywną organizacją.",
+    "action": "Przełącz na {name}"
   },
   "create": {
     "title": "Utwórz organizację",

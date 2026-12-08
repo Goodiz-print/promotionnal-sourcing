@@ -123,7 +123,7 @@ function counterHref(counter: (typeof COUNTERS)[number]): string | undefined {
       :key="counter.key"
       :data-testid="`counter-${counter.key}`"
       :label="t(`admin.dashboard.counters.${counter.key}`)"
-      :value="stats[counter.key]"
+      :value="stats[counter.key] ?? 0"
       :icon="counter.icon"
       :href="counterHref(counter)"
       :hint="

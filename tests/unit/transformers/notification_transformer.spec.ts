@@ -72,6 +72,10 @@ test.group('NotificationTransformer', (group) => {
       notificationHref('product.platform_quality_missing', { ...counts, missingImage: 1 }, 'en'),
       '/en/admin/products?visibility=published&quality=missing_image'
     )
+    assert.equal(
+      notificationHref('product.quality_missing', { ...counts, organizationId: 9 }, 'fr'),
+      '/fr/supplier/products?quality=missing_translation&organization=9'
+    )
   })
 
   test('notificationHref : sans contexte, retombe sur la liste des notifications', ({ assert }) => {

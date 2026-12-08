@@ -118,3 +118,17 @@ export function publishedProductSql(table: string): string {
 export function formatLocaleCodes(locales: readonly string[]): string {
   return locales.map((locale) => locale.toUpperCase()).join(', ')
 }
+
+/**
+ * Query string du lien d'une alerte fournisseur : filtre (cf.
+ * `productQualityFilterFor`) et organisation visée quand elle est connue.
+ */
+export function productQualityAlertQuery(data: {
+  missingImage?: unknown
+  organizationId?: unknown
+}): string {
+  const query = `quality=${productQualityFilterFor(data)}`
+  return typeof data.organizationId === 'number'
+    ? `${query}&organization=${data.organizationId}`
+    : query
+}

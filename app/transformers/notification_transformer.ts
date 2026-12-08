@@ -1,7 +1,7 @@
 import { BaseTransformer } from '@adonisjs/core/transformers'
 import { urlFor } from '@adonisjs/core/services/url_builder'
 import type Notification from '#models/notification'
-import { productQualityFilterFor } from '#shared/helpers/product_quality'
+import { productQualityAlertQuery, productQualityFilterFor } from '#shared/helpers/product_quality'
 import { DEFAULT_LOCALE, type Locale } from '#shared/types/i18n'
 import type {
   NotificationData,
@@ -86,7 +86,7 @@ export function notificationHref(
       }
       break
     case 'product.quality_missing':
-      return `${urlFor('supplier.products.index', { locale })}?quality=${productQualityFilterFor(data)}`
+      return `${urlFor('supplier.products.index', { locale })}?${productQualityAlertQuery(data)}`
     case 'product.platform_quality_missing':
       return `${urlFor('admin.products.index', { locale })}?visibility=published&quality=${productQualityFilterFor(data)}`
     case 'message.warned':

@@ -6,7 +6,7 @@ import { ProductImageFactory } from '#database/factories/product_image_factory'
 import { ProductTranslationFactory } from '#database/factories/product_translation_factory'
 import { SupplierFactory } from '#database/factories/supplier_factory'
 import SupplierProductService from '#services/supplier_product_service'
-import { createMember } from '#tests/utils/organizations'
+import { createMember, joinOrganization } from '#tests/utils/organizations'
 import { useDatabase } from '#tests/utils/setup'
 import type Organization from '#models/organization'
 import type Supplier from '#models/supplier'
@@ -72,6 +72,7 @@ test.group('Produits fournisseur — alertes qualité', (group) => {
       'sans-image': ['missing_image'],
     })
     assert.isNull(response.inertiaProps.quality)
+    assert.isNull(response.inertiaProps.switchTarget)
   })
 
   test('?quality=missing_image ne garde que les produits publiés concernés', async ({
@@ -111,6 +112,54 @@ test.group('Produits fournisseur — alertes qualité', (group) => {
       .loginAs(member)
 
     response.assertStatus(403)
+  })
+
+  test('?organization= propose de basculer vers une autre organisation du membre', async ({
+    client,
+    assert,
+  }) => {
+    const { owner } = await catalogue()
+    const other = await OrganizationFactory.apply('supplier').create()
+    await joinOrganization(owner, other, 'owner', { asCurrent: false })
+
+    const response = await client
+      .get(`/fr/supplier/products?quality=missing_image&organization=${other.id}`)
+      .withInertia()
+      .loginAs(owner)
+
+    response.assertStatus(200)
+    assert.deepEqual(response.inertiaProps.switchTarget, { id: other.id, name: other.name })
+  })
+
+  test("?organization= n'expose ni la courante ni une organisation étrangère", async ({
+    client,
+    assert,
+  }) => {
+    const { owner, organization } = await catalogue()
+    const foreign = await OrganizationFactory.apply('supplier').create()
+
+    const visit = async (id: number) => {
+      const response = await client
+        .get(`/fr/supplier/products?organization=${id}`)
+        .withInertia()
+        .loginAs(owner)
+      response.assertStatus(200)
+      return response.inertiaProps.switchTarget
+    }
+
+    assert.isNull(await visit(organization.id))
+    assert.isNull(await visit(foreign.id))
+  })
+
+  test('?organization= invalide est refusé', async ({ client }) => {
+    const { owner } = await catalogue()
+
+    const response = await client
+      .get('/fr/supplier/products?organization=abc')
+      .header('Accept', 'application/json')
+      .loginAs(owner)
+
+    response.assertStatus(422)
   })
 
   test("le formulaire d'édition porte les manques du produit", async ({ client, assert }) => {

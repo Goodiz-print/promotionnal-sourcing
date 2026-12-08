@@ -84,6 +84,7 @@ describe('supplier/products/index.vue', () => {
       props: {
         products: [product(1, 'Crayon', 'crayon'), product(2, 'Stylo', 'stylo')],
         quality: null,
+        switchTarget: null,
       },
     })
     expect(wrapper.text()).toContain('Crayon')
@@ -92,7 +93,7 @@ describe('supplier/products/index.vue', () => {
   })
 
   it('affiche un état vide', () => {
-    const wrapper = mount(Index, { props: { products: [], quality: null } })
+    const wrapper = mount(Index, { props: { products: [], quality: null, switchTarget: null } })
     expect(wrapper.text()).toContain('Aucun produit.')
   })
 
@@ -106,6 +107,7 @@ describe('supplier/products/index.vue', () => {
           },
         ],
         quality: null,
+        switchTarget: null,
       },
     })
     expect(wrapper.find('[data-testid="quality-badge-missing_image"]').text()).toBe(
@@ -115,7 +117,9 @@ describe('supplier/products/index.vue', () => {
   })
 
   it('filtre actif sans résultat : état vide dédié, pas d’invitation à créer', () => {
-    const wrapper = mount(Index, { props: { products: [], quality: 'missing_image' } })
+    const wrapper = mount(Index, {
+      props: { products: [], quality: 'missing_image', switchTarget: null },
+    })
     expect(wrapper.find('[data-testid="quality-filter-empty"]').exists()).toBe(true)
     expect(wrapper.text()).not.toContain('Aucun produit.')
   })

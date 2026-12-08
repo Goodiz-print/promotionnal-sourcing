@@ -6,6 +6,7 @@ import {
   NotAMemberException,
   OrganizationArchivedException,
 } from '#exceptions/organization_errors'
+import type { OrganizationSwitchTarget } from '#shared/types/organization'
 
 /**
  * Contexte d'organisation d'un utilisateur : quelle organisation est la
@@ -71,6 +72,27 @@ export default class OrganizationContextService {
 
     const fallback = await this.fallbackFor(user, leavingOrganizationId)
     await user.merge({ currentOrganizationId: fallback?.id ?? null }).save()
+  }
+
+  /**
+   * Organisation `organizationId` si l'utilisateur en est membre, qu'elle est
+   * vivante et qu'elle n'est **pas** sa courante ; `null` sinon. Sert aux liens
+   * qui visent une organisation précise (alertes) : l'écran propose alors de
+   * basculer, sans jamais révéler une organisation dont il n'est pas membre.
+   */
+  async otherOrganizationOf(
+    user: User,
+    organizationId: number
+  ): Promise<OrganizationSwitchTarget | null> {
+    if (organizationId === user.currentOrganizationId) return null
+    const membership = await OrganizationUser.query()
+      .where('userId', user.id)
+      .where('organizationId', organizationId)
+      .whereHas('organization', (organization) => organization.whereNull('archivedAt'))
+      .preload('organization')
+      .first()
+    if (!membership) return null
+    return { id: membership.organization.id, name: membership.organization.name }
   }
 
   /**

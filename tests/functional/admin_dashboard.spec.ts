@@ -55,6 +55,23 @@ test.group('Back-office — tableau de bord', (group) => {
     assert.equal(stats.productsWithQualityIssues, quality.total)
   })
 
+  test('alertes qualité produit : réservées aux rôles qui voient les produits', async ({
+    client,
+    assert,
+  }) => {
+    const support = await UserFactory.apply('platformSupport').create()
+    const analyst = await UserFactory.apply('platformAnalyst').create()
+
+    const forSupport = await client.get('/fr/admin').withInertia().loginAs(support)
+    const forAnalyst = await client.get('/fr/admin').withInertia().loginAs(analyst)
+
+    assert.isNumber(forSupport.inertiaProps.stats.productsMissingImage)
+    assert.isNumber(forSupport.inertiaProps.stats.productsWithQualityIssues)
+    assert.isNull(forAnalyst.inertiaProps.stats.productsMissingImage)
+    assert.isNull(forAnalyst.inertiaProps.stats.productsMissingTranslation)
+    assert.isNull(forAnalyst.inertiaProps.stats.productsWithQualityIssues)
+  })
+
   test('par défaut, les KPI sont masqués et ne sont pas calculés', async ({ client, assert }) => {
     const admin = await UserFactory.apply('platformAdmin').create()
 

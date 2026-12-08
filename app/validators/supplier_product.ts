@@ -268,8 +268,11 @@ export const updateSupplierProductValidator = vine
 
 /**
  * Filtres de la liste « Mes produits » (query string) : `quality` ne garde que
- * les produits publiés sans image ou sans texte fr/en. Valeur inconnue : 422.
+ * les produits publiés sans image ou sans texte fr/en ; `organization` désigne
+ * l'organisation visée par une alerte. Valeur invalide : 422.
  */
 export const supplierProductIndexValidator = vine.create({
   quality: vine.enum(PRODUCT_QUALITY_FILTERS).optional(),
+  /** Organisation visée par le lien (alerte) : bascule proposée si ce n'est pas la courante. */
+  organization: vine.number().withoutDecimals().min(1).optional(),
 })

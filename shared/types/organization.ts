@@ -306,3 +306,13 @@ export type OrganizationInvitationPreviewType = {
   invitedByName: string | null
   email: string
 }
+
+/**
+ * Autre organisation (vivante) de l'utilisateur, visée par un lien — par exemple
+ * une alerte qualité produit — alors qu'il travaille sur une autre : l'écran
+ * propose de basculer (`organization.switch`). Déclaré en `type` : props Inertia.
+ */
+export type OrganizationSwitchTarget = {
+  id: number
+  name: string
+}

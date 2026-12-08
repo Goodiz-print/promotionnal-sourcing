@@ -7,7 +7,7 @@ import AdminAgencyReviewService from '#services/admin_agency_review_service'
 import AdminModerationService from '#services/admin_moderation_service'
 import AdminSupplierLinkService from '#services/admin_supplier_link_service'
 import ProductQualityService from '#services/product_quality_service'
-import type { AdminDashboardStats } from '#shared/types/admin'
+import type { AdminDashboardStats, AdminDashboardStatsOptions } from '#shared/types/admin'
 
 /**
  * Compteurs du tableau de bord du back-office. Aucun filtre « organisation
@@ -23,7 +23,7 @@ export default class AdminDashboardService {
     private productQuality: ProductQualityService
   ) {}
 
-  async stats(): Promise<AdminDashboardStats> {
+  async stats({ withProductQuality }: AdminDashboardStatsOptions): Promise<AdminDashboardStats> {
     const [active, archived, users, products, rfqs, pending, agencies, links, quality] =
       await Promise.all([
         Organization.query().whereNull('archivedAt').count('* as total').firstOrFail(),
@@ -34,7 +34,7 @@ export default class AdminDashboardService {
         this.moderation.pending(),
         this.agencyReviews.openCount(),
         this.supplierLinks.pendingCount(),
-        this.productQuality.countsForPlatform(),
+        withProductQuality ? this.productQuality.countsForPlatform() : null,
       ])
 
     return {
@@ -46,9 +46,9 @@ export default class AdminDashboardService {
       pendingModeration: pending.organization + pending.product,
       pendingAgencyReviews: agencies,
       pendingSupplierLinks: links,
-      productsMissingImage: quality.missingImage,
-      productsMissingTranslation: quality.missingTranslation,
-      productsWithQualityIssues: quality.total,
+      productsMissingImage: quality?.missingImage ?? null,
+      productsMissingTranslation: quality?.missingTranslation ?? null,
+      productsWithQualityIssues: quality?.total ?? null,
     }
   }
 }

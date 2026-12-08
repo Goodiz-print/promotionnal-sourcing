@@ -37,9 +37,11 @@ export default class DashboardController {
       await this.availableWidgets(bouncer)
     )
     const show = (key: AdminDashboardWidget) => isWidgetVisible(widgets, key)
+    // Alertes qualité produit : réservées aux rôles qui voient les produits.
+    const withProductQuality = await bouncer.allows('hasPlatformPermission', 'products.view')
     // Blocs indépendants : calculés en parallèle, seulement s'ils sont affichés.
     const [stats, queue, platform, kpis, searchDisabled] = await Promise.all([
-      show('counters') ? this.service.stats() : null,
+      show('counters') ? this.service.stats({ withProductQuality }) : null,
       // Santé de la queue (#175) et de la plateforme (#179, derniers états du job de surveillance, sans sonder).
       show('queueHealth') ? this.health.queueReport() : null,
       show('platformHealth') ? this.monitor.summary() : null,

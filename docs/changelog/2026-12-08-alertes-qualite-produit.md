@@ -28,8 +28,9 @@ sur les brouillons.
 
 **Côté back-office** (`admin.dashboard`, permission `products.view`) :
 
-- compteurs `productsMissingImage` et `productsMissingTranslation` (et `productsWithQualityIssues`, produits ayant au moins un manque) (widget « compteurs ») avec
-  lien vers la liste filtrée, et encart d'alerte ;
+- compteurs `productsMissingImage` et `productsMissingTranslation` (et `productsWithQualityIssues`,
+  produits ayant au moins un manque) (widget « compteurs ») avec lien vers la liste filtrée, et
+  encart d'alerte ; calculés seulement pour les rôles qui ont `products.view`, `null` sinon ;
 - liste des produits : nouveaux filtres `quality=missing_image` et `quality=missing_translation`,
   alignés sur la règle (les filtres `no_image` / `no_translation` existants sont inchangés).
 
@@ -39,12 +40,16 @@ orchestré par `ProductQualityAlertService#notifyAll` :
 - `product.quality_missing` aux owners/admins des organisations fournisseurs (non archivées)
   concernées ;
 - `product.platform_quality_missing` aux administrateurs plateforme (totaux du catalogue) ;
-- les données portent `organizationId` et `organizationName` (le texte nomme l'organisation) ;
+- les données portent `organizationId` et `organizationName` (le texte nomme l'organisation,
+  pluriel ICU complet en polonais) ;
+- le lien ajoute `?organization=<id>` : si ce n'est pas l'organisation courante, la liste
+  affiche un encart « Passer sur {nom} » (prop `switchTarget`, route `organization.switch`) ;
 - une alerte encore non lue n'est pas redoublée (par organisation côté fournisseur) ; rappel par mail après 24 h si non lue
   (`NOTIFICATION_EMAIL_FALLBACK`).
 
 **Tests** : `tests/functional/product_quality_service.spec.ts`,
 `tests/functional/product_quality_alerts.spec.ts`, `tests/functional/supplier_product_quality.spec.ts`,
+`tests/functional/organization_context_other.spec.ts`, `tests/functional/admin_dashboard.spec.ts`,
 `tests/unit/transformers/product_quality_transformers.spec.ts`,
 `tests/inertia/product_quality_alerts.spec.ts`, parcours navigateur
 `tests/browser/supplier/product_quality_alerts.spec.ts`.

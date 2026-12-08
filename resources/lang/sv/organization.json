@@ -96,7 +96,9 @@
   "switch": {
     "label": "Organisation",
     "done": "Du arbetar nu i {name}.",
-    "unavailable": "Den här organisationen är inte längre tillgänglig."
+    "unavailable": "Den här organisationen är inte längre tillgänglig.",
+    "otherNotice": "Den här länken gäller {name}, som inte är din aktiva organisation.",
+    "action": "Byt till {name}"
   },
   "create": {
     "title": "Skapa en organisation",

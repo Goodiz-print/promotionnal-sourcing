@@ -12,12 +12,18 @@ const translations = {
   'products.quality.edit.title': 'Fiche incomplète',
   'products.quality.edit.missing_image': 'Ajoutez une image.',
   'products.quality.edit.missing_translation': 'Renseignez {locales}.',
+  'organization.switch.otherNotice': 'Ce lien concerne {name}.',
+  'organization.switch.action': 'Passer sur {name}',
 }
 
+const post = vi.fn()
 vi.mock('@inertiajs/vue3', async () => {
   const m = await import('./support/inertia_mocks')
-  return { usePage: () => m.inertiaPage(translations) }
+  return { usePage: () => m.inertiaPage(translations), router: { post } }
 })
+vi.mock('~/client', () => ({
+  urlFor: (_name: string, params: { id: number }) => `/fr/organization/switch/${params.id}`,
+}))
 vi.mock('@adonisjs/inertia/vue', async () => {
   const { LinkStub } = await import('./support/inertia_mocks')
   return { Link: LinkStub }
@@ -27,6 +33,9 @@ const { default: ProductQualityAlert } =
   await import('~/components/products/product_quality_alert.vue')
 const { default: ProductQualityBanner } =
   await import('~/components/products/product_quality_banner.vue')
+
+const { default: OrganizationSwitchNotice } =
+  await import('~/components/organization/organization_switch_notice.vue')
 
 const hrefs = { imageHref: '/fr/x?quality=missing_image', translationHref: '/fr/x?quality=t' }
 
@@ -88,5 +97,18 @@ describe('product_quality_banner.vue', () => {
       props: { quality: { issues: [], missingLocales: [] } },
     })
     expect(wrapper.find('[data-testid="product-quality-banner"]').exists()).toBe(false)
+  })
+})
+
+describe('organization_switch_notice.vue', () => {
+  it("nomme l'organisation visée et bascule au clic", async () => {
+    const wrapper = mount(OrganizationSwitchNotice, {
+      props: { organization: { id: 4, name: 'Acme' } },
+    })
+    expect(wrapper.text()).toContain('Ce lien concerne Acme.')
+
+    await wrapper.get('button').trigger('click')
+
+    expect(post).toHaveBeenCalledWith('/fr/organization/switch/4', {}, { preserveScroll: true })
   })
 })

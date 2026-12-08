@@ -1,6 +1,7 @@
 import { test } from '@japa/runner'
 import {
   formatLocaleCodes,
+  productQualityAlertQuery,
   missingImageSql,
   missingRequiredLocales,
   missingTranslationSql,
@@ -162,5 +163,19 @@ test.group('product_quality — formatLocaleCodes', () => {
   test('codes en majuscules séparés par des virgules', ({ assert }) => {
     assert.equal(formatLocaleCodes(['fr', 'en']), 'FR, EN')
     assert.equal(formatLocaleCodes([]), '')
+  })
+})
+
+test.group('product_quality — productQualityAlertQuery', () => {
+  test('filtre, et organisation visée quand elle est connue', ({ assert }) => {
+    assert.equal(
+      productQualityAlertQuery({ missingImage: 1, organizationId: 7 }),
+      'quality=missing_image&organization=7'
+    )
+    assert.equal(productQualityAlertQuery({ missingImage: 0 }), 'quality=missing_translation')
+    assert.equal(
+      productQualityAlertQuery({ missingImage: 0, organizationId: '7' }),
+      'quality=missing_translation'
+    )
   })
 })

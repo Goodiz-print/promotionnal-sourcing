@@ -32,23 +32,30 @@ export default class ProductController {
 
   /**
    * Liste des produits de l'organisation courante, avec leurs manques (image,
-   * traduction fr/en) ; `?quality=` ne garde que les produits publiés concernés.
+   * traduction fr/en) ; `?quality=` ne garde que les produits publiés concernés,
+   * `?organization=` (lien d'alerte) propose de basculer sur l'organisation visée.
    */
   async index({ auth, bouncer, inertia, i18n, request }: HttpContext) {
-    const org = await this.organizations.currentFor(auth.getUserOrFail())
+    const user = auth.getUserOrFail()
+    const org = await this.organizations.currentFor(user)
     await bouncer.authorize('canManageProducts', org)
     const locale = i18n.locale as Locale
-    const { quality } = await request.validateUsing(supplierProductIndexValidator, {
+    const { quality, organization } = await request.validateUsing(supplierProductIndexValidator, {
       data: request.qs(),
     })
 
     const products = await this.service.listForOrg(org, quality)
+    // Alerte d'une autre organisation de l'utilisateur : l'écran propose de basculer.
+    const switchTarget = organization
+      ? await this.organizations.otherOrganizationOf(user, organization)
+      : null
 
     return inertia.render('supplier/products/index', {
       products: products.map((product) =>
         new SupplierProductListTransformer(product, locale).toObject()
       ),
       quality: quality ?? null,
+      switchTarget,
     })
   }
 

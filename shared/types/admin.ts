@@ -16,12 +16,22 @@ export type AdminDashboardStats = {
   pendingAgencyReviews: number
   /** Fiches fournisseur importées en attente de rattachement, donc non publiées (#240). */
   pendingSupplierLinks: number
-  /** Produits publiés sans image (galerie vide ou variante active sans image). */
-  productsMissingImage: number
-  /** Produits publiés sans nom ou description en fr et en. */
-  productsMissingTranslation: number
-  /** Produits publiés ayant au moins l'un des deux manques (chacun compté une fois). */
-  productsWithQualityIssues: number
+  /**
+   * Alertes qualité produit, `null` pour un rôle sans `products.view` (ni
+   * calculées ni envoyées). Produits publiés sans image (galerie vide ou
+   * variante active sans image).
+   */
+  productsMissingImage: number | null
+  /** Produits publiés sans nom ou description en fr et en (`null` : cf. ci-dessus). */
+  productsMissingTranslation: number | null
+  /** Produits publiés ayant au moins l'un des deux manques, chacun compté une fois. */
+  productsWithQualityIssues: number | null
+}
+
+/** Options du calcul des compteurs du back-office. */
+export interface AdminDashboardStatsOptions {
+  /** Le rôle peut-il voir les produits (`products.view`) ? Sinon, pas d'alertes qualité. */
+  withProductQuality: boolean
 }
 
 // Extended AdminUserFilters with all index filters are in './admin_user.js'.

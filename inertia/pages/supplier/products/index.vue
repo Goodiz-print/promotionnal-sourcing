@@ -14,12 +14,19 @@ import BasePageHeader from '~/components/base/base_page_header.vue'
 import BaseTable from '~/components/base/base_table.vue'
 import ProductQualityBadges from '~/components/products/product_quality_badges.vue'
 import ProductQualityFilter from '~/components/products/product_quality_filter.vue'
+import OrganizationSwitchNotice from '~/components/organization/organization_switch_notice.vue'
 import type { SupplierProductListItemType } from '#shared/types/product'
 import type { ProductQualityFilter as QualityFilter } from '#shared/types/product_quality'
+import type { OrganizationSwitchTarget } from '#shared/types/organization'
 
 type ProductType = SupplierProductListItemType
 
-const props = defineProps<{ products: ProductType[]; quality: QualityFilter | null }>()
+const props = defineProps<{
+  products: ProductType[]
+  quality: QualityFilter | null
+  /** Organisation visée par une alerte, autre que la courante : bascule proposée. */
+  switchTarget: OrganizationSwitchTarget | null
+}>()
 
 /** Liste vide sans filtre : c'est l'invitation à créer un premier produit. */
 const isCatalogueEmpty = computed(() => props.products.length === 0 && !props.quality)
@@ -78,6 +85,8 @@ async function destroy(product: ProductType) {
         </BaseLinkButton>
       </template>
     </BasePageHeader>
+
+    <OrganizationSwitchNotice v-if="switchTarget" :organization="switchTarget" />
 
     <ProductQualityFilter v-if="!isCatalogueEmpty" :quality="quality" />
 

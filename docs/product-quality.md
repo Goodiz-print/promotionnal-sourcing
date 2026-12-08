@@ -37,7 +37,11 @@ autres langues de contenu sont traduites automatiquement et ne déclenchent pas 
 | Mes produits (`supplier.products.index`) | badge par manque, filtre `quality`                                                         |
 | Formulaire produit                       | bandeau « Cette fiche est incomplète »                                                     |
 | Accueil back-office                      | compteurs `productsMissingImage` / `productsMissingTranslation` + encart (`products.view`) |
-| Produits du back-office                  | filtres `quality=missing_image` / `missing_translation`                                    |
+
+Côté back-office, `AdminDashboardService#stats({ withProductQuality })` ne calcule les compteurs
+qualité que si le rôle a `products.view` (ability `hasPlatformPermission`) ; sinon les trois champs
+(`productsMissingImage`, `productsMissingTranslation`, `productsWithQualityIssues`) valent `null`.
+| Produits du back-office | filtres `quality=missing_image` / `missing_translation` |
 
 ## Notifications
 
@@ -51,8 +55,14 @@ autres langues de contenu sont traduites automatiquement et ne déclenchent pas 
 
 Données : `missingImage`, `missingTranslation`, `total`, et pour l'alerte fournisseur
 `organizationId` et `organizationName` (le texte nomme l'organisation : un membre peut gérer
-plusieurs fournisseurs). Le lien mène à la liste filtrée (images d'abord, sinon traductions) de
-l'organisation **courante** de l'utilisateur : l'URL ne change pas d'organisation.
+plusieurs fournisseurs). Le lien mène à la liste filtrée (images d'abord, sinon traductions) et porte
+`organization=<id>` (`productQualityAlertQuery`). Si cette organisation n'est pas la courante,
+la liste reçoit la prop `switchTarget` (`{ id, name }`, via
+`OrganizationContextService#otherOrganizationOf` : membre, non archivée) et affiche
+`OrganizationSwitchNotice`, dont le bouton appelle `organization.switch` puis revient sur la
+même page. Organisation courante, étrangère ou archivée : `switchTarget` vaut `null`.
+
+Textes : le polonais utilise un pluriel ICU complet (`one`, `few`, `many`, `other`).
 
 Anti-doublon : un destinataire qui a encore une alerte non lue du même type — pour la même
 organisation côté fournisseur — n'en reçoit pas de nouvelle. Les membres des organisations sont
