@@ -6,6 +6,7 @@ import type { SupplierProductValidationMeta } from '#shared/types/product'
 import { CONTENT_LOCALES } from '#shared/types/i18n'
 import { perContentLocale } from '#validators/localized_content'
 import { PRODUCT_LIFECYCLE_STATUSES, PRODUCT_STOCK_STATUSES } from '#shared/types/product'
+import { PRODUCT_QUALITY_FILTERS } from '#shared/types/product_quality'
 
 /** Listes par locale (écart 5) : mots-clés et arguments marketing. */
 const localizedList = () =>
@@ -264,3 +265,11 @@ export const updateSupplierProductValidator = vine
     ...commonFields(),
     removedImageIds: vine.array(vine.number().positive()).optional(),
   })
+
+/**
+ * Filtres de la liste « Mes produits » (query string) : `quality` ne garde que
+ * les produits publiés sans image ou sans texte fr/en. Valeur inconnue : 422.
+ */
+export const supplierProductIndexValidator = vine.create({
+  quality: vine.enum(PRODUCT_QUALITY_FILTERS).optional(),
+})

@@ -16,6 +16,10 @@ export type AdminDashboardStats = {
   pendingAgencyReviews: number
   /** Fiches fournisseur importées en attente de rattachement, donc non publiées (#240). */
   pendingSupplierLinks: number
+  /** Produits publiés sans image (galerie vide ou variante active sans image). */
+  productsMissingImage: number
+  /** Produits publiés sans nom ou description en fr et en. */
+  productsMissingTranslation: number
 }
 
 // Extended AdminUserFilters with all index filters are in './admin_user.js'.

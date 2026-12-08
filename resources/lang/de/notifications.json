@@ -36,6 +36,10 @@
     "announcement": "{title} — {body}",
     "subscription": {
       "duplicate_cancelled": "{organizationName} hat zwei Abonnements gleichzeitig bezahlt: Das doppelte Abonnement {cancelledSubscriptionId} wurde in Stripe gekündigt. Erstatten Sie die Zahlung im Stripe-Dashboard."
+    },
+    "product": {
+      "quality_missing": "{total, plural, one {# Ihrer veröffentlichten Produkte ist unvollständig} other {# Ihrer veröffentlichten Produkte sind unvollständig}}: {missingImage} ohne Bild, {missingTranslation} ohne Namen oder Beschreibung auf Französisch und Englisch.",
+      "platform_quality_missing": "{total, plural, one {# veröffentlichtes Produkt der Plattform ist unvollständig} other {# veröffentlichte Produkte der Plattform sind unvollständig}}: {missingImage} ohne Bild, {missingTranslation} ohne Namen oder Beschreibung auf Französisch und Englisch."
     }
   },
   "late": {

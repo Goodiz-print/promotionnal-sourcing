@@ -6,6 +6,7 @@ import { inject } from '@adonisjs/core'
 import AdminAgencyReviewService from '#services/admin_agency_review_service'
 import AdminModerationService from '#services/admin_moderation_service'
 import AdminSupplierLinkService from '#services/admin_supplier_link_service'
+import ProductQualityService from '#services/product_quality_service'
 import type { AdminDashboardStats } from '#shared/types/admin'
 
 /**
@@ -18,20 +19,23 @@ export default class AdminDashboardService {
   constructor(
     private moderation: AdminModerationService,
     private agencyReviews: AdminAgencyReviewService,
-    private supplierLinks: AdminSupplierLinkService
+    private supplierLinks: AdminSupplierLinkService,
+    private productQuality: ProductQualityService
   ) {}
 
   async stats(): Promise<AdminDashboardStats> {
-    const [active, archived, users, products, rfqs, pending, agencies, links] = await Promise.all([
-      Organization.query().whereNull('archivedAt').count('* as total').firstOrFail(),
-      Organization.query().whereNotNull('archivedAt').count('* as total').firstOrFail(),
-      User.query().count('* as total').firstOrFail(),
-      Product.query().count('* as total').firstOrFail(),
-      Rfq.query().count('* as total').firstOrFail(),
-      this.moderation.pending(),
-      this.agencyReviews.openCount(),
-      this.supplierLinks.pendingCount(),
-    ])
+    const [active, archived, users, products, rfqs, pending, agencies, links, quality] =
+      await Promise.all([
+        Organization.query().whereNull('archivedAt').count('* as total').firstOrFail(),
+        Organization.query().whereNotNull('archivedAt').count('* as total').firstOrFail(),
+        User.query().count('* as total').firstOrFail(),
+        Product.query().count('* as total').firstOrFail(),
+        Rfq.query().count('* as total').firstOrFail(),
+        this.moderation.pending(),
+        this.agencyReviews.openCount(),
+        this.supplierLinks.pendingCount(),
+        this.productQuality.countsForPlatform(),
+      ])
 
     return {
       organizations: Number(active.$extras.total),
@@ -42,6 +46,8 @@ export default class AdminDashboardService {
       pendingModeration: pending.organization + pending.product,
       pendingAgencyReviews: agencies,
       pendingSupplierLinks: links,
+      productsMissingImage: quality.missingImage,
+      productsMissingTranslation: quality.missingTranslation,
     }
   }
 }

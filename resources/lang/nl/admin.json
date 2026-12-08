@@ -53,7 +53,9 @@
       "rfqs": "Offerteaanvragen",
       "pendingModeration": "Te modereren",
       "pendingAgencyReviews": "Te beoordelen bureaus",
-      "pendingSupplierLinks": "Te koppelen leveranciersfiches"
+      "pendingSupplierLinks": "Te koppelen leveranciersfiches",
+      "productsMissingImage": "Producten zonder afbeelding",
+      "productsMissingTranslation": "Producten zonder FR/EN-tekst"
     },
     "archived": "{count, plural, =0 {Geen gearchiveerd} one {# gearchiveerd} other {# gearchiveerd}}",
     "kpi": {
@@ -971,7 +973,9 @@
     "quality": {
       "no_image": "Geen afbeelding",
       "no_translation": "Onvolledige vertaling",
-      "no_variant": "Geen variant"
+      "no_variant": "Geen variant",
+      "missing_image": "Afbeelding ontbreekt (galerij of variant)",
+      "missing_translation": "FR/EN-naam of -beschrijving ontbreekt"
     },
     "columns": {
       "name": "Naam",

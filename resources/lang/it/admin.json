@@ -53,7 +53,9 @@
       "rfqs": "Richieste di preventivo",
       "pendingModeration": "Da moderare",
       "pendingAgencyReviews": "Agenzie da rivedere",
-      "pendingSupplierLinks": "Schede da collegare"
+      "pendingSupplierLinks": "Schede da collegare",
+      "productsMissingImage": "Prodotti senza immagine",
+      "productsMissingTranslation": "Prodotti senza testo FR/EN"
     },
     "archived": "{count, plural, =0 {Nessuna archiviata} one {# archiviata} other {# archiviate}}",
     "kpi": {
@@ -971,7 +973,9 @@
     "quality": {
       "no_image": "Senza immagine",
       "no_translation": "Traduzione incompleta",
-      "no_variant": "Senza variante"
+      "no_variant": "Senza variante",
+      "missing_image": "Immagine mancante (galleria o variante)",
+      "missing_translation": "Nome o descrizione FR/EN mancante"
     },
     "columns": {
       "name": "Nome",

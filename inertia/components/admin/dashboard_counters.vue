@@ -1,6 +1,16 @@
 <script setup lang="ts">
 import { computed, type Component } from 'vue'
-import { Building2, FileText, Link2, Package, ShieldCheck, UserCheck, Users } from 'lucide-vue-next'
+import {
+  Building2,
+  FileText,
+  ImageOff,
+  Languages,
+  Link2,
+  Package,
+  ShieldCheck,
+  UserCheck,
+  Users,
+} from 'lucide-vue-next'
 import { urlFor } from '~/client'
 import { useI18n } from '~/i18n'
 import { usePlatformPermissions } from '~/composables/use_platform_permissions'
@@ -22,6 +32,8 @@ type Counter =
   | 'pendingModeration'
   | 'pendingAgencyReviews'
   | 'pendingSupplierLinks'
+  | 'productsMissingImage'
+  | 'productsMissingTranslation'
 
 /**
  * Compteurs du back-office : icône, et liste cible quand une page admin existe
@@ -36,6 +48,9 @@ const COUNTERS: {
     | 'admin.moderation.index'
     | 'admin.agency_reviews.index'
     | 'admin.supplier_links.index'
+    | 'admin.products.index'
+  /** Filtres ajoutés à la liste cible (query string). */
+  query?: string
   permission?: PlatformPermission
   /** Compteur « à traiter » : montré seulement aux rôles qui ont `permission`. */
   gated?: boolean
@@ -70,12 +85,35 @@ const COUNTERS: {
     permission: 'organizations.manage',
     gated: true,
   },
+  {
+    key: 'productsMissingImage',
+    icon: ImageOff,
+    route: 'admin.products.index',
+    query: 'visibility=published&quality=missing_image',
+    permission: 'products.view',
+    gated: true,
+  },
+  {
+    key: 'productsMissingTranslation',
+    icon: Languages,
+    route: 'admin.products.index',
+    query: 'visibility=published&quality=missing_translation',
+    permission: 'products.view',
+    gated: true,
+  },
 ]
 
 /** Les compteurs « à traiter » (modération, revue des agences, rattachements) ne sont montrés qu'aux rôles qui peuvent la traiter. */
 const counters = computed(() =>
   COUNTERS.filter((counter) => !counter.gated || (counter.permission && can(counter.permission)))
 )
+
+/** Lien du compteur : liste cible (et ses filtres) si le rôle peut la consulter. */
+function counterHref(counter: (typeof COUNTERS)[number]): string | undefined {
+  if (!counter.route || !counter.permission || !can(counter.permission)) return undefined
+  const url = urlFor(counter.route, { locale: locale.value })
+  return counter.query ? `${url}?${counter.query}` : url
+}
 </script>
 
 <template>
@@ -87,11 +125,7 @@ const counters = computed(() =>
       :label="t(`admin.dashboard.counters.${counter.key}`)"
       :value="stats[counter.key]"
       :icon="counter.icon"
-      :href="
-        counter.route && counter.permission && can(counter.permission)
-          ? urlFor(counter.route, { locale })
-          : undefined
-      "
+      :href="counterHref(counter)"
       :hint="
         counter.key === 'organizations'
           ? t('admin.dashboard.archived', { count: stats.archivedOrganizations })

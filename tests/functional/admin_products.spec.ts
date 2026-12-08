@@ -298,6 +298,45 @@ test.group('Administration produits - filtres actifs (#164)', (group) => {
     assert.notInclude(slugs, productWithVariant.slug)
   })
 
+  test('quality=missing_image et missing_translation suivent la règle des alertes', async ({
+    client,
+    assert,
+  }) => {
+    const admin = await UserFactory.apply('platformAdmin').create()
+
+    // Image présente mais variante active sans image ; texte fr/en complet.
+    const variantWithoutImage = await ProductFactory.with('supplier').with('category').create()
+    await ProductImageFactory.merge({ productId: variantWithoutImage.id }).create()
+    await ProductVariantFactory.merge({ productId: variantWithoutImage.id, imageId: null }).create()
+    for (const locale of ['fr', 'en'] as const) {
+      await ProductTranslationFactory.merge({
+        productId: variantWithoutImage.id,
+        locale,
+        description: 'Description',
+      }).create()
+    }
+    // Aucune traduction, une image.
+    const untranslated = await ProductFactory.with('supplier').with('category').create()
+    await ProductImageFactory.merge({ productId: untranslated.id }).create()
+
+    const listed = async (quality: string) => {
+      const response = await client
+        .get(`/fr/admin/products?quality=${quality}`)
+        .withInertia()
+        .loginAs(admin)
+      response.assertStatus(200)
+      return response.inertiaProps.productList.data.map((p: ProductListItem) => p.slug)
+    }
+
+    const missingImage = await listed('missing_image')
+    assert.include(missingImage, variantWithoutImage.slug)
+    assert.notInclude(missingImage, untranslated.slug)
+
+    const missingTranslation = await listed('missing_translation')
+    assert.include(missingTranslation, untranslated.slug)
+    assert.notInclude(missingTranslation, variantWithoutImage.slug)
+  })
+
   test('search par slug retourne le bon produit et pas les autres', async ({ client, assert }) => {
     const admin = await UserFactory.apply('platformAdmin').create()
 

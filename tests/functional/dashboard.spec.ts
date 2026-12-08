@@ -1,5 +1,7 @@
 import { test } from '@japa/runner'
 import { OrganizationFactory } from '#database/factories/organization_factory'
+import { ProductFactory } from '#database/factories/product_factory'
+import { SupplierFactory } from '#database/factories/supplier_factory'
 import { RfqFactory } from '#database/factories/rfq_factory'
 import { UserDashboardPreferenceFactory } from '#database/factories/user_dashboard_preference_factory'
 import { RfqSupplierFactory } from '#database/factories/rfq_supplier_factory'
@@ -140,6 +142,26 @@ test.group('Tableau de bord — fournisseur', (group) => {
     const response = await client.get('/fr/dashboard').withInertia().loginAs(user)
 
     assert.equal(response.inertiaProps.dashboard.supplier.unreadRfqs, 1)
+  })
+
+  test('signale les produits publiés sans image ni traduction', async ({ client, assert }) => {
+    const organization = await OrganizationFactory.apply('supplier').create()
+    const owner = await createMember(organization, 'owner')
+    const supplier = await SupplierFactory.merge({ organizationId: organization.id }).create()
+    await ProductFactory.merge({ supplierId: supplier.id }).with('category').create()
+    // Un brouillon n'est pas signalé : il n'est pas encore traduit.
+    await ProductFactory.merge({ supplierId: supplier.id })
+      .with('category')
+      .apply('unpublished')
+      .create()
+
+    const response = await client.get('/fr/dashboard').withInertia().loginAs(owner)
+
+    assert.deepEqual(response.inertiaProps.dashboard.supplier.productQuality, {
+      missingImage: 1,
+      missingTranslation: 1,
+      total: 1,
+    })
   })
 
   test('une organisation « both » reçoit les deux blocs', async ({ client, assert }) => {

@@ -85,7 +85,10 @@ pas. Certains types sont donc « à rappeler » :
   - `subscription.duplicate_cancelled` : 30 minutes, administrateurs uniquement ;
   - 24 heures pour les notifications des acheteurs et fournisseurs : `order.created`,
     `order.confirmed`, `order.in_production`, `order.shipped`, `order.cancelled`,
-    `quote.accepted`, `quote.rejected`, `rfq.declined`, `message.warned`.
+    `quote.accepted`, `quote.rejected`, `rfq.declined`, `message.warned`,
+    `product.quality_missing` ;
+  - `product.platform_quality_missing` : 24 heures, administrateurs uniquement (alertes
+    qualité produit, voir [`product-quality.md`](product-quality.md)).
 
   Un type absent n'envoie jamais de mail. Les types qui ont déjà leur mail à la création
   (`rfq.received`, `quote.received`, `announcement`, invitation) restent hors de la table,

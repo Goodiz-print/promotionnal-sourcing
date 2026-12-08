@@ -1,3 +1,4 @@
+import type { ProductQualityCounts } from './product_quality.js'
 import type { RfqStatus } from './rfq.js'
 
 /**
@@ -28,6 +29,8 @@ export type SupplierDashboardType = {
   activeProducts: number
   /** Pourcentage (0-100) de champs de profil fournisseur renseignés. */
   profileCompleteness: number
+  /** Produits publiés sans image ou sans nom/description en fr et en. */
+  productQuality: ProductQualityCounts
 }
 
 /**

@@ -30,6 +30,7 @@ import RecoverInboundMailsJob from '#jobs/recover_inbound_mails_job'
 import PurgeStripeWebhookEventsJob from '#jobs/purge_stripe_webhook_events_job'
 import SyncSubscriptionsJob from '#jobs/sync_subscriptions_job'
 import RefreshPopularSearchesJob from '#jobs/refresh_popular_searches_job'
+import NotifyProductQualityJob from '#jobs/notify_product_quality_job'
 
 /**
  * Purge quotidienne des invitations d'organisation (bascule `pending` échues en
@@ -168,5 +169,17 @@ await SyncSubscriptionsJob.schedule({}).id('sync-subscriptions').cron('5 * * * *
 await RefreshPopularSearchesJob.schedule({})
   .id('refresh-popular-searches')
   .cron('20 4 * * *')
+  .timezone('Europe/Paris')
+  .run()
+
+/**
+ * Alerte hebdomadaire des produits publiés sans image ou sans nom/description
+ * en fr et en (cf. `ProductQualityAlertService#notifyAll`) : le lundi matin,
+ * heure de Paris, aux owners/admins des fournisseurs concernés et aux
+ * administrateurs plateforme. Une alerte encore non lue n'est pas redoublée.
+ */
+await NotifyProductQualityJob.schedule({})
+  .id('notify-product-quality')
+  .cron('10 8 * * 1')
   .timezone('Europe/Paris')
   .run()

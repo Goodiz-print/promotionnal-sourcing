@@ -268,5 +268,32 @@
   "searchExpansion": {
     "notice": "Wyszukiwanie rozszerzone na: {terms}.",
     "revert": "Wróć do „{query}”"
+  },
+  "quality": {
+    "alert": {
+      "supplier": "Niektóre z opublikowanych produktów są niekompletne",
+      "platform": "Niektóre opublikowane produkty na platformie są niekompletne",
+      "missingImage": "{count, plural, one {# opublikowany produkt bez zdjęcia} few {# opublikowane produkty bez zdjęcia} many {# opublikowanych produktów bez zdjęcia} other {# opublikowanego produktu bez zdjęcia}}",
+      "missingTranslation": "{count, plural, one {# opublikowany produkt bez nazwy lub opisu po francusku i angielsku} few {# opublikowane produkty bez nazwy lub opisu po francusku i angielsku} many {# opublikowanych produktów bez nazwy lub opisu po francusku i angielsku} other {# opublikowanego produktu bez nazwy lub opisu po francusku i angielsku}}",
+      "view": "Zobacz"
+    },
+    "issues": {
+      "missing_image": "Brak zdjęcia",
+      "missing_variant_image": "Wariant bez zdjęcia",
+      "missing_translation": "Brak tłumaczenia FR/EN"
+    },
+    "filter": "Pokaż",
+    "filters": {
+      "all": "Wszystkie produkty",
+      "missing_image": "Opublikowane produkty bez zdjęcia",
+      "missing_translation": "Opublikowane produkty bez tekstu FR/EN",
+      "empty": "Żaden opublikowany produkt nie jest objęty."
+    },
+    "edit": {
+      "title": "Ta karta produktu jest niekompletna",
+      "missing_image": "Dodaj co najmniej jedno zdjęcie do galerii.",
+      "missing_variant_image": "Przypisz zdjęcie do każdego aktywnego wariantu.",
+      "missing_translation": "Uzupełnij nazwę i opis w językach: {locales}."
+    }
   }
 }

@@ -12,9 +12,17 @@ import BaseIconButton from '~/components/base/base_icon_button.vue'
 import BaseLinkButton from '~/components/base/base_link_button.vue'
 import BasePageHeader from '~/components/base/base_page_header.vue'
 import BaseTable from '~/components/base/base_table.vue'
-import type { ProductType } from '#shared/types/product'
+import ProductQualityBadges from '~/components/products/product_quality_badges.vue'
+import ProductQualityFilter from '~/components/products/product_quality_filter.vue'
+import type { SupplierProductListItemType } from '#shared/types/product'
+import type { ProductQualityFilter as QualityFilter } from '#shared/types/product_quality'
 
-defineProps<{ products: ProductType[] }>()
+type ProductType = SupplierProductListItemType
+
+const props = defineProps<{ products: ProductType[]; quality: QualityFilter | null }>()
+
+/** Liste vide sans filtre : c'est l'invitation à créer un premier produit. */
+const isCatalogueEmpty = computed(() => props.products.length === 0 && !props.quality)
 
 const { t, locale } = useI18n()
 const { confirm } = useConfirm()
@@ -63,7 +71,7 @@ async function destroy(product: ProductType) {
   <div class="flex flex-col gap-8">
     <BasePageHeader :title="t('products.manage.index.title')">
       <!-- Une seule action primaire par écran : l'état vide porte la sienne. -->
-      <template v-if="products.length > 0" #actions>
+      <template v-if="!isCatalogueEmpty" #actions>
         <BaseLinkButton :href="createUrl" data-testid="new-product-btn">
           <Plus :size="18" aria-hidden="true" />
           {{ t('products.manage.newProduct') }}
@@ -71,8 +79,10 @@ async function destroy(product: ProductType) {
       </template>
     </BasePageHeader>
 
+    <ProductQualityFilter v-if="!isCatalogueEmpty" :quality="quality" />
+
     <BaseEmptyState
-      v-if="products.length === 0"
+      v-if="isCatalogueEmpty"
       :title="t('products.manage.index.empty')"
       :description="t('products.manage.index.emptyDescription')"
       :icon="Package"
@@ -84,6 +94,14 @@ async function destroy(product: ProductType) {
         </BaseLinkButton>
       </template>
     </BaseEmptyState>
+
+    <BaseEmptyState
+      v-else-if="products.length === 0"
+      compact
+      :title="t('products.quality.filters.empty')"
+      :icon="Package"
+      data-testid="quality-filter-empty"
+    />
 
     <BaseTable v-else :caption="t('products.manage.index.title')">
       <template #head>
@@ -137,9 +155,12 @@ async function destroy(product: ProductType) {
           <span v-else class="text-text-muted">{{ t('products.manage.index.noPrice') }}</span>
         </td>
         <td>
-          <BaseBadge dot :tone="product.isActive ? 'success' : 'neutral'">
-            {{ product.isActive ? t('products.manage.published') : t('products.manage.draft') }}
-          </BaseBadge>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <BaseBadge dot :tone="product.isActive ? 'success' : 'neutral'">
+              {{ product.isActive ? t('products.manage.published') : t('products.manage.draft') }}
+            </BaseBadge>
+            <ProductQualityBadges :issues="product.qualityIssues" />
+          </div>
         </td>
         <td>
           <div class="flex items-center justify-end gap-2">

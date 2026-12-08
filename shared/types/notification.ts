@@ -25,6 +25,10 @@ export const NOTIFICATION_TYPES = [
   'message.warned',
   'announcement',
   'subscription.duplicate_cancelled',
+  /** Produits publiés de l'organisation sans image ou sans texte fr/en (alerte hebdomadaire). */
+  'product.quality_missing',
+  /** Même alerte, pour l'équipe plateforme : totaux de tout le catalogue. */
+  'product.platform_quality_missing',
 ] as const
 
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number]
@@ -117,4 +121,9 @@ export const NOTIFICATION_EMAIL_FALLBACK: Partial<
   'quote.rejected': { delayMinutes: BUSINESS_REMINDER_DELAY_MINUTES },
   'rfq.declined': { delayMinutes: BUSINESS_REMINDER_DELAY_MINUTES },
   'message.warned': { delayMinutes: BUSINESS_REMINDER_DELAY_MINUTES },
+  'product.quality_missing': { delayMinutes: BUSINESS_REMINDER_DELAY_MINUTES },
+  'product.platform_quality_missing': {
+    delayMinutes: BUSINESS_REMINDER_DELAY_MINUTES,
+    recipientPlatformRole: 'admin',
+  },
 }

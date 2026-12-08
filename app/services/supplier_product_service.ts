@@ -33,6 +33,8 @@ import emitter from '@adonisjs/core/services/emitter'
 import ProductChanged from '#events/product_changed'
 import { BASELINE_CONTENT_LOCALES, CONTENT_LOCALES, type ContentLocale } from '#shared/types/i18n'
 import { MATERIAL_ATTRIBUTE_SLUG } from '#shared/types/certification'
+import { productQualityFilterSql, publishedProductSql } from '#shared/helpers/product_quality'
+import type { ProductQualityFilter } from '#shared/types/product_quality'
 import type Organization from '#models/organization'
 import type { MultipartFile } from '@adonisjs/core/bodyparser'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
@@ -119,13 +121,21 @@ export default class SupplierProductService {
   }
 
   /**
-   * Produits gérés par l'org (via ses fournisseurs), avec traductions + galerie.
+   * Produits gérés par l'org (via ses fournisseurs), avec traductions, galerie
+   * et variantes (alertes qualité). `quality` ne garde que les produits publiés
+   * qui ont ce manque (mêmes produits que les compteurs du tableau de bord).
    */
-  listForOrg(org: Organization): Promise<Product[]> {
+  listForOrg(org: Organization, quality?: ProductQualityFilter): Promise<Product[]> {
     return Product.query()
       .whereHas('supplier', (supplier) => supplier.where('organizationId', org.id))
+      .if(quality, (query) =>
+        query
+          .whereRaw(publishedProductSql('products'))
+          .whereRaw(productQualityFilterSql(quality!, 'products.id'))
+      )
       .preload('translations')
       .preload('images', (images) => images.orderBy('position').preload('variants'))
+      .preload('variants', (variants) => variants.select('id', 'productId', 'imageId', 'isActive'))
       .orderBy('slug')
   }
 

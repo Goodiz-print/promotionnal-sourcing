@@ -4,6 +4,7 @@ import { useI18n } from '~/i18n'
 import { urlFor } from '~/client'
 import BasePageHeader from '~/components/base/base_page_header.vue'
 import ProductForm from '~/components/products/form/product_form.vue'
+import ProductQualityBanner from '~/components/products/product_quality_banner.vue'
 import DocumentManager from '~/components/documents/document_manager.vue'
 import type { CategoryType } from '#shared/types/category'
 import type { AttributeWithValuesType } from '#shared/types/attribute'
@@ -32,6 +33,7 @@ const { t, locale } = useI18n()
       :back-href="urlFor('supplier.products.index', { locale })"
       :back-label="t('products.manage.backToList')"
     />
+    <ProductQualityBanner :quality="product.quality" />
     <ProductForm
       mode="edit"
       :product="product"

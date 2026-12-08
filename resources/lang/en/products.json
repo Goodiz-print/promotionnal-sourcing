@@ -268,5 +268,32 @@
   "searchExpansion": {
     "notice": "Search broadened to: {terms}.",
     "revert": "Back to “{query}”"
+  },
+  "quality": {
+    "alert": {
+      "supplier": "Some of your published products are incomplete",
+      "platform": "Some published products on the platform are incomplete",
+      "missingImage": "{count, plural, one {# published product without an image} other {# published products without an image}}",
+      "missingTranslation": "{count, plural, one {# published product missing a name or description in French and English} other {# published products missing a name or description in French and English}}",
+      "view": "View"
+    },
+    "issues": {
+      "missing_image": "Missing image",
+      "missing_variant_image": "Variant without image",
+      "missing_translation": "Missing FR/EN translation"
+    },
+    "filter": "Show",
+    "filters": {
+      "all": "All products",
+      "missing_image": "Published products without an image",
+      "missing_translation": "Published products without FR/EN text",
+      "empty": "No published product is affected."
+    },
+    "edit": {
+      "title": "This product is incomplete",
+      "missing_image": "Add at least one image to the gallery.",
+      "missing_variant_image": "Link an image to every active variant.",
+      "missing_translation": "Fill in the name and description in {locales}."
+    }
   }
 }

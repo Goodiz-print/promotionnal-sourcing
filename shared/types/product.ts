@@ -1,4 +1,5 @@
 import type { ContentLocale, Locale } from './i18n.js'
+import type { ProductQualityIssue, ProductQualityReport } from './product_quality.js'
 import type { CategoryType } from './category.js'
 import type { AttributeWithValuesType } from './attribute.js'
 import type { ImageVariantType } from './image_variant.js'
@@ -230,6 +231,11 @@ export type ProductType = {
   printable: boolean
   createdAt: string
   updatedAt: string | null
+}
+
+/** Ligne de la liste « Mes produits » du fournisseur : le produit et ses manques. */
+export type SupplierProductListItemType = ProductType & {
+  qualityIssues: ProductQualityIssue[]
 }
 
 /**
@@ -501,6 +507,8 @@ export type ProductEditType = {
   // Marquage structuré (écart 2) : positions (avec techniques) et grille de prix.
   markingPositions: ProductMarkingPositionType[]
   markingPriceTiers: ProductMarkingPriceTierType[]
+  /** Manques signalés (image, traduction fr/en) : bandeau d'alerte du formulaire. */
+  quality: ProductQualityReport
 }
 
 /**

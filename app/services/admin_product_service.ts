@@ -6,6 +6,7 @@ import ProductImageTransformer from '#transformers/product_image_transformer'
 import { AdminProductNotFoundException } from '#exceptions/admin_product_errors'
 import { currentStatusSql, latestDecisionIsRejectedSql } from '#shared/helpers/moderation'
 import { orderCategoriesAsTree } from '#shared/helpers/category_tree'
+import { productQualityFilterSql } from '#shared/helpers/product_quality'
 import { resolveTranslation } from '#shared/helpers/translations'
 import { CONTENT_LOCALES } from '#shared/types/i18n'
 import type { ModelPaginatorContract } from '@adonisjs/lucid/types/model'
@@ -142,6 +143,11 @@ export default class AdminProductService {
           break
         case 'no_variant':
           query = query.whereDoesntHave('variants', () => {})
+          break
+        case 'missing_image':
+        case 'missing_translation':
+          // Règle des alertes qualité (tableau de bord, notifications).
+          query = query.whereRaw(productQualityFilterSql(quality, 'products.id'))
           break
       }
     }
