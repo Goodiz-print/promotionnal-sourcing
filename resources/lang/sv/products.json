@@ -268,5 +268,32 @@
   "searchExpansion": {
     "notice": "Sökningen har breddats till: {terms}.",
     "revert": "Tillbaka till ”{query}”"
+  },
+  "quality": {
+    "alert": {
+      "supplier": "Några av dina publicerade produkter är ofullständiga",
+      "platform": "Några publicerade produkter på plattformen är ofullständiga",
+      "missingImage": "{count, plural, one {# publicerad produkt utan bild} other {# publicerade produkter utan bild}}",
+      "missingTranslation": "{count, plural, one {# publicerad produkt utan namn eller beskrivning på franska och engelska} other {# publicerade produkter utan namn eller beskrivning på franska och engelska}}",
+      "view": "Visa"
+    },
+    "issues": {
+      "missing_image": "Bild saknas",
+      "missing_variant_image": "Variant utan bild",
+      "missing_translation": "FR/EN-översättning saknas"
+    },
+    "filter": "Visa",
+    "filters": {
+      "all": "Alla produkter",
+      "missing_image": "Publicerade produkter utan bild",
+      "missing_translation": "Publicerade produkter utan FR/EN-text",
+      "empty": "Ingen publicerad produkt berörs."
+    },
+    "edit": {
+      "title": "Den här produkten är ofullständig",
+      "missing_image": "Lägg till minst en bild i galleriet.",
+      "missing_variant_image": "Koppla en bild till varje aktiv variant.",
+      "missing_translation": "Fyll i namn och beskrivning på {locales}."
+    }
   }
 }

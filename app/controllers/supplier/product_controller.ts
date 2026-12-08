@@ -2,7 +2,7 @@ import type { HttpContext } from '@adonisjs/core/http'
 import { inject } from '@adonisjs/core'
 import SupplierProductService from '#services/supplier_product_service'
 import DocumentService from '#services/document_service'
-import ProductTransformer from '#transformers/product_transformer'
+import SupplierProductListTransformer from '#transformers/supplier_product_list_transformer'
 import ProductEditTransformer from '#transformers/product_edit_transformer'
 import CategoryTransformer from '#transformers/category_transformer'
 import AttributeTransformer from '#transformers/attribute_transformer'
@@ -12,6 +12,7 @@ import MarkingTechniqueTransformer from '#transformers/marking_technique_transfo
 import { ProductNotFoundException } from '#exceptions/catalogue_errors'
 import {
   createSupplierProductValidator,
+  supplierProductIndexValidator,
   updateSupplierProductValidator,
 } from '#validators/supplier_product'
 import type { Locale } from '#shared/types/i18n'
@@ -30,17 +31,31 @@ export default class ProductController {
   ) {}
 
   /**
-   * Liste des produits de l'organisation courante.
+   * Liste des produits de l'organisation courante, avec leurs manques (image,
+   * traduction fr/en) ; `?quality=` ne garde que les produits publiés concernés,
+   * `?organization=` (lien d'alerte) propose de basculer sur l'organisation visée.
    */
-  async index({ auth, bouncer, inertia, i18n }: HttpContext) {
-    const org = await this.organizations.currentFor(auth.getUserOrFail())
+  async index({ auth, bouncer, inertia, i18n, request }: HttpContext) {
+    const user = auth.getUserOrFail()
+    const org = await this.organizations.currentFor(user)
     await bouncer.authorize('canManageProducts', org)
     const locale = i18n.locale as Locale
+    const { quality, organization } = await request.validateUsing(supplierProductIndexValidator, {
+      data: request.qs(),
+    })
 
-    const products = await this.service.listForOrg(org)
+    const products = await this.service.listForOrg(org, quality)
+    // Alerte d'une autre organisation de l'utilisateur : l'écran propose de basculer.
+    const switchTarget = organization
+      ? await this.organizations.otherOrganizationOf(user, organization)
+      : null
 
     return inertia.render('supplier/products/index', {
-      products: products.map((product) => new ProductTransformer(product, locale).toObject()),
+      products: products.map((product) =>
+        new SupplierProductListTransformer(product, locale).toObject()
+      ),
+      quality: quality ?? null,
+      switchTarget,
     })
   }
 

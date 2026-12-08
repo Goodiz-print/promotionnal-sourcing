@@ -96,7 +96,9 @@
   "switch": {
     "label": "Organisatie",
     "done": "U werkt nu in {name}.",
-    "unavailable": "Deze organisatie is niet meer toegankelijk."
+    "unavailable": "Deze organisatie is niet meer toegankelijk.",
+    "otherNotice": "Deze link gaat over {name}, niet uw actieve organisatie.",
+    "action": "Overschakelen naar {name}"
   },
   "create": {
     "title": "Een organisatie aanmaken",

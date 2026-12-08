@@ -36,6 +36,10 @@
     "announcement": "{title} — {body}",
     "subscription": {
       "duplicate_cancelled": "{organizationName} opłaciła dwie subskrypcje jednocześnie: duplikat {cancelledSubscriptionId} został anulowany w Stripe. Zwróć płatność w panelu Stripe."
+    },
+    "product": {
+      "quality_missing": "{organizationName} — niekompletne opublikowane produkty: {total, plural, one {# produkt} few {# produkty} many {# produktów} other {# produktu}} ({missingImage} bez zdjęcia, {missingTranslation} bez nazwy lub opisu po francusku i angielsku).",
+      "platform_quality_missing": "Niekompletne opublikowane produkty na platformie: {total, plural, one {# produkt} few {# produkty} many {# produktów} other {# produktu}} ({missingImage} bez zdjęcia, {missingTranslation} bez nazwy lub opisu po francusku i angielsku)."
     }
   },
   "late": {

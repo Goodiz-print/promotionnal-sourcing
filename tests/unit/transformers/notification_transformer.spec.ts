@@ -60,6 +60,24 @@ test.group('NotificationTransformer', (group) => {
     assert.equal(notificationHref('rfq.responded', { rfqId: 7 }, 'fr'), '/fr/rfqs/7')
   })
 
+  test('notificationHref : une alerte qualité mène à la liste filtrée des produits', ({
+    assert,
+  }) => {
+    const counts = { missingImage: 0, missingTranslation: 3, total: 3 }
+    assert.equal(
+      notificationHref('product.quality_missing', counts, 'fr'),
+      '/fr/supplier/products?quality=missing_translation'
+    )
+    assert.equal(
+      notificationHref('product.platform_quality_missing', { ...counts, missingImage: 1 }, 'en'),
+      '/en/admin/products?visibility=published&quality=missing_image'
+    )
+    assert.equal(
+      notificationHref('product.quality_missing', { ...counts, organizationId: 9 }, 'fr'),
+      '/fr/supplier/products?quality=missing_translation&organization=9'
+    )
+  })
+
   test('notificationHref : sans contexte, retombe sur la liste des notifications', ({ assert }) => {
     const fallback = notificationHref('rfq.relay_refused', {}, 'fr')
 

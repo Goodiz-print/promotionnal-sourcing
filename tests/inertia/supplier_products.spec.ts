@@ -3,6 +3,7 @@ import { reactive } from 'vue'
 import { mount } from '@vue/test-utils'
 import { ProductFormKey } from '~/components/products/form/types'
 import type { AttributeWithValuesType } from '#shared/types/attribute'
+import type { ProductQualityIssue } from '#shared/types/product_quality'
 
 const translations = {
   'products.manage.index.title': 'Mes produits',
@@ -13,6 +14,10 @@ const translations = {
   'products.manage.published': 'Publié',
   'products.manage.draft': 'Brouillon',
   'products.manage.noFacets': 'Aucune caractéristique.',
+  'products.quality.issues.missing_image': 'Image manquante',
+  'products.quality.issues.missing_translation': 'Traduction FR/EN manquante',
+  'products.quality.filters.empty': 'Aucun produit publié concerné.',
+  'products.quality.filter': 'Afficher',
 }
 
 vi.mock('@inertiajs/vue3', async () => {
@@ -36,6 +41,7 @@ const { default: ProductFacetsFields } =
 
 function product(id: number, name: string, slug: string) {
   return {
+    qualityIssues: [] as ProductQualityIssue[],
     id,
     supplierId: 1,
     categoryId: 1,
@@ -75,7 +81,11 @@ function product(id: number, name: string, slug: string) {
 describe('supplier/products/index.vue', () => {
   it('liste les produits + bouton nouveau', () => {
     const wrapper = mount(Index, {
-      props: { products: [product(1, 'Crayon', 'crayon'), product(2, 'Stylo', 'stylo')] },
+      props: {
+        products: [product(1, 'Crayon', 'crayon'), product(2, 'Stylo', 'stylo')],
+        quality: null,
+        switchTarget: null,
+      },
     })
     expect(wrapper.text()).toContain('Crayon')
     expect(wrapper.text()).toContain('Stylo')
@@ -83,8 +93,35 @@ describe('supplier/products/index.vue', () => {
   })
 
   it('affiche un état vide', () => {
-    const wrapper = mount(Index, { props: { products: [] } })
+    const wrapper = mount(Index, { props: { products: [], quality: null, switchTarget: null } })
     expect(wrapper.text()).toContain('Aucun produit.')
+  })
+
+  it('affiche un badge par manque du produit', () => {
+    const wrapper = mount(Index, {
+      props: {
+        products: [
+          {
+            ...product(1, 'Crayon', 'crayon'),
+            qualityIssues: ['missing_image', 'missing_translation'],
+          },
+        ],
+        quality: null,
+        switchTarget: null,
+      },
+    })
+    expect(wrapper.find('[data-testid="quality-badge-missing_image"]').text()).toBe(
+      'Image manquante'
+    )
+    expect(wrapper.find('[data-testid="quality-badge-missing_translation"]').exists()).toBe(true)
+  })
+
+  it('filtre actif sans résultat : état vide dédié, pas d’invitation à créer', () => {
+    const wrapper = mount(Index, {
+      props: { products: [], quality: 'missing_image', switchTarget: null },
+    })
+    expect(wrapper.find('[data-testid="quality-filter-empty"]').exists()).toBe(true)
+    expect(wrapper.text()).not.toContain('Aucun produit.')
   })
 })
 

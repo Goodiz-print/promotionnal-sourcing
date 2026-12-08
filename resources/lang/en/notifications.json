@@ -36,6 +36,10 @@
     "announcement": "{title} — {body}",
     "subscription": {
       "duplicate_cancelled": "{organizationName} paid for two subscriptions at once: the duplicate {cancelledSubscriptionId} was cancelled in Stripe. Refund its payment from the Stripe dashboard."
+    },
+    "product": {
+      "quality_missing": "{organizationName} — {total, plural, one {# of your published products is incomplete} other {# of your published products are incomplete}}: {missingImage} without an image, {missingTranslation} without a name or description in French and English.",
+      "platform_quality_missing": "{total, plural, one {# published product on the platform is incomplete} other {# published products on the platform are incomplete}}: {missingImage} without an image, {missingTranslation} without a name or description in French and English."
     }
   },
   "late": {

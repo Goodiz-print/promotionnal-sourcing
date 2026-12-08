@@ -1,8 +1,10 @@
 import db from '@adonisjs/lucid/services/db'
+import { inject } from '@adonisjs/core'
 import Product from '#models/product'
 import Rfq from '#models/rfq'
 import RfqSupplier from '#models/rfq_supplier'
 import SupplierProfile from '#models/supplier_profile'
+import ProductQualityService from '#services/product_quality_service'
 import { RFQ_STATUSES } from '#shared/types/rfq'
 import type Organization from '#models/organization'
 import type {
@@ -20,7 +22,10 @@ const RECENT_RESPONSES_LIMIT = 5
  * métier : une organisation `both` reçoit les deux. Seuls les blocs des
  * `widgets` demandés (ceux que l'utilisateur affiche) sont calculés.
  */
+@inject()
 export default class DashboardService {
+  constructor(private productQuality: ProductQualityService) {}
+
   async forOrganization(
     organization: Organization,
     widgets: readonly DashboardWidgetKey[]
@@ -71,7 +76,7 @@ export default class DashboardService {
   }
 
   private async supplierBlock(organizationId: number): Promise<SupplierDashboardType> {
-    const [unread, products, profile] = await Promise.all([
+    const [unread, products, profile, productQuality] = await Promise.all([
       RfqSupplier.query()
         .where('supplierOrganizationId', organizationId)
         .where('status', 'sent')
@@ -88,12 +93,15 @@ export default class DashboardService {
         .count('* as total')
         .firstOrFail(),
       SupplierProfile.findBy('organizationId', organizationId),
+      // Produits publiés sans image ou sans texte fr/en : alertes du tableau de bord.
+      this.productQuality.countsForOrganization(organizationId),
     ])
 
     return {
       unreadRfqs: Number(unread.$extras.total),
       activeProducts: Number(products.$extras.total),
       profileCompleteness: this.completeness(profile),
+      productQuality,
     }
   }
 

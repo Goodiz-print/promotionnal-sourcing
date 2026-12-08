@@ -53,7 +53,9 @@
       "rfqs": "Pedidos de orçamento",
       "pendingModeration": "A moderar",
       "pendingAgencyReviews": "Agências a rever",
-      "pendingSupplierLinks": "Fichas por associar"
+      "pendingSupplierLinks": "Fichas por associar",
+      "productsMissingImage": "Produtos sem imagem",
+      "productsMissingTranslation": "Produtos sem texto FR/EN"
     },
     "archived": "{count, plural, =0 {Nenhum arquivado} one {# arquivado} other {# arquivados}}",
     "kpi": {
@@ -971,7 +973,9 @@
     "quality": {
       "no_image": "Sem imagem",
       "no_translation": "Tradução incompleta",
-      "no_variant": "Sem variante"
+      "no_variant": "Sem variante",
+      "missing_image": "Imagem em falta (galeria ou variante)",
+      "missing_translation": "Nome ou descrição FR/EN em falta"
     },
     "columns": {
       "name": "Nome",

@@ -15,10 +15,11 @@ function searchField(page: Page) {
 
 /** Termes proposés dans un groupe de suggestions (`recent` ou `popular`). */
 async function suggested(page: Page, group: 'recent' | 'popular'): Promise<string[]> {
-  const texts = await page
-    .getByTestId(`search-suggestions-${group}`)
-    .getByRole('option')
-    .allInnerTexts()
+  const options = page.getByTestId(`search-suggestions-${group}`).getByRole('option')
+  // Le groupe n'est rendu qu'une fois rempli : les populaires (et les récentes
+  // d'un connecté) arrivent par une requête après l'ouverture du panneau.
+  await options.first().waitFor()
+  const texts = await options.allInnerTexts()
   return texts.map((text) => text.trim())
 }
 

@@ -268,5 +268,32 @@
   "searchExpansion": {
     "notice": "Zoekopdracht verbreed naar: {terms}.",
     "revert": "Terug naar “{query}”"
+  },
+  "quality": {
+    "alert": {
+      "supplier": "Sommige van uw gepubliceerde producten zijn onvolledig",
+      "platform": "Sommige gepubliceerde producten op het platform zijn onvolledig",
+      "missingImage": "{count, plural, one {# gepubliceerd product zonder afbeelding} other {# gepubliceerde producten zonder afbeelding}}",
+      "missingTranslation": "{count, plural, one {# gepubliceerd product zonder naam of beschrijving in het Frans en Engels} other {# gepubliceerde producten zonder naam of beschrijving in het Frans en Engels}}",
+      "view": "Bekijken"
+    },
+    "issues": {
+      "missing_image": "Afbeelding ontbreekt",
+      "missing_variant_image": "Variant zonder afbeelding",
+      "missing_translation": "FR/EN-vertaling ontbreekt"
+    },
+    "filter": "Tonen",
+    "filters": {
+      "all": "Alle producten",
+      "missing_image": "Gepubliceerde producten zonder afbeelding",
+      "missing_translation": "Gepubliceerde producten zonder FR/EN-tekst",
+      "empty": "Geen enkel gepubliceerd product is betrokken."
+    },
+    "edit": {
+      "title": "Deze productfiche is onvolledig",
+      "missing_image": "Voeg minstens één afbeelding toe aan de galerij.",
+      "missing_variant_image": "Koppel een afbeelding aan elke actieve variant.",
+      "missing_translation": "Vul de naam en beschrijving in voor {locales}."
+    }
   }
 }

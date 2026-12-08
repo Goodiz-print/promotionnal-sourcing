@@ -268,5 +268,32 @@
   "searchExpansion": {
     "notice": "Suche erweitert auf: {terms}.",
     "revert": "Zurück zu „{query}“"
+  },
+  "quality": {
+    "alert": {
+      "supplier": "Einige Ihrer veröffentlichten Produkte sind unvollständig",
+      "platform": "Einige veröffentlichte Produkte der Plattform sind unvollständig",
+      "missingImage": "{count, plural, one {# veröffentlichtes Produkt ohne Bild} other {# veröffentlichte Produkte ohne Bild}}",
+      "missingTranslation": "{count, plural, one {# veröffentlichtes Produkt ohne Namen oder Beschreibung auf Französisch und Englisch} other {# veröffentlichte Produkte ohne Namen oder Beschreibung auf Französisch und Englisch}}",
+      "view": "Anzeigen"
+    },
+    "issues": {
+      "missing_image": "Bild fehlt",
+      "missing_variant_image": "Variante ohne Bild",
+      "missing_translation": "FR/EN-Übersetzung fehlt"
+    },
+    "filter": "Anzeigen",
+    "filters": {
+      "all": "Alle Produkte",
+      "missing_image": "Veröffentlichte Produkte ohne Bild",
+      "missing_translation": "Veröffentlichte Produkte ohne FR/EN-Text",
+      "empty": "Kein veröffentlichtes Produkt ist betroffen."
+    },
+    "edit": {
+      "title": "Dieses Produkt ist unvollständig",
+      "missing_image": "Fügen Sie der Galerie mindestens ein Bild hinzu.",
+      "missing_variant_image": "Verknüpfen Sie jede aktive Variante mit einem Bild.",
+      "missing_translation": "Geben Sie Namen und Beschreibung auf {locales} ein."
+    }
   }
 }

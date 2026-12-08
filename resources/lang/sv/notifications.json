@@ -36,6 +36,10 @@
     "announcement": "{title} — {body}",
     "subscription": {
       "duplicate_cancelled": "{organizationName} betalade två prenumerationer samtidigt: dubbletten {cancelledSubscriptionId} har sagts upp i Stripe. Återbetala betalningen från Stripe-instrumentpanelen."
+    },
+    "product": {
+      "quality_missing": "{organizationName} — {total, plural, one {# av dina publicerade produkter är ofullständig} other {# av dina publicerade produkter är ofullständiga}}: {missingImage} utan bild, {missingTranslation} utan namn eller beskrivning på franska och engelska.",
+      "platform_quality_missing": "{total, plural, one {# publicerad produkt på plattformen är ofullständig} other {# publicerade produkter på plattformen är ofullständiga}}: {missingImage} utan bild, {missingTranslation} utan namn eller beskrivning på franska och engelska."
     }
   },
   "late": {

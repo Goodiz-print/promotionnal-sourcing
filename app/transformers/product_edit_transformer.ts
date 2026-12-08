@@ -9,6 +9,7 @@ import ProductMarkingPositionTransformer from '#transformers/product_marking_pos
 import ProductMarkingPriceTierTransformer from '#transformers/product_marking_price_tier_transformer'
 import type StorageObject from '#models/storage_object'
 import { CONTENT_LOCALES, type ContentLocale, type Locale } from '#shared/types/i18n'
+import { productQualityReport } from '#shared/helpers/product_quality'
 import type { ProductEditType } from '#shared/types/product'
 
 /**
@@ -97,6 +98,12 @@ export default class ProductEditTransformer extends BaseTransformer<Product> {
       markingPriceTiers: this.resource.markingPriceTiers.map((tier) =>
         new ProductMarkingPriceTierTransformer(tier, this.locale).toObject()
       ),
+      // Alertes qualité : galerie, variantes actives sans image, texte fr/en.
+      quality: productQualityReport({
+        imageCount: this.resource.images.length,
+        variants: this.resource.variants,
+        translations: this.resource.translations,
+      }),
     }
   }
 }

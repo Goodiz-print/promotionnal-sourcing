@@ -10,6 +10,7 @@ import KpiPeriodFilter from '~/components/admin/kpi_period_filter.vue'
 import HealthSummary from '~/components/admin/health/health_summary.vue'
 import QueueHealth from '~/components/admin/queue/queue_health.vue'
 import BaseAlert from '~/components/base/base_alert.vue'
+import ProductQualityAlert from '~/components/products/product_quality_alert.vue'
 import DashboardHeader from '~/components/dashboard/dashboard_header.vue'
 import { visibleWidgetKeys } from '#shared/helpers/dashboard_widgets'
 import type { AdminDashboardStats } from '#shared/types/admin'
@@ -35,6 +36,12 @@ const props = defineProps<{
 }>()
 
 const { t, locale } = useI18n()
+
+/** Liste admin des produits publiés filtrée sur un manque (alertes qualité). */
+function productsHref(quality: 'missing_image' | 'missing_translation'): string {
+  const url = urlFor('admin.products.index', { locale: locale.value })
+  return `${url}?visibility=published&quality=${quality}`
+}
 
 const visible = computed(() => visibleWidgetKeys(props.widgets))
 
@@ -64,6 +71,18 @@ function visit(filters: AdminKpiFilters) {
         {{ t('admin.search.dashboardLink') }}
       </Link>
     </BaseAlert>
+
+    <ProductQualityAlert
+      v-if="stats && stats.productsWithQualityIssues !== null"
+      :counts="{
+        missingImage: stats.productsMissingImage ?? 0,
+        missingTranslation: stats.productsMissingTranslation ?? 0,
+        total: stats.productsWithQualityIssues,
+      }"
+      scope="platform"
+      :image-href="productsHref('missing_image')"
+      :translation-href="productsHref('missing_translation')"
+    />
 
     <template v-for="key in visible" :key="key">
       <DashboardCounters v-if="key === 'counters' && stats" :stats="stats" />

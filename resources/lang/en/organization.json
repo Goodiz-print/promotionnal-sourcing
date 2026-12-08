@@ -96,7 +96,9 @@
   "switch": {
     "label": "Organization",
     "done": "You are now working on {name}.",
-    "unavailable": "This organization is no longer available."
+    "unavailable": "This organization is no longer available.",
+    "otherNotice": "This link is about {name}, which is not your active organization.",
+    "action": "Switch to {name}"
   },
   "create": {
     "title": "Create an organization",

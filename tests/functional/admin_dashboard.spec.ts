@@ -12,6 +12,8 @@ import Organization from '#models/organization'
 import Product from '#models/product'
 import Rfq from '#models/rfq'
 import User from '#models/user'
+import ProductQualityService from '#services/product_quality_service'
+import app from '@adonisjs/core/services/app'
 import { withAdminKpis } from '#tests/utils/dashboard'
 import { createOrganizationWithOwner } from '#tests/utils/organizations'
 import { useDatabase } from '#tests/utils/setup'
@@ -45,6 +47,29 @@ test.group('Back-office — tableau de bord', (group) => {
     assert.isAbove(stats.products, 0)
     assert.isAtLeast(stats.pendingModeration, stats.products)
     assert.isAtLeast(stats.rfqs, 1)
+    // Alertes qualité : produits publiés sans image ou sans texte fr/en.
+    const qualityService = await app.container.make(ProductQualityService)
+    const quality = await qualityService.countsForPlatform()
+    assert.equal(stats.productsMissingImage, quality.missingImage)
+    assert.equal(stats.productsMissingTranslation, quality.missingTranslation)
+    assert.equal(stats.productsWithQualityIssues, quality.total)
+  })
+
+  test('alertes qualité produit : réservées aux rôles qui voient les produits', async ({
+    client,
+    assert,
+  }) => {
+    const support = await UserFactory.apply('platformSupport').create()
+    const analyst = await UserFactory.apply('platformAnalyst').create()
+
+    const forSupport = await client.get('/fr/admin').withInertia().loginAs(support)
+    const forAnalyst = await client.get('/fr/admin').withInertia().loginAs(analyst)
+
+    assert.isNumber(forSupport.inertiaProps.stats.productsMissingImage)
+    assert.isNumber(forSupport.inertiaProps.stats.productsWithQualityIssues)
+    assert.isNull(forAnalyst.inertiaProps.stats.productsMissingImage)
+    assert.isNull(forAnalyst.inertiaProps.stats.productsMissingTranslation)
+    assert.isNull(forAnalyst.inertiaProps.stats.productsWithQualityIssues)
   })
 
   test('par défaut, les KPI sont masqués et ne sont pas calculés', async ({ client, assert }) => {
