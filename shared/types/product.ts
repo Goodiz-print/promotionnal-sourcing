@@ -18,7 +18,7 @@ import type {
  * dépublié, ou `new` et publié.
  */
 /** Produits par page dans le catalogue public et ses résultats de recherche (multiple de 2, 3 et 4 colonnes). */
-export const CATALOGUE_PER_PAGE = 24
+export const CATALOGUE_PER_PAGE = 48
 
 export const PRODUCT_LIFECYCLE_STATUSES = ['active', 'new', 'end_of_series', 'retired'] as const
 

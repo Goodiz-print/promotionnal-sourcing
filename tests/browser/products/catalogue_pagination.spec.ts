@@ -7,7 +7,7 @@ import { useBrowserApp } from '#tests/browser/utils/browser_setup'
 import { waitForHydration } from '#tests/browser/utils/hydration'
 import { CATALOGUE_PER_PAGE } from '#shared/types/product'
 
-const PRODUCT_COUNT = 30
+const PRODUCT_COUNT = 60
 
 function gridCards(page: Page) {
   return page.getByTestId('catalogue-grid').locator(':scope > div')
@@ -28,7 +28,7 @@ function gridColumns(page: Page): Promise<number> {
 test.group('Catalogue — produits par page', (group) => {
   useBrowserApp(group)
 
-  test('affiche 24 produits sur 4 colonnes, la suite en page 2', async ({ visit, assert }) => {
+  test('affiche 48 produits sur 4 colonnes, la suite en page 2', async ({ visit, assert }) => {
     const organization = await OrganizationFactory.apply('supplier').create()
     const supplier = await SupplierFactory.merge({ organizationId: organization.id }).create()
     await ProductFactory.merge({ supplierId: supplier.id })

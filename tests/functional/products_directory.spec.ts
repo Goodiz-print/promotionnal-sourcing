@@ -134,14 +134,14 @@ test.group('Catalogue public produits — pagination', (group) => {
   }) => {
     const organization = await OrganizationFactory.apply('supplier').create()
     const supplier = await SupplierFactory.merge({ organizationId: organization.id }).create()
-    await ProductFactory.merge({ supplierId: supplier.id }).with('category').createMany(30)
+    await ProductFactory.merge({ supplierId: supplier.id }).with('category').createMany(60)
 
     const first = await client.get('/fr/products').withInertia()
     const second = await client.get('/fr/products').qs({ page: 2 }).withInertia()
 
-    assert.equal(CATALOGUE_PER_PAGE, 24)
+    assert.equal(CATALOGUE_PER_PAGE, 48)
     assert.lengthOf(first.inertiaProps.products.data, CATALOGUE_PER_PAGE)
-    assert.lengthOf(second.inertiaProps.products.data, 30 - CATALOGUE_PER_PAGE)
+    assert.lengthOf(second.inertiaProps.products.data, 60 - CATALOGUE_PER_PAGE)
     assert.equal(first.inertiaProps.products.meta.lastPage, 2)
   })
 })
