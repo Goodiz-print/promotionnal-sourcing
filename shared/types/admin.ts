@@ -20,6 +20,8 @@ export type AdminDashboardStats = {
   productsMissingImage: number
   /** Produits publiés sans nom ou description en fr et en. */
   productsMissingTranslation: number
+  /** Produits publiés ayant au moins l'un des deux manques (chacun compté une fois). */
+  productsWithQualityIssues: number
 }
 
 // Extended AdminUserFilters with all index filters are in './admin_user.js'.

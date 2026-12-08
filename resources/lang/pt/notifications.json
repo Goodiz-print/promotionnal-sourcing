@@ -38,7 +38,7 @@
       "duplicate_cancelled": "{organizationName} pagou duas assinaturas em simultâneo: o duplicado {cancelledSubscriptionId} foi cancelado no Stripe. Reembolse o pagamento no painel do Stripe."
     },
     "product": {
-      "quality_missing": "{total, plural, one {# dos seus produtos publicados está incompleto} other {# dos seus produtos publicados estão incompletos}}: {missingImage} sem imagem, {missingTranslation} sem nome ou descrição em francês e inglês.",
+      "quality_missing": "{organizationName} — {total, plural, one {# dos seus produtos publicados está incompleto} other {# dos seus produtos publicados estão incompletos}}: {missingImage} sem imagem, {missingTranslation} sem nome ou descrição em francês e inglês.",
       "platform_quality_missing": "{total, plural, one {# produto publicado da plataforma está incompleto} other {# produtos publicados da plataforma estão incompletos}}: {missingImage} sem imagem, {missingTranslation} sem nome ou descrição em francês e inglês."
     }
   },

@@ -94,3 +94,20 @@ export interface ProductQualityAlertResult {
   /** Administrateurs plateforme notifiés. */
   admins: number
 }
+
+/**
+ * Données d'une alerte qualité (`NotificationData`) : compteurs, et pour
+ * l'alerte fournisseur l'organisation concernée (un membre peut en gérer plusieurs).
+ */
+export type ProductQualityNotificationData = {
+  missingImage: number
+  missingTranslation: number
+  total: number
+  organizationId?: number
+  organizationName?: string
+}
+
+/** Organisation à prévenir : ses compteurs et son nom (texte de la notification). */
+export type AlertableOrganization = OrganizationProductQualityCounts & {
+  organizationName: string
+}

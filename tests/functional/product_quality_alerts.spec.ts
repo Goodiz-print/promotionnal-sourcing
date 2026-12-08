@@ -10,7 +10,7 @@ import Notification from '#models/notification'
 import ProductQualityAlertService from '#services/product_quality_alert_service'
 import NotificationService from '#services/notification_service'
 import app from '@adonisjs/core/services/app'
-import { createMember } from '#tests/utils/organizations'
+import { createMember, joinOrganization } from '#tests/utils/organizations'
 import { useDatabase } from '#tests/utils/setup'
 import type Organization from '#models/organization'
 
@@ -44,7 +44,13 @@ test.group('ProductQualityAlertService — notifyAll', (group) => {
       notified.map((row) => row.userId),
       member.id
     )
-    assert.deepEqual(notified[0].data, { missingImage: 1, missingTranslation: 1, total: 1 })
+    assert.deepEqual(notified[0].data, {
+      missingImage: 1,
+      missingTranslation: 1,
+      total: 1,
+      organizationId: organization.id,
+      organizationName: organization.name,
+    })
   })
 
   test('notifie les administrateurs plateforme avec les totaux', async ({ assert }) => {
@@ -68,7 +74,11 @@ test.group('ProductQualityAlertService — notifyAll', (group) => {
     const organization = await OrganizationFactory.apply('supplier').create()
     const owner = await createMember(organization, 'owner')
     await incompleteSupplier(organization)
-    await NotificationFactory.merge({ userId: owner.id, type: 'product.quality_missing' }).create()
+    await NotificationFactory.merge({
+      userId: owner.id,
+      type: 'product.quality_missing',
+      data: { organizationId: organization.id },
+    }).create()
 
     const service = await app.container.make(ProductQualityAlertService)
     const first = await service.notifyAll()
@@ -77,6 +87,50 @@ test.group('ProductQualityAlertService — notifyAll', (group) => {
     await Notification.query().where('userId', owner.id).update({ readAt: DateTime.now() })
     const second = await service.notifyAll()
     assert.equal(second.members, 1)
+  })
+
+  test('un owner de deux fournisseurs reçoit une alerte par organisation, sans blocage croisé', async ({
+    assert,
+  }) => {
+    const first = await OrganizationFactory.apply('supplier').create()
+    const second = await OrganizationFactory.apply('supplier').create()
+    const owner = await createMember(first, 'owner')
+    await joinOrganization(owner, second, 'owner', { asCurrent: false })
+    await incompleteSupplier(first)
+    await incompleteSupplier(second)
+    // Alerte non lue de la première organisation : elle ne masque pas la seconde.
+    await NotificationFactory.merge({
+      userId: owner.id,
+      type: 'product.quality_missing',
+      data: { organizationId: first.id },
+    }).create()
+
+    const service = await app.container.make(ProductQualityAlertService)
+    const result = await service.notifyAll()
+
+    assert.equal(result.members, 1)
+    const alerts = await Notification.query()
+      .where('userId', owner.id)
+      .where('type', 'product.quality_missing')
+      .whereNull('readAt')
+    assert.sameMembers(
+      alerts.map((alert) => alert.data.organizationId),
+      [first.id, second.id]
+    )
+  })
+
+  test("une alerte plateforme non lue n'est pas redoublée", async ({ assert }) => {
+    const platformAdmin = await UserFactory.apply('platformAdmin').create()
+    await incompleteSupplier(await OrganizationFactory.apply('supplier').create())
+    await NotificationFactory.merge({
+      userId: platformAdmin.id,
+      type: 'product.platform_quality_missing',
+    }).create()
+
+    const service = await app.container.make(ProductQualityAlertService)
+    const result = await service.notifyAll()
+
+    assert.equal(result.admins, 0)
   })
 
   test('ignore organisations archivées et catalogue complet', async ({ assert }) => {

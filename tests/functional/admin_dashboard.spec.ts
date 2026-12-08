@@ -52,6 +52,7 @@ test.group('Back-office — tableau de bord', (group) => {
     const quality = await qualityService.countsForPlatform()
     assert.equal(stats.productsMissingImage, quality.missingImage)
     assert.equal(stats.productsMissingTranslation, quality.missingTranslation)
+    assert.equal(stats.productsWithQualityIssues, quality.total)
   })
 
   test('par défaut, les KPI sont masqués et ne sont pas calculés', async ({ client, assert }) => {

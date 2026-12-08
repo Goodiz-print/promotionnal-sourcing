@@ -28,7 +28,7 @@ sur les brouillons.
 
 **Côté back-office** (`admin.dashboard`, permission `products.view`) :
 
-- compteurs `productsMissingImage` et `productsMissingTranslation` (widget « compteurs ») avec
+- compteurs `productsMissingImage` et `productsMissingTranslation` (et `productsWithQualityIssues`, produits ayant au moins un manque) (widget « compteurs ») avec
   lien vers la liste filtrée, et encart d'alerte ;
 - liste des produits : nouveaux filtres `quality=missing_image` et `quality=missing_translation`,
   alignés sur la règle (les filtres `no_image` / `no_translation` existants sont inchangés).
@@ -39,7 +39,8 @@ orchestré par `ProductQualityAlertService#notifyAll` :
 - `product.quality_missing` aux owners/admins des organisations fournisseurs (non archivées)
   concernées ;
 - `product.platform_quality_missing` aux administrateurs plateforme (totaux du catalogue) ;
-- une alerte encore non lue n'est pas redoublée ; rappel par mail après 24 h si non lue
+- les données portent `organizationId` et `organizationName` (le texte nomme l'organisation) ;
+- une alerte encore non lue n'est pas redoublée (par organisation côté fournisseur) ; rappel par mail après 24 h si non lue
   (`NOTIFICATION_EMAIL_FALLBACK`).
 
 **Tests** : `tests/functional/product_quality_service.spec.ts`,

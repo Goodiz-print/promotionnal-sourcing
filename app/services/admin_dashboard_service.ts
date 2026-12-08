@@ -48,6 +48,7 @@ export default class AdminDashboardService {
       pendingSupplierLinks: links,
       productsMissingImage: quality.missingImage,
       productsMissingTranslation: quality.missingTranslation,
+      productsWithQualityIssues: quality.total,
     }
   }
 }

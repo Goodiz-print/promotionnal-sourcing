@@ -38,7 +38,7 @@
       "duplicate_cancelled": "{organizationName} a payé deux abonnements en parallèle : le doublon {cancelledSubscriptionId} a été résilié chez Stripe. Remboursez son paiement depuis le tableau de bord Stripe."
     },
     "product": {
-      "quality_missing": "{total, plural, one {# de vos produits publiés est incomplet} other {# de vos produits publiés sont incomplets}} : {missingImage} sans image, {missingTranslation} sans nom ou description en français et en anglais.",
+      "quality_missing": "{organizationName} — {total, plural, one {# de vos produits publiés est incomplet} other {# de vos produits publiés sont incomplets}} : {missingImage} sans image, {missingTranslation} sans nom ou description en français et en anglais.",
       "platform_quality_missing": "{total, plural, one {# produit publié de la plateforme est incomplet} other {# produits publiés de la plateforme sont incomplets}} : {missingImage} sans image, {missingTranslation} sans nom ou description en français et en anglais."
     }
   },

@@ -79,7 +79,7 @@ function visit(filters: AdminKpiFilters) {
       :counts="{
         missingImage: stats.productsMissingImage,
         missingTranslation: stats.productsMissingTranslation,
-        total: stats.productsMissingImage + stats.productsMissingTranslation,
+        total: stats.productsWithQualityIssues,
       }"
       scope="platform"
       :image-href="productsHref('missing_image')"

@@ -49,6 +49,12 @@ autres langues de contenu sont traduites automatiquement et ne déclenchent pas 
 - `product.platform_quality_missing` : utilisateurs `platform_role = 'admin'`, si le catalogue
   compte au moins un produit publié incomplet.
 
-Données : `missingImage`, `missingTranslation`, `total`. Le lien mène à la liste filtrée
-(images d'abord, sinon traductions). Un destinataire qui a encore une alerte du même type non
-lue n'en reçoit pas de nouvelle. Rappel par mail après 24 h si la notification reste non lue.
+Données : `missingImage`, `missingTranslation`, `total`, et pour l'alerte fournisseur
+`organizationId` et `organizationName` (le texte nomme l'organisation : un membre peut gérer
+plusieurs fournisseurs). Le lien mène à la liste filtrée (images d'abord, sinon traductions) de
+l'organisation **courante** de l'utilisateur : l'URL ne change pas d'organisation.
+
+Anti-doublon : un destinataire qui a encore une alerte non lue du même type — pour la même
+organisation côté fournisseur — n'en reçoit pas de nouvelle. Les membres des organisations sont
+lus en une requête, puis les organisations sont traitées l'une après l'autre. Rappel par mail
+après 24 h si la notification reste non lue.

@@ -38,7 +38,7 @@
       "duplicate_cancelled": "{organizationName} heeft twee abonnementen tegelijk betaald: het dubbele abonnement {cancelledSubscriptionId} is in Stripe opgezegd. Betaal de betaling terug via het Stripe-dashboard."
     },
     "product": {
-      "quality_missing": "{total, plural, one {# van uw gepubliceerde producten is onvolledig} other {# van uw gepubliceerde producten zijn onvolledig}}: {missingImage} zonder afbeelding, {missingTranslation} zonder naam of beschrijving in het Frans en Engels.",
+      "quality_missing": "{organizationName} — {total, plural, one {# van uw gepubliceerde producten is onvolledig} other {# van uw gepubliceerde producten zijn onvolledig}}: {missingImage} zonder afbeelding, {missingTranslation} zonder naam of beschrijving in het Frans en Engels.",
       "platform_quality_missing": "{total, plural, one {# gepubliceerd product op het platform is onvolledig} other {# gepubliceerde producten op het platform zijn onvolledig}}: {missingImage} zonder afbeelding, {missingTranslation} zonder naam of beschrijving in het Frans en Engels."
     }
   },

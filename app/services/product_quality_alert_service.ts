@@ -7,9 +7,10 @@ import NotificationService from '#services/notification_service'
 import ProductQualityService from '#services/product_quality_service'
 import {
   PRODUCT_QUALITY_ALERT_ROLES,
-  type OrganizationProductQualityCounts,
+  type AlertableOrganization,
   type ProductQualityAlertResult,
   type ProductQualityCounts,
+  type ProductQualityNotificationData,
 } from '#shared/types/product_quality'
 import type { NotificationType } from '#shared/types/notification'
 
@@ -31,8 +32,19 @@ export default class ProductQualityAlertService {
   ) {}
 
   async notifyAll(): Promise<ProductQualityAlertResult> {
-    const perOrganization = await this.alertableOrganizations()
-    const members = await Promise.all(perOrganization.map((counts) => this.notifyMembers(counts)))
+    const organizations = await this.alertableOrganizations()
+    const recipients = await this.alertRecipients(organizations.map((row) => row.organizationId))
+
+    // Séquentiel (chaîne de promesses) : une organisation à la fois, pour ne pas
+    // lancer une rafale de requêtes simultanées sur un gros catalogue.
+    const members = await organizations.reduce<Promise<number[]>>(
+      async (previous, organization) => {
+        const done = await previous
+        const userIds = recipients.get(organization.organizationId) ?? []
+        return [...done, await this.notifyOrganization(organization, userIds)]
+      },
+      Promise.resolve([])
+    )
     const admins = await this.notifyPlatformAdmins(await this.quality.countsForPlatform())
 
     return {
@@ -42,8 +54,8 @@ export default class ProductQualityAlertService {
     }
   }
 
-  /** Compteurs des organisations fournisseurs vivantes (non archivées). */
-  private async alertableOrganizations(): Promise<OrganizationProductQualityCounts[]> {
+  /** Compteurs et nom des organisations fournisseurs vivantes (non archivées). */
+  private async alertableOrganizations(): Promise<AlertableOrganization[]> {
     const counts = await this.quality.countsByOrganization()
     if (counts.length === 0) return []
 
@@ -54,53 +66,96 @@ export default class ProductQualityAlertService {
       )
       .whereIn('organizationType', [...SUPPLIER_ORGANIZATION_TYPES])
       .whereNull('archivedAt')
-      .select('id')
-    const aliveIds = new Set(alive.map((organization) => organization.id))
-    return counts.filter((row) => aliveIds.has(row.organizationId))
+      .select('id', 'name')
+    const names = new Map(alive.map((organization) => [organization.id, organization.name]))
+    return counts.flatMap((row) => {
+      const organizationName = names.get(row.organizationId)
+      return organizationName === undefined ? [] : [{ ...row, organizationName }]
+    })
   }
 
-  private async notifyMembers(counts: OrganizationProductQualityCounts): Promise<number> {
+  /** Owners et admins de chaque organisation, en une seule requête. */
+  private async alertRecipients(organizationIds: number[]): Promise<Map<number, number[]>> {
+    if (organizationIds.length === 0) return new Map()
     const memberships = await OrganizationUser.query()
-      .where('organizationId', counts.organizationId)
+      .whereIn('organizationId', organizationIds)
       .whereHas('role', (role) => role.whereIn('slug', [...PRODUCT_QUALITY_ALERT_ROLES]))
-      .select('userId')
-    const userIds = memberships.map((membership) => membership.userId)
-    return this.notifyUsers(userIds, 'product.quality_missing', counts)
+      .select('organizationId', 'userId')
+    const grouped = Map.groupBy(memberships, (membership) => membership.organizationId)
+    return new Map(
+      [...grouped].map(([organizationId, rows]) => [organizationId, rows.map((row) => row.userId)])
+    )
+  }
+
+  private async notifyOrganization(
+    organization: AlertableOrganization,
+    userIds: number[]
+  ): Promise<number> {
+    const pending = await this.withUnreadAlert(
+      userIds,
+      'product.quality_missing',
+      organization.organizationId
+    )
+    return this.notifyUsers(
+      userIds.filter((userId) => !pending.has(userId)),
+      'product.quality_missing',
+      {
+        ...this.countsData(organization),
+        organizationId: organization.organizationId,
+        organizationName: organization.organizationName,
+      }
+    )
   }
 
   private async notifyPlatformAdmins(counts: ProductQualityCounts): Promise<number> {
     if (counts.total === 0) return 0
     const admins = await User.query().where('platformRole', 'admin').select('id')
+    const userIds = admins.map((admin) => admin.id)
+    const pending = await this.withUnreadAlert(userIds, 'product.platform_quality_missing')
     return this.notifyUsers(
-      admins.map((admin) => admin.id),
+      userIds.filter((userId) => !pending.has(userId)),
       'product.platform_quality_missing',
-      counts
+      this.countsData(counts)
     )
   }
 
-  /** Notifie chaque utilisateur qui n'a pas d'alerte du même type non lue. */
-  private async notifyUsers(
-    userIds: number[],
-    type: NotificationType,
-    counts: ProductQualityCounts
-  ): Promise<number> {
-    const pending = await this.withUnreadAlert(userIds, type)
-    const recipients = [...new Set(userIds)].filter((userId) => !pending.has(userId))
-    const data = {
+  /** Compteurs seuls, sans champ superflu (`organizationId` des lignes groupées). */
+  private countsData(counts: ProductQualityCounts): ProductQualityNotificationData {
+    return {
       missingImage: counts.missingImage,
       missingTranslation: counts.missingTranslation,
       total: counts.total,
     }
+  }
+
+  private async notifyUsers(
+    userIds: number[],
+    type: NotificationType,
+    data: ProductQualityNotificationData
+  ): Promise<number> {
+    const recipients = [...new Set(userIds)]
     await Promise.all(recipients.map((id) => this.notifications.notify({ id }, type, data)))
     return recipients.length
   }
 
-  private async withUnreadAlert(userIds: number[], type: NotificationType): Promise<Set<number>> {
+  /**
+   * Destinataires qui ont encore une alerte du même type non lue — pour la
+   * même organisation quand `organizationId` est donné (un membre peut gérer
+   * plusieurs fournisseurs : l'alerte de l'un ne masque pas celle de l'autre).
+   */
+  private async withUnreadAlert(
+    userIds: number[],
+    type: NotificationType,
+    organizationId?: number
+  ): Promise<Set<number>> {
     if (userIds.length === 0) return new Set()
     const rows = await Notification.query()
       .whereIn('userId', userIds)
       .where('type', type)
       .whereNull('readAt')
+      .if(organizationId !== undefined, (query) =>
+        query.whereRaw(`data->>'organizationId' = ?`, [String(organizationId)])
+      )
       .select('userId')
     return new Set(rows.map((row) => row.userId))
   }
