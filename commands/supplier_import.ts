@@ -61,10 +61,7 @@ export default class SupplierImport extends BaseCommand {
   @flags.boolean({ description: 'Récupère et normalise sans rien écrire en base' })
   declare dryRun: boolean
 
-  @flags.boolean({ description: 'Copie les images dans Cellar (sinon URL fournisseur conservée)' })
-  declare storeImages: boolean
-
-  @flags.boolean({ description: 'Ne touche pas aux images' })
+  @flags.boolean({ description: 'Ne touche pas aux images (sinon copiées dans Cellar)' })
   declare skipImages: boolean
 
   @flags.boolean({
@@ -123,7 +120,6 @@ export default class SupplierImport extends BaseCommand {
           allowMassDeactivation: this.allowMassDeactivation,
           locale: this.locale as SupplierFeedLocale,
           dryRun: this.dryRun,
-          storeImages: this.storeImages,
           skipImages: this.skipImages,
         })
         this.report(summary)

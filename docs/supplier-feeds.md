@@ -19,17 +19,16 @@ Sur le staging, l'import passe par le workflow **Seed staging**, qui rattache au
 
 `pnpm db:populate` peuple une base de dev / staging avec **tous les catalogues complets** des connecteurs configurés (lancer `node ace migration:run` avant). Un fournisseur en échec n'arrête pas les suivants ; la commande sort en code 1 s'il y a eu un échec. L'indexation Meilisearch suit par la queue (`ProductChanged`) ; si le worker ne tourne pas, rattraper avec `node ace search:reindex`.
 
-| Option                      | Effet                                                                                        |
-| --------------------------- | -------------------------------------------------------------------------------------------- |
-| `--limit`                   | Nombre maximal de produits (modèles) par fournisseur, 200 par défaut                         |
-| `--full`                    | Catalogue entier (ignore `--limit`) ; les fiches absentes du flux sont désactivées           |
-| `--allow-mass-deactivation` | Désactive les fiches absentes du flux même au-delà du garde-fou (voir « Activation »)        |
-| `--refresh`                 | Retélécharge les flux au lieu de réutiliser le cache disque (voir « Cache des flux »)        |
-| `--locale`                  | Langue du flux : `fr` (défaut), `en`, `de`, `es`                                             |
-| `--dry-run`                 | Bilan (produits, catégories et techniques non reconnues) sans aucune écriture en base        |
-| `--store-images`            | Copie les images dans Cellar (clé sha256, dédoublonnage) au lieu de garder l'URL fournisseur |
-| `--skip-images`             | Ne touche pas à la galerie                                                                   |
-| `--force`                   | Autorise l'exécution avec `NODE_ENV=production` (refusée sinon)                              |
+| Option                      | Effet                                                                                 |
+| --------------------------- | ------------------------------------------------------------------------------------- |
+| `--limit`                   | Nombre maximal de produits (modèles) par fournisseur, 200 par défaut                  |
+| `--full`                    | Catalogue entier (ignore `--limit`) ; les fiches absentes du flux sont désactivées    |
+| `--allow-mass-deactivation` | Désactive les fiches absentes du flux même au-delà du garde-fou (voir « Activation ») |
+| `--refresh`                 | Retélécharge les flux au lieu de réutiliser le cache disque (voir « Cache des flux ») |
+| `--locale`                  | Langue du flux : `fr` (défaut), `en`, `de`, `es`                                      |
+| `--dry-run`                 | Bilan (produits, catégories et techniques non reconnues) sans aucune écriture en base |
+| `--skip-images`             | Ne touche pas à la galerie (sinon les images sont copiées dans Cellar)                |
+| `--force`                   | Autorise l'exécution avec `NODE_ENV=production` (refusée sinon)                       |
 
 Relançable sans risque : un second import met les fiches à jour, sans doublon.
 
@@ -97,7 +96,7 @@ Un connecteur **ne fait que lire** : il traduit le flux en `NormalizedProduct[]`
 - Variantes, paliers et marquage via `ProductVariantService` / `ProductMarkingService`, avec la sémantique « remplace l'ensemble » des formulaires fournisseur. Les paliers propres à une variante ne sont écrits que s'ils diffèrent de ceux de la fiche. `price_min` / `price_max` sont recalculés.
 - Colonnes dérivées recalculées comme ailleurs : `origin_zone` (`ProductOriginService`), `is_eco` (`ProductEcoService`, en tenant compte des labels éco saisis au back-office), `stock_status` (`ProductStockService` : stock > 0 → `in_stock`, 0 → `out_of_stock`, inconnu → `null`).
 - Réindexation Meilisearch par l'événement `ProductChanged`, jamais d'appel direct.
-- **Images** : au plus 5 par produit (galerie puis images de variantes). L'URL d'origine est gardée dans `product_images.source_url`. Par défaut l'URL fournisseur est aussi l'URL affichée (`storage_object_id` nul). Avec `--store-images`, chaque image passe par `StorageService.storeContent`, **sauf** si elle a déjà été copiée pour cette fiche (même `source_url`) : l'objet existant est réutilisé, sans re-téléchargement. Un téléchargement en échec (timeout, 5xx) laisse la galerie existante **intacte** (le prochain import réessaie) ; une réponse qui n'est pas une image est seulement écartée. Une galerie modifiée est remplacée dans la transaction : nouvelles lignes d'abord, puis `release` des anciens objets (un objet dédoublonné encore référencé n'est jamais libéré), et purge après commit.
+- **Images** : au plus 5 par produit (galerie puis images de variantes). L'URL d'origine est gardée dans `product_images.source_url`. Les images sont **toujours copiées dans Cellar** : aucune URL fournisseur n'est servie (`secure_url` pointe vers la copie, `storage_object_id` renseigné). Chaque image passe par `StorageService.storeContent`, **sauf** si elle a déjà été copiée pour cette fiche (même `source_url`) : l'objet existant est réutilisé, sans re-téléchargement. Un téléchargement en échec (timeout, 5xx) laisse la galerie existante **intacte** (le prochain import réessaie) ; une réponse qui n'est pas une image est seulement écartée. Une galerie modifiée est remplacée dans la transaction : nouvelles lignes d'abord, puis `release` des anciens objets (un objet dédoublonné encore référencé n'est jamais libéré), et purge après commit. Après le commit, `GenerateImageVariantsJob` est mis en file pour chaque nouvelle image (miniatures `card` / `detail` / `zoom`, comme un upload, voir `docs/storage.md`) ; une galerie inchangée dont une variante manque est replanifiée au prochain import. Un échec de mise en file est seulement loggé. Le worker de la queue doit tourner pour que les miniatures soient produites.
 
 ### Rapprochement des référentiels
 
@@ -208,4 +207,4 @@ Sans réseau, sur des fixtures **anonymisées à prix fictifs** (`tests/fixtures
 - `tests/unit/supplier_feed_helpers.spec.ts` : utilitaires communs (`stripHtml`, conversions d'unités, `sortedPriceTiers`, `indexBy`, `groupBy`, agrégats par clé).
 - `tests/unit/supplier_feed_inspirion.spec.ts`, `tests/unit/supplier_feed_makito.spec.ts` : chaque fonction d'index et de traduction, une à une (cas nominal et valeurs de repli).
 - `tests/unit/supplier_http_client.spec.ts` : client réel (`fetch` simulé, dossier temporaire). Requêtes : en-têtes, nouvel essai sur 5xx et panne réseau, arrêt immédiat sur 4xx, réponse illisible, secrets masqués dans les messages, `postJson`, `getBuffer`. Cache disque : réutilisation, `--refresh`, péremption, rattachement au compte, téléchargement coupé puis retenté, réponse illisible.
-- `tests/functional/supplier_feed_import.spec.ts` : création, idempotence, couleurs (nuance + famille), techniques, catégorie de repli, dry-run sans écriture, échec isolé, activation et désactivation (flux complet, import intégral, flux tronqué), import intégral annulé si un flux annexe manque, slug unique, label éco conservé, images copiées (réutilisation, échec de téléchargement), registre.
+- `tests/functional/supplier_feed_import.spec.ts` : création, idempotence, couleurs (nuance + famille), techniques, catégorie de repli, dry-run sans écriture, échec isolé, activation et désactivation (flux complet, import intégral, flux tronqué), import intégral annulé si un flux annexe manque, slug unique, label éco conservé, images copiées (réutilisation, échec de téléchargement, miniatures générées et replanifiées), registre.
