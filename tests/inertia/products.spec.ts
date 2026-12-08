@@ -436,7 +436,7 @@ describe('products/index.vue', () => {
     expect(wrapper.text()).toContain('Sélectionnez une catégorie pour afficher ses filtres.')
   })
 
-  it('affiche la facette Stock et pousse le statut coché en query', async () => {
+  it('n’affiche pas la facette Stock (désactivée pour le moment)', async () => {
     vi.mocked(router.get).mockClear()
     const wrapper = mount(Index, {
       props: {
@@ -451,17 +451,10 @@ describe('products/index.vue', () => {
       },
     })
 
-    // La facette « Stock » (transverse) est toujours affichée, avec ses 3 statuts.
-    expect(wrapper.text()).toContain('Stock')
-    expect(wrapper.find('#stock-in_stock').exists()).toBe(true)
-    expect(wrapper.find('#stock-out_of_stock').exists()).toBe(true)
-    expect(wrapper.find('#stock-on_order').exists()).toBe(true)
-
-    await wrapper.find('#stock-in_stock').setValue(true)
-
-    expect(router.get).toHaveBeenCalledTimes(1)
-    const params = vi.mocked(router.get).mock.calls[0][1] as { stockStatuses?: string[] }
-    expect(params.stockStatuses).toEqual(['in_stock'])
+    expect(wrapper.find('#stock-in_stock').exists()).toBe(false)
+    expect(wrapper.find('#stock-out_of_stock').exists()).toBe(false)
+    expect(wrapper.find('#stock-on_order').exists()).toBe(false)
+    expect(router.get).not.toHaveBeenCalled()
   })
 
   it('affiche les facettes Prix et MOQ et pousse l’index du bucket coché', async () => {
