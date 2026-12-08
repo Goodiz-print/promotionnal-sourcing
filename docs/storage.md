@@ -99,7 +99,11 @@ Cellar ne redimensionne rien à la volée (aucun service d'image côté Clever
 Cloud) : les variantes sont générées **à l'upload**, avec `sharp`.
 
 - Après le rattachement d'une image à un produit, `SupplierProductService`
-  dispatche `GenerateImageVariantsJob` (un par image, hors transaction). Le job
+  dispatche `GenerateImageVariantsJob` (un par image, hors transaction). L'import
+  des catalogues fournisseurs (`SupplierCatalogueImporter`) fait de même après
+  le commit pour les images nouvellement copiées, et replanifie celles d'une
+  galerie inchangée dont une variante manque (`imageIdsMissingVariants`,
+  `shared/helpers/image_variant.ts`). Le job
   résout `ImageVariantService` dans `execute()` (le service importe des modèles
   Lucid — règle DI de `CLAUDE.md`).
 - Variantes (`IMAGE_VARIANTS`, `shared/types/image_variant.ts`) : `card` 400 px,

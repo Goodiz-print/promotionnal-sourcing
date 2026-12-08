@@ -5,13 +5,13 @@ import Product from '#models/product'
 import ProductVariant from '#models/product_variant'
 import ProductPriceTier from '#models/product_price_tier'
 import ProductImage from '#models/product_image'
+import ProductImageVariant from '#models/product_image_variant'
 import ProductMarkingPosition from '#models/product_marking_position'
 import ProductMarkingPriceTier from '#models/product_marking_price_tier'
 import AttributeValue from '#models/attribute_value'
 import Category from '#models/category'
 import MarkingTechnique from '#models/marking_technique'
 import Supplier from '#models/supplier'
-import SupplierHttpClient from '#services/supplier_feed/supplier_http_client'
 import SupplierCatalogueImporter, {
   PRODUCT_IDENTITY_CONSTRAINTS,
 } from '#services/supplier_feed/supplier_catalogue_importer'
@@ -29,9 +29,10 @@ import { useDatabase } from '#tests/utils/setup'
 import { useFakeStorage } from '#tests/utils/storage'
 import {
   FailingOnceVariantService,
-  FakeSupplierHttpClient,
   InMemorySupplierConnector,
+  DEFAULT_IMAGE_URL,
   normalizedProduct,
+  useFakeImageDownloads,
 } from '#tests/utils/supplier_feed'
 import type { SupplierImportOptions } from '#shared/types/supplier_feed'
 
@@ -39,7 +40,6 @@ const OPTIONS: SupplierImportOptions = {
   limit: 200,
   locale: 'fr',
   dryRun: false,
-  storeImages: false,
   skipImages: false,
 }
 
@@ -89,6 +89,8 @@ const MARKED = normalizedProduct({
 
 test.group('Import de catalogue fournisseur', (group) => {
   useDatabase(group, { seed: 'full' })
+  useFakeStorage(group)
+  useFakeImageDownloads(group)
 
   test('crée fournisseur, fiche, variantes, paliers, facettes et marquage', async ({ assert }) => {
     const summary = await runImport(new InMemorySupplierConnector([MARKED]))
@@ -114,7 +116,11 @@ test.group('Import de catalogue fournisseur', (group) => {
     assert.equal(product.originZone, 'france')
     assert.equal(product.stockStatus, 'in_stock')
     assert.isTrue(product.printable)
-    assert.equal(product.imageUrl, 'https://images.fixture.example/ext-1.jpg')
+    // Image copiée dans Cellar : l'URL fournisseur n'est jamais servie.
+    assert.match(product.imageUrl ?? '', /^https:\/\/cellar\.test\//)
+    const [image] = await ProductImage.query().where('productId', product.id)
+    assert.equal(image.sourceUrl, DEFAULT_IMAGE_URL)
+    assert.isNotNull(image.storageObjectId)
 
     const category = await Category.findOrFail(product.categoryId)
     assert.notEqual(category.slug, FALLBACK_CATEGORY_SLUG)
@@ -536,25 +542,15 @@ test.group('Import de catalogue fournisseur', (group) => {
   })
 })
 
-test.group('Import de catalogue fournisseur — images copiées (--store-images)', (group) => {
+test.group('Import de catalogue fournisseur — images copiées dans Cellar', (group) => {
   useDatabase(group, { seed: 'full' })
   useFakeStorage(group)
 
-  const JPEG = (label: string) => ({
-    content: Buffer.from(`jpeg ${label}`),
-    mimeType: 'image/jpeg',
-  })
   const URL_A = 'https://images.fixture.example/a.jpg'
   const URL_B = 'https://images.fixture.example/b.jpg'
   const URL_C = 'https://images.fixture.example/c.jpg'
-  const STORE = { ...OPTIONS, storeImages: true }
 
-  let http: FakeSupplierHttpClient
-  group.each.setup(() => {
-    http = new FakeSupplierHttpClient({}, { [URL_A]: JPEG('a'), [URL_B]: JPEG('b') })
-    app.container.swap(SupplierHttpClient, () => http)
-    return () => app.container.restore(SupplierHttpClient)
-  })
+  const downloads = useFakeImageDownloads(group, [URL_A, URL_B])
 
   const withImages = (...urls: string[]) =>
     normalizedProduct({
@@ -567,18 +563,18 @@ test.group('Import de catalogue fournisseur — images copiées (--store-images)
   }
 
   test('images déjà copiées : réutilisées sans re-téléchargement', async ({ assert }) => {
-    await runImport(new InMemorySupplierConnector([withImages(URL_A, URL_B)]), STORE)
+    await runImport(new InMemorySupplierConnector([withImages(URL_A, URL_B)]))
     const before = await gallery()
     assert.deepEqual(
       before.map((image) => image.sourceUrl),
       [URL_A, URL_B]
     )
     assert.isTrue(before.every((image) => image.storageObjectId !== null))
-    assert.lengthOf(http.downloads, 2)
+    assert.lengthOf(downloads.http.downloads, 2)
 
-    http.downloads = []
-    await runImport(new InMemorySupplierConnector([withImages(URL_A, URL_B)]), STORE)
-    assert.lengthOf(http.downloads, 0)
+    downloads.http.downloads = []
+    await runImport(new InMemorySupplierConnector([withImages(URL_A, URL_B)]))
+    assert.lengthOf(downloads.http.downloads, 0)
     const after = await gallery()
     assert.deepEqual(
       after.map((image) => image.id),
@@ -586,14 +582,54 @@ test.group('Import de catalogue fournisseur — images copiées (--store-images)
     )
   })
 
+  async function variantNames(imageId: number) {
+    const variants = await ProductImageVariant.query()
+      .where('productImageId', imageId)
+      .orderBy('width')
+    return variants.map((variant) => variant.name)
+  }
+
+  test('miniatures générées pour chaque image importée', async ({ assert }) => {
+    await runImport(new InMemorySupplierConnector([withImages(URL_A, URL_B)]))
+    const images = await gallery()
+
+    const names = await Promise.all(images.map((image) => variantNames(image.id)))
+    assert.deepEqual(names, [
+      ['card', 'detail', 'zoom'],
+      ['card', 'detail', 'zoom'],
+    ])
+    // Dimensions de l'original renseignées par la génération.
+    await images[0].refresh()
+    assert.deepEqual([images[0].width, images[0].height], [600, 300])
+  })
+
+  test('galerie inchangée : miniatures manquantes replanifiées, sans re-téléchargement', async ({
+    assert,
+  }) => {
+    await runImport(new InMemorySupplierConnector([withImages(URL_A)]))
+    const [image] = await gallery()
+    // Simule un job en échec : la variante « zoom » n'a jamais été créée.
+    await ProductImageVariant.query()
+      .where('productImageId', image.id)
+      .where('name', 'zoom')
+      .delete()
+
+    downloads.http.downloads = []
+    await runImport(new InMemorySupplierConnector([withImages(URL_A)]))
+
+    assert.lengthOf(downloads.http.downloads, 0)
+    const [after] = await gallery()
+    assert.equal(after.id, image.id)
+    assert.deepEqual(await variantNames(image.id), ['card', 'detail', 'zoom'])
+  })
+
   test('téléchargement en échec : galerie existante intacte', async ({ assert }) => {
-    await runImport(new InMemorySupplierConnector([withImages(URL_A, URL_B)]), STORE)
+    await runImport(new InMemorySupplierConnector([withImages(URL_A, URL_B)]))
     const before = await gallery()
 
     // URL_C injoignable (503) : la galerie n'est ni amputée ni remplacée.
     const summary = await runImport(
-      new InMemorySupplierConnector([withImages(URL_A, URL_B, URL_C)]),
-      STORE
+      new InMemorySupplierConnector([withImages(URL_A, URL_B, URL_C)])
     )
     assert.include(summary, { updated: 1, failed: 0 })
     const after = await gallery()

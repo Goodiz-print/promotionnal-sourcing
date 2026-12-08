@@ -32,6 +32,8 @@ import {
 } from '#shared/helpers/slug'
 import { retryOnceOnUniqueViolation, violatedConstraint } from '#shared/helpers/database'
 import TranslationQueueService from '#services/translation_queue_service'
+import GenerateImageVariantsJob from '#jobs/generate_image_variants_job'
+import { imageIdsMissingVariants } from '#shared/helpers/image_variant'
 import type Supplier from '#models/supplier'
 import type SupplierConnector from '#services/supplier_feed/supplier_connector'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
@@ -44,6 +46,7 @@ import type {
   NormalizedPriceTier,
   NormalizedProduct,
   ResolvedSupplierImage,
+  SupplierImageSync,
   SupplierImportOptions,
   SupplierImportSummary,
   SupplierProductWrite,
@@ -277,9 +280,7 @@ export default class SupplierCatalogueImporter {
   ): Promise<boolean> {
     // Téléchargements hors transaction (réseau lent) ; libérés si l'écriture échoue.
     // `null` = galerie laissée telle quelle (`--skip-images` ou téléchargement en échec).
-    const images = options.skipImages
-      ? null
-      : await this.resolveImages(supplier, normalized, options.storeImages)
+    const images = options.skipImages ? null : await this.resolveImages(supplier, normalized)
     const storedIds = (images ?? [])
       .map((image) => image.storageObjectId)
       .filter((id): id is number => id !== null)
@@ -299,9 +300,27 @@ export default class SupplierCatalogueImporter {
     })
 
     await this.storage.dispatchDeletions(result.tombstones)
+    await this.queueVariants(result.variantImageIds)
     await emitter.emit(ProductChanged, new ProductChanged(result.productId))
     await this.queueTranslation(result, options.locale)
     return result.created
+  }
+
+  /**
+   * Planifie les variantes (carte, fiche, zoom) des images copiées, comme pour
+   * un upload. Un échec de queue n'est pas fatal : l'original reste servi et
+   * le prochain import replanifie les variantes manquantes.
+   */
+  private async queueVariants(productImageIds: number[]): Promise<void> {
+    await Promise.all(productImageIds.map((id) => this.queueVariant(id)))
+  }
+
+  private async queueVariant(productImageId: number): Promise<void> {
+    try {
+      await GenerateImageVariantsJob.dispatch({ productImageId })
+    } catch (error) {
+      logger.warn({ err: error, productImageId }, 'failed to queue image variants')
+    }
   }
 
   /**
@@ -461,7 +480,10 @@ export default class SupplierCatalogueImporter {
     }
     await product.related('attributeValues').sync(pivot, true, trx)
 
-    const tombstones = images === null ? [] : await this.syncImages(trx, product, images)
+    const { tombstones, variantImageIds } =
+      images === null
+        ? { tombstones: [], variantImageIds: [] }
+        : await this.syncImages(trx, product, images)
 
     const variantInputs = this.variantInputs(normalized, colorBySku)
     await this.variants.sync(
@@ -497,6 +519,7 @@ export default class SupplierCatalogueImporter {
       isActive: product.isActive,
       needsTranslation,
       tombstones,
+      variantImageIds,
     }
   }
 
@@ -643,8 +666,8 @@ export default class SupplierCatalogueImporter {
 
   /**
    * Images retenues (galerie puis images de variantes, dédoublonnées), au plus
-   * `maxImagesPerProduct`. Avec `storeImages`, chacune est copiée dans Cellar
-   * (clé sha256, dédoublonnage), sauf si elle l'a déjà été pour cette fiche
+   * `maxImagesPerProduct`. Chacune est copiée dans Cellar (clé sha256,
+   * dédoublonnage) — jamais d'URL fournisseur servie —, sauf si elle l'a déjà été pour cette fiche
    * (même URL source) : elle est alors réutilisée **sans re-téléchargement**.
    *
    * Un téléchargement en échec (timeout, 5xx) renvoie `null` : la galerie
@@ -654,8 +677,7 @@ export default class SupplierCatalogueImporter {
    */
   private async resolveImages(
     supplier: Supplier,
-    normalized: NormalizedProduct,
-    storeImages: boolean
+    normalized: NormalizedProduct
   ): Promise<ResolvedSupplierImage[] | null> {
     const seen = new Set<string>()
     const candidates = [
@@ -664,15 +686,6 @@ export default class SupplierCatalogueImporter {
     ]
       .filter((image) => !seen.has(image.url) && seen.add(image.url))
       .slice(0, supplierFeedsConfig.maxImagesPerProduct)
-
-    if (!storeImages) {
-      return candidates.map((image) => ({
-        url: image.url,
-        sourceUrl: image.url,
-        role: image.role,
-        storageObjectId: null,
-      }))
-    }
 
     const alreadyStored = await this.storedImages(supplier, normalized.externalId)
     const resolved: ResolvedSupplierImage[] = []
@@ -740,13 +753,14 @@ export default class SupplierCatalogueImporter {
    * reviennent dans le même ordre (seuls rôle et URL source sont recalés) ;
    * sinon remplacée. Les nouvelles lignes sont écrites **avant** la libération des anciens objets, pour qu'un objet
    * dédoublonné encore référencé ne soit jamais libéré. Renvoie les pierres
-   * tombales à purger après le commit.
+   * tombales à purger après le commit et les images dont les variantes
+   * (miniatures) sont à générer.
    */
   private async syncImages(
     trx: TransactionClientContract,
     product: Product,
     images: ResolvedSupplierImage[]
-  ): Promise<Array<number | null>> {
+  ): Promise<SupplierImageSync> {
     const current = await ProductImage.query({ client: trx })
       .where('productId', product.id)
       .orderBy('position')
@@ -767,7 +781,7 @@ export default class SupplierCatalogueImporter {
         await image.useTransaction(trx).merge({ role, sourceUrl }).save()
       }
       product.imageUrl = images[0]?.url ?? null
-      return []
+      return { tombstones: [], variantImageIds: await this.missingVariants(trx, current) }
     }
 
     const derived = current.length
@@ -785,23 +799,36 @@ export default class SupplierCatalogueImporter {
       // Variantes d'image en cascade ; `product_variants.image_id` repasse à NULL.
       await ProductImage.query({ client: trx }).where('productId', product.id).delete()
     }
-    if (images.length > 0) {
-      await ProductImage.createMany(
-        images.map((image, position) => ({
-          productId: product.id,
-          secureUrl: image.url,
-          sourceUrl: image.sourceUrl,
-          storageObjectId: image.storageObjectId,
-          role: image.role,
-          position,
-        })),
-        { client: trx }
-      )
-    }
+    const created = await ProductImage.createMany(
+      images.map((image, position) => ({
+        productId: product.id,
+        secureUrl: image.url,
+        sourceUrl: image.sourceUrl,
+        storageObjectId: image.storageObjectId,
+        role: image.role,
+        position,
+      })),
+      { client: trx }
+    )
     product.imageUrl = images[0]?.url ?? null
 
     const tombstones: Array<number | null> = []
     for (const id of released) tombstones.push(await this.storage.release(trx, id))
-    return tombstones
+    return { tombstones, variantImageIds: created.map((image) => image.id) }
+  }
+
+  /** Images d'une galerie inchangée dont une variante manque (job en échec, import antérieur). */
+  private async missingVariants(
+    trx: TransactionClientContract,
+    images: ProductImage[]
+  ): Promise<number[]> {
+    if (images.length === 0) return []
+    const variants = await ProductImageVariant.query({ client: trx })
+      .select('productImageId', 'name')
+      .whereIn(
+        'productImageId',
+        images.map((image) => image.id)
+      )
+    return imageIdsMissingVariants(images, variants)
   }
 }

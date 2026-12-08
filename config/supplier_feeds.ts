@@ -16,7 +16,7 @@ const supplierFeedsConfig = {
     cacheTtlMs: 12 * 60 * 60 * 1000,
     /** Dossier du cache disque (ignoré par git : les flux portent des prix nets). */
     cacheDirectory: app.tmpPath('supplier_feeds'),
-    /** Timeout d'un téléchargement d'image (`--store-images`), bien plus court que celui des flux. */
+    /** Timeout d'un téléchargement d'image (copie dans Cellar), bien plus court que celui des flux. */
     imageTimeoutMs: 30_000,
     /**
      * User-Agent annoncé aux fournisseurs. Celui de Node par défaut est refusé

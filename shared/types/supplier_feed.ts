@@ -271,6 +271,14 @@ export interface SupplierProductWrite {
   needsTranslation: boolean
   /** Objets de stockage libérés, à supprimer après la transaction. */
   tombstones: Array<number | null>
+  /** Images dont les variantes (miniatures) sont à générer après la transaction. */
+  variantImageIds: number[]
+}
+
+/** Résultat de la synchronisation d'une galerie importée. */
+export interface SupplierImageSync {
+  tombstones: Array<number | null>
+  variantImageIds: number[]
 }
 
 /** Options d'import passées par la commande `supplier:import`. */
@@ -283,8 +291,7 @@ export interface SupplierImportOptions {
   /** Désactive les fiches absentes même au-delà du garde-fou de masse. */
   allowMassDeactivation?: boolean
   dryRun: boolean
-  /** Copie les images dans Cellar (sinon l'URL fournisseur est conservée). */
-  storeImages: boolean
+  /** Ne touche pas à la galerie (sinon les images sont copiées dans Cellar). */
   skipImages: boolean
 }
 
@@ -304,10 +311,10 @@ export interface SupplierReferences {
 
 /** Image retenue pour la galerie, éventuellement déjà copiée dans Cellar. */
 export interface ResolvedSupplierImage {
-  /** URL d'affichage : copie Cellar avec `--store-images`, sinon l'URL source. */
+  /** URL d'affichage : la copie Cellar. */
   url: string
   /** URL d'origine chez le fournisseur (`product_images.source_url`). */
   sourceUrl: string
   role: NormalizedImage['role']
-  storageObjectId: number | null
+  storageObjectId: number
 }

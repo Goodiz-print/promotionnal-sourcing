@@ -1,15 +1,59 @@
 import { readFileSync } from 'node:fs'
+import sharp from 'sharp'
 import app from '@adonisjs/core/services/app'
 import supplierFeedsConfig from '#config/supplier_feeds'
 import SupplierConnector from '#services/supplier_feed/supplier_connector'
 import SupplierHttpClient from '#services/supplier_feed/supplier_http_client'
 import ProductVariantService from '#services/product_variant_service'
 import { SupplierFeedHttpException } from '#exceptions/supplier_feed_errors'
+import type { Group } from '@japa/runner/core'
 import type {
   FetchCatalogueOptions,
   NormalizedProduct,
   SupplierFeedKey,
 } from '#shared/types/supplier_feed'
+
+/** Image servie par défaut par `normalizedProduct()`. */
+export const DEFAULT_IMAGE_URL = 'https://images.fixture.example/ext-1.jpg'
+
+/** Vraie photo JPEG unie (couleur distincte par `seed`, donc checksum distinct). */
+export function fakeJpeg(seed: number): Promise<Buffer> {
+  const background = { r: (seed * 67) % 256, g: (seed * 131) % 256, b: 200 }
+  return sharp({ create: { width: 600, height: 300, channels: 3, background } })
+    .jpeg()
+    .toBuffer()
+}
+
+/**
+ * Remplace `SupplierHttpClient` le temps de chaque test du groupe : les images
+ * listées (par défaut, celle de `normalizedProduct()`) sont servies comme de
+ * vraies photos JPEG (les variantes sont générées par la queue `sync`), toute
+ * autre échoue (503). À combiner avec `useFakeStorage` : l'import copie
+ * toujours les images dans Cellar.
+ */
+export function useFakeImageDownloads(
+  group: Group,
+  urls: string[] = [DEFAULT_IMAGE_URL]
+): { readonly http: FakeSupplierHttpClient } {
+  const state = { http: new FakeSupplierHttpClient({}) }
+  let files: FakeSupplierHttpClient['files'] = {}
+  group.setup(async () => {
+    const photos = await Promise.all(urls.map((_, index) => fakeJpeg(index + 1)))
+    files = Object.fromEntries(
+      urls.map((url, index) => [url, { content: photos[index], mimeType: 'image/jpeg' }])
+    )
+  })
+  group.each.setup(() => {
+    state.http = new FakeSupplierHttpClient({}, files)
+    app.container.swap(SupplierHttpClient, () => state.http)
+    return () => app.container.restore(SupplierHttpClient)
+  })
+  return {
+    get http() {
+      return state.http
+    },
+  }
+}
 
 /** Fixture JSON anonymisée (`tests/fixtures/supplier_feed/<fournisseur>/<nom>.json`). */
 export function supplierFixture(supplier: string, name: string): unknown {
@@ -158,7 +202,7 @@ export function normalizedProduct(overrides: Partial<NormalizedProduct> = {}): N
         images: [],
       },
     ],
-    images: [{ url: 'https://images.fixture.example/ext-1.jpg', role: 'primary' }],
+    images: [{ url: DEFAULT_IMAGE_URL, role: 'primary' }],
     markingPositions: [],
     packaging: null,
     ...overrides,
