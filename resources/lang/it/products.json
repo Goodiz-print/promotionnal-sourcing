@@ -169,8 +169,8 @@
       "outerCartonGrossWeightG": "Peso lordo cartone master (g)",
       "outerCartonVolumeM3": "Volume cartone master (m³)",
       "supplierReference": "Riferimento fornitore",
-      "supplierReferenceHint": "Il vostro riferimento per questo prodotto, unico nel vostro catalogo. Riferimento interno: {prefix}-[vostro riferimento]",
-      "internalReferencePreview": "Riferimento interno: {reference}"
+      "supplierReferenceHint": "Il vostro riferimento per questo prodotto, unico nel vostro catalogo. Non è mostrato agli acquirenti: vedono il riferimento interno assegnato al salvataggio.",
+      "internalReferenceAssigned": "Riferimento interno: {reference}. Il vostro riferimento non è mostrato agli acquirenti."
     },
     "variants": {
       "title": "Varianti",

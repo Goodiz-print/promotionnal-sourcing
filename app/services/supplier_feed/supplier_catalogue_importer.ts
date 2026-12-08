@@ -412,7 +412,7 @@ export default class SupplierCatalogueImporter {
       supplierId: supplier.id,
       externalId: normalized.externalId,
       categoryId: this.categoryFor(normalized, refs),
-      // Référence interne `<PRÉFIXE>-<externalId>` dérivée par le modèle.
+      // Référence interne `<PRÉFIXE>-<NUMÉRO>` attribuée par le modèle à la création.
       supplierReference: normalized.externalId.slice(0, SUPPLIER_REFERENCE_MAX_LENGTH),
       currency: normalized.currency,
       minQuantity: normalized.priceTiers[0]?.minQuantity ?? null,
@@ -434,8 +434,6 @@ export default class SupplierCatalogueImporter {
 
     let product: Product
     if (existing) {
-      // Fournisseur déjà chargé : la référence interne s'en dérive sans requête.
-      existing.$setRelated('supplier', supplier)
       product = existing.merge(columns)
       await product.save()
     } else {
@@ -445,15 +443,14 @@ export default class SupplierCatalogueImporter {
           `${supplierSlug}-${stringHelpers.slug(normalized.externalId, { lower: true })}`
         )
       )
-      product = await Product.createForSupplier(
-        supplier,
+      product = await Product.create(
         {
           ...columns,
           slug,
           isActive: true,
           releasedAt: normalized.lifecycleStatus === 'new' ? DateTime.now() : null,
         },
-        trx
+        { client: trx }
       )
     }
 

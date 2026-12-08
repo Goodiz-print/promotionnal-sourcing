@@ -25,8 +25,8 @@ export default class ProductTransformer extends BaseTransformer<Product> {
         'supplierId',
         'categoryId',
         'slug',
+        // Référence interne seulement : celle du fournisseur reste privée.
         'reference',
-        'supplierReference',
         'priceMin',
         'priceMax',
         'currency',

@@ -798,10 +798,7 @@ test.group('Panier de devis — options et prix dégressifs', (optionsGroup) => 
 
     assert.lengthOf(sent, 1)
     const { data } = sent[0] as { data: RfqReceivedMailData }
-    assert.equal(
-      data.lines?.[0]?.reference,
-      `${product.supplierReference} (${product.supplier.referencePrefix}-${product.supplierReference})`
-    )
+    assert.equal(data.lines?.[0]?.reference, `${product.supplierReference} (${product.reference})`)
   })
 
   test('une ligne sans option ni grille ne porte pas de specs', async ({ client, assert }) => {

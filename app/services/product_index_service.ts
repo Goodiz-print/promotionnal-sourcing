@@ -333,7 +333,6 @@ export default class ProductIndexService {
       id: product.id,
       slug: product.slug,
       reference: product.reference,
-      supplierReference: product.supplierReference,
       categoryId: product.categoryId,
       supplierId: product.supplierId,
       madeInEurope: product.madeInEurope,

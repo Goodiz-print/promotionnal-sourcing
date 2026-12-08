@@ -66,10 +66,7 @@ export default class ProductController {
     const org = await this.organizations.currentFor(auth.getUserOrFail())
     await bouncer.authorize('canManageProducts', org)
 
-    return inertia.render('supplier/products/create', {
-      ...(await this.facetData(i18n.locale as Locale)),
-      referencePrefix: await this.service.referencePrefixFor(org),
-    })
+    return inertia.render('supplier/products/create', await this.facetData(i18n.locale as Locale))
   }
 
   /**

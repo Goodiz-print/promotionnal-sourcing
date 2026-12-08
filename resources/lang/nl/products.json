@@ -169,8 +169,8 @@
       "outerCartonGrossWeightG": "Brutogewicht master carton (g)",
       "outerCartonVolumeM3": "Volume master carton (m³)",
       "supplierReference": "Leveranciersreferentie",
-      "supplierReferenceHint": "Uw referentie voor dit product, uniek in uw catalogus. Interne referentie: {prefix}-[uw referentie]",
-      "internalReferencePreview": "Interne referentie: {reference}"
+      "supplierReferenceHint": "Uw referentie voor dit product, uniek in uw catalogus. Deze wordt niet aan kopers getoond: zij zien de interne referentie die bij het opslaan wordt toegekend.",
+      "internalReferenceAssigned": "Interne referentie: {reference}. Uw referentie wordt niet aan kopers getoond."
     },
     "variants": {
       "title": "Varianten",

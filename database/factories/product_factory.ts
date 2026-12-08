@@ -21,7 +21,7 @@ import type { ProductLifecycleStatus } from '#shared/types/product'
 export const ProductFactory = factory
   .define(Product, ({ faker }) => ({
     slug: stringHelpers.slug(`product-${faker.string.alphanumeric(8)}`, { lower: true }),
-    // La référence interne (`reference`) est dérivée par le modèle à l'insert.
+    // La référence interne (`reference`) est attribuée par le modèle à l'insert.
     supplierReference: faker.string.alphanumeric({ length: 12, casing: 'upper' }),
     sourceLocale: 'fr' as TranslationLocale,
     lifecycleStatus: 'active' as ProductLifecycleStatus,

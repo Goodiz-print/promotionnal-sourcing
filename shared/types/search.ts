@@ -49,10 +49,11 @@ export const SEARCH_EMBEDDING_DIMENSIONS = 1024
 export interface ProductSearchDocument {
   id: number
   slug: string
-  /** Référence interne `<PRÉFIXE>-<référence fournisseur>`. */
+  /**
+   * Référence interne `<PRÉFIXE>-<NUMÉRO>`. La référence du fournisseur n'est
+   * pas indexée : les acheteurs ne doivent pas pouvoir la retrouver.
+   */
   reference: string
-  /** Référence du produit chez le fournisseur. */
-  supplierReference: string
   categoryId: number
   supplierId: number
   madeInEurope: boolean

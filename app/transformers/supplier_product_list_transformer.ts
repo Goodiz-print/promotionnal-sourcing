@@ -4,7 +4,8 @@ import type { SupplierProductListItemType } from '#shared/types/product'
 
 /**
  * Ligne de la liste « Mes produits » du fournisseur : le produit (cf.
- * `ProductTransformer`) et ses manques (image, traduction fr/en). Requiert
+ * `ProductTransformer`), ses manques (image, traduction fr/en) et la référence
+ * du fournisseur, jamais montrée aux acheteurs. Requiert
  * `translations`, `images` et `variants` préchargés (cf. `listForOrg`).
  */
 export default class SupplierProductListTransformer extends ProductTransformer {
@@ -14,6 +15,10 @@ export default class SupplierProductListTransformer extends ProductTransformer {
       variants: this.resource.variants,
       translations: this.resource.translations,
     })
-    return { ...super.toObject(), qualityIssues: issues }
+    return {
+      ...super.toObject(),
+      qualityIssues: issues,
+      supplierReference: this.resource.supplierReference,
+    }
   }
 }

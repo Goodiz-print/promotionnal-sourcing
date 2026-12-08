@@ -1,15 +1,22 @@
 import { test } from '@japa/runner'
+import app from '@adonisjs/core/services/app'
+import SupplierConnectorRegistry from '#services/supplier_feed/supplier_connector_registry'
 import { useDatabase } from '#tests/utils/setup'
+
+/** Fiches de démo du seeder (EuroGoods, Nordic Promo…), hors fournisseurs des flux. */
+const DEMO_SUPPLIERS = 3
 
 test.group('Annuaire public fournisseurs', (group) => {
   useDatabase(group, { seed: 'full', perTest: false })
 
   test("l'annuaire liste les fournisseurs actifs", async ({ client, assert }) => {
+    // Le seeder rattache aussi les fournisseurs des flux (PF Concept, Makito…).
+    const registry = await app.container.make(SupplierConnectorRegistry)
     const response = await client.get('/fr/suppliers').withInertia()
 
     response.assertStatus(200)
     response.assertInertiaComponent('suppliers/index')
-    assert.lengthOf(response.inertiaProps.suppliers.data, 3)
+    assert.lengthOf(response.inertiaProps.suppliers.data, DEMO_SUPPLIERS + registry.all().length)
     assert.equal(response.inertiaProps.suppliers.meta.currentPage, 1)
   })
 

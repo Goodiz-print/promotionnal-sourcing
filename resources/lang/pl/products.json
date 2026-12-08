@@ -169,8 +169,8 @@
       "outerCartonGrossWeightG": "Waga brutto kartonu zbiorczego (g)",
       "outerCartonVolumeM3": "Objętość kartonu zbiorczego (m³)",
       "supplierReference": "Numer referencyjny dostawcy",
-      "supplierReferenceHint": "Twój numer referencyjny tego produktu, unikalny w Twoim katalogu. Numer wewnętrzny: {prefix}-[Twój numer]",
-      "internalReferencePreview": "Numer wewnętrzny: {reference}"
+      "supplierReferenceHint": "Twój numer referencyjny tego produktu, unikalny w Twoim katalogu. Nie jest pokazywany kupującym: widzą numer wewnętrzny nadany przy zapisie.",
+      "internalReferenceAssigned": "Numer wewnętrzny: {reference}. Twój numer nie jest pokazywany kupującym."
     },
     "variants": {
       "title": "Warianty",

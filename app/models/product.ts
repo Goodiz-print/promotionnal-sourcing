@@ -1,7 +1,8 @@
-import { beforeSave, belongsTo, hasMany, hasOne, manyToMany, scope } from '@adonisjs/lucid/orm'
+import { beforeCreate, belongsTo, hasMany, hasOne, manyToMany, scope } from '@adonisjs/lucid/orm'
 import type { BelongsTo, HasMany, HasOne, ManyToMany } from '@adonisjs/lucid/types/relations'
-import type { ModelAttributes, ModelQueryBuilderContract } from '@adonisjs/lucid/types/model'
-import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
+import type { ModelQueryBuilderContract } from '@adonisjs/lucid/types/model'
+import db from '@adonisjs/lucid/services/db'
+import { UnknownProductSupplierError } from '#exceptions/product_reference_errors'
 import { ProductSchema } from '#database/schema'
 import Supplier from '#models/supplier'
 import Category from '#models/category'
@@ -25,55 +26,30 @@ export default class Product extends ProductSchema {
   static table = 'products'
 
   /**
-   * Référence interne `<PRÉFIXE FOURNISSEUR>-<RÉFÉRENCE FOURNISSEUR>`, colonne
-   * **dérivée** et jamais saisie : recalculée à chaque écriture qui change la
-   * référence fournisseur ou le fournisseur. Hook de modèle plutôt que service :
-   * toutes les voies d'écriture (formulaire fournisseur, imports de flux,
-   * seeders, factories) passent ainsi par la même règle, dans la transaction
-   * de l'écriture.
+   * Référence interne `<PRÉFIXE>-<NUMÉRO>` (`PFC-000123`), jamais saisie :
+   * attribuée à la création puis figée. Le numéro est pris sur le compteur du
+   * fournisseur, incrémenté atomiquement dans la transaction de l'insertion
+   * (verrou de ligne : deux créations simultanées ont deux numéros ; une
+   * création annulée rend le sien). Hook de modèle plutôt que service : toutes
+   * les voies de création (formulaire fournisseur, imports de flux, seeders,
+   * factories) passent par la même règle.
    */
-  @beforeSave()
-  static async deriveInternalReference(product: Product) {
-    const isAffected =
-      product.$dirty.supplierReference !== undefined || product.$dirty.supplierId !== undefined
-    if (!isAffected) return
-
-    const prefix = await Product.supplierPrefixOf(product)
-    product.reference = buildInternalReference(prefix, product.supplierReference)
-  }
-
-  /**
-   * Préfixe du fournisseur du produit : celui du fournisseur préchargé s'il
-   * correspond (aucune requête — cf. `createForSupplier`), sinon relu en base
-   * dans la transaction de l'écriture. Étape d'orchestration du hook (lecture
-   * en base), d'où sa place ici plutôt que dans `shared/helpers`.
-   */
-  private static async supplierPrefixOf(product: Product): Promise<string> {
-    const preloaded = product.$preloaded.supplier as Supplier | undefined
-    if (preloaded?.id === product.supplierId) return preloaded.referencePrefix
-
-    const supplier = await Supplier.query(product.$trx ? { client: product.$trx } : undefined)
-      .select('referencePrefix')
-      .where('id', product.supplierId)
-      .firstOrFail()
-    return supplier.referencePrefix
-  }
-
-  /**
-   * Crée un produit de `supplier`, déjà chargé par l'appelant : la référence
-   * interne en est dérivée sans relire le fournisseur (imports de flux).
-   */
-  static async createForSupplier(
-    supplier: Supplier,
-    values: Partial<ModelAttributes<Product>>,
-    client?: TransactionClientContract
-  ): Promise<Product> {
-    const product = new Product()
-    product.$setRelated('supplier', supplier)
-    product.merge({ ...values, supplierId: supplier.id })
-    if (client) product.useTransaction(client)
-    await product.save()
-    return product
+  @beforeCreate()
+  static async assignInternalReference(product: Product) {
+    const client = product.$trx ?? db.connection()
+    const { rows } = await client.rawQuery<{
+      rows: { reference_prefix: string; reference_counter: number }[]
+    }>(
+      `UPDATE suppliers SET reference_counter = reference_counter + 1
+       WHERE id = ? RETURNING reference_prefix, reference_counter`,
+      [product.supplierId]
+    )
+    const [supplier] = rows
+    if (!supplier) throw new UnknownProductSupplierError(product.supplierId)
+    product.reference = buildInternalReference(
+      supplier.reference_prefix,
+      supplier.reference_counter
+    )
   }
 
   /** Langue dans laquelle le fournisseur a saisi le contenu (#75). */

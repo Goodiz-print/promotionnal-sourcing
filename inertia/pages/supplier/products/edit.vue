@@ -41,7 +41,6 @@ const { t, locale } = useI18n()
       :attributes="attributes"
       :certifications="certifications"
       :marking-techniques="markingTechniques"
-      :reference-prefix="product.referencePrefix"
     />
 
     <DocumentManager

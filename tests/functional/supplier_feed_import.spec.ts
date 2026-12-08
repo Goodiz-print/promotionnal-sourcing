@@ -107,10 +107,10 @@ test.group('Import de catalogue fournisseur', (group) => {
       .firstOrFail()
 
     assert.equal(product.slug, 'fixture-supplier-ext-1')
-    // Référence fournisseur = identifiant du flux ; interne = préfixe du fournisseur.
+    // Référence fournisseur = identifiant du flux ; interne = préfixe + numéro.
     assert.equal(supplier.referencePrefix, 'FIX')
     assert.equal(product.supplierReference, 'EXT-1')
-    assert.equal(product.reference, 'FIX-EXT-1')
+    assert.equal(product.reference, 'FIX-000001')
     assert.equal(product.translations[0].name, 'Stylo bille fixture')
     assert.equal(Number(product.priceMin), 1.2)
     assert.equal(product.originZone, 'france')

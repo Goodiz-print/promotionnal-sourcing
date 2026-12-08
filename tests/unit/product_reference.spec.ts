@@ -4,6 +4,7 @@ import {
   buildInternalReference,
   normalizePrefixSource,
   planReferenceBackfill,
+  planReferenceNumbering,
   pickReferencePrefix,
   referencePrefixCandidates,
   supplierFacingReference,
@@ -57,11 +58,10 @@ test.group('product_reference — pickReferencePrefix', () => {
 })
 
 test.group('product_reference — référence interne', () => {
-  test('assemble préfixe et référence fournisseur', ({ assert }) => {
-    assert.equal(buildInternalReference('PFC', '10234500'), 'PFC-10234500')
-    assert.equal(buildInternalReference('MAK', 'ab 12'), 'MAK-ab 12')
-    assert.notEqual(buildInternalReference('MAK', 'AB 12'), buildInternalReference('MAK', 'AB-12'))
-    assert.notEqual(buildInternalReference('MAK', 'AB 12'), buildInternalReference('MAK', 'AB 12 '))
+  test('préfixe et numéro sur 6 chiffres au moins', ({ assert }) => {
+    assert.equal(buildInternalReference('PFC', 1), 'PFC-000001')
+    assert.equal(buildInternalReference('MAK', 123), 'MAK-000123')
+    assert.equal(buildInternalReference('MAK', 1234567), 'MAK-1234567')
   })
 })
 
@@ -82,7 +82,7 @@ test.group('product_reference — backfill', () => {
     )
   })
 
-  test('calcule référence fournisseur et interne, désambiguïse les doublons', ({ assert }) => {
+  test('numérote chaque fournisseur à part, désambiguïse les doublons', ({ assert }) => {
     const rows = planReferenceBackfill(
       [
         { id: 10, supplierId: 1, source: '1023' },
@@ -95,9 +95,9 @@ test.group('product_reference — backfill', () => {
       ])
     )
     assert.deepEqual(rows, [
-      { id: 10, supplierReference: '1023', reference: 'PFC-1023' },
-      { id: 11, supplierReference: '1023-11', reference: 'PFC-1023-11' },
-      { id: 12, supplierReference: '1023', reference: 'MAK-1023' },
+      { id: 10, supplierReference: '1023', reference: 'PFC-000001' },
+      { id: 11, supplierReference: '1023-11', reference: 'PFC-000002' },
+      { id: 12, supplierReference: '1023', reference: 'MAK-000001' },
     ])
   })
 
@@ -112,10 +112,13 @@ test.group('product_reference — backfill', () => {
       new Map([[1, 'PFC']])
     )
     assert.deepEqual(
-      rows.map((row) => row.reference),
-      ['PFC-X-11', 'PFC-X', 'PFC-X-11-2', 'PFC-X-12']
+      rows.map((row) => row.supplierReference),
+      ['X-11', 'X', 'X-11-2', 'X-12']
     )
-    assert.lengthOf(new Set(rows.map((row) => row.reference)), rows.length)
+    assert.deepEqual(
+      rows.map((row) => row.reference),
+      ['PFC-000001', 'PFC-000002', 'PFC-000003', 'PFC-000004']
+    )
   })
 
   test('tronque la référence fournisseur à 100 caractères, suffixe compris', ({ assert }) => {
@@ -133,8 +136,38 @@ test.group('product_reference — backfill', () => {
   })
 })
 
+test.group('product_reference — planReferenceNumbering', () => {
+  test('numérote chaque fournisseur à part, dans l’ordre reçu', ({ assert }) => {
+    const rows = planReferenceNumbering(
+      [
+        { id: 3, supplierId: 1 },
+        { id: 7, supplierId: 2 },
+        { id: 9, supplierId: 1 },
+      ],
+      new Map([
+        [1, 'PFC'],
+        [2, 'MAK'],
+      ])
+    )
+    assert.deepEqual(rows, [
+      { id: 3, reference: 'PFC-000001' },
+      { id: 7, reference: 'MAK-000001' },
+      { id: 9, reference: 'PFC-000002' },
+    ])
+  })
+
+  test('fournisseur sans préfixe connu : préfixe de repli', ({ assert }) => {
+    const [row] = planReferenceNumbering([{ id: 1, supplierId: 42 }], new Map())
+    assert.match(row.reference, /^[A-Z0-9]+-000001$/)
+  })
+
+  test('aucun produit : aucune ligne', ({ assert }) => {
+    assert.deepEqual(planReferenceNumbering([], new Map([[1, 'PFC']])), [])
+  })
+})
+
 test.group('product_reference — supplierFacingReference', () => {
   test('référence fournisseur d’abord, référence interne entre parenthèses', ({ assert }) => {
-    assert.equal(supplierFacingReference('1023', 'PFC-1023'), '1023 (PFC-1023)')
+    assert.equal(supplierFacingReference('1023', 'PFC-000001'), '1023 (PFC-000001)')
   })
 })

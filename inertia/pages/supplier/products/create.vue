@@ -14,7 +14,6 @@ defineProps<{
   attributes: AttributeWithValuesType[]
   certifications: CertificationType[]
   markingTechniques: MarkingTechniqueType[]
-  referencePrefix: string
 }>()
 
 const { t, locale } = useI18n()
@@ -35,7 +34,6 @@ const { t, locale } = useI18n()
       :attributes="attributes"
       :certifications="certifications"
       :marking-techniques="markingTechniques"
-      :reference-prefix="referencePrefix"
     />
   </div>
 </template>
