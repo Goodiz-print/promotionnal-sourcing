@@ -109,6 +109,13 @@ Une migration déjà exécutée ne se modifie jamais. Le `down()` ne se lance pa
 
 L'image porte son commit (`ARG APP_VERSION` du `Dockerfile`, renseigné par `docker.yml`) et `GET /health` le renvoie : `{ "status": "ok", "version": "<sha>" }`. Après le déploiement, la CI attend que `/health` annonce le commit déployé : pendant la bascule, l'ancienne version peut encore répondre. Sans `APP_VERSION` (local, tests), le champ est absent.
 
+**Compression** ([ADR 0008](adr/0008-compression-http-applicative.md)) : l'application compresse elle-même ses réponses texte en brotli ou en gzip. Le proxy Clever Cloud n'en fait rien. Vérifier avec un `GET`, pas un `HEAD` (`curl -I`), car les requêtes `HEAD` ne sont jamais compressées :
+
+```sh
+curl -s -o /dev/null -D - -H 'Accept-Encoding: gzip, br' https://ps-staging.cleverapps.io/fr | grep -i content-encoding
+# content-encoding: br
+```
+
 Les logs de build Clever ne sont pas recopiés dans GitHub Actions (`clever deploy --quiet`) : Clever passe les variables de l'application au build, et il n'est pas établi que ses logs ne les affichent pas. En cas d'échec, les lire dans la console Clever ou avec `clever logs --app <id>`.
 
 ### Dictionnaires hunspell (#84)

@@ -17,6 +17,8 @@ server.use([
   () => import('#middleware/container_bindings_middleware'),
   // Avant le middleware static : le bundle SSR vit sous public/assets/server/.
   () => import('#middleware/server_bundle_guard_middleware'),
+  // Avant `static` : les assets servis par lui sont compressés aussi (ADR 0008).
+  () => import('#middleware/compression_middleware'),
   () => import('@adonisjs/static/static_middleware'),
   () => import('@adonisjs/cors/cors_middleware'),
   () => import('@adonisjs/vite/vite_middleware'),
