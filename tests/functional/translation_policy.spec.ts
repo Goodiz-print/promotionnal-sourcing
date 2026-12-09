@@ -5,9 +5,9 @@ import Product from '#models/product'
 import ProductTranslation from '#models/product_translation'
 import CategoryTranslation from '#models/category_translation'
 import TranslationProvider from '#services/translation/translation_provider'
-import aiConfig from '#config/ai'
 import { UserFactory } from '#database/factories/user_factory'
 import { useDatabase } from '#tests/utils/setup'
+import { enableFakeTranslation } from '#tests/utils/ai'
 import { seededDevUser } from '#tests/utils/organizations'
 import { nextSupplierReference } from '#tests/utils/products'
 
@@ -40,9 +40,9 @@ test.group('Politique de traduction — produits', (group) => {
   group.each.setup(() => {
     translator = new FakeTranslator()
     app.container.swap(TranslationProvider, () => translator)
-    aiConfig.translation.enabled = true
+    const restoreAiConfig = enableFakeTranslation()
     return () => {
-      aiConfig.translation.enabled = false
+      restoreAiConfig()
       app.container.restore(TranslationProvider)
     }
   })
@@ -199,7 +199,7 @@ test.group('Politique de traduction — catégories', (group) => {
   test('création : langue source seule, l’autre est générée', async ({ client, assert }) => {
     const translator = new FakeTranslator()
     app.container.swap(TranslationProvider, () => translator)
-    aiConfig.translation.enabled = true
+    const restoreAiConfig = enableFakeTranslation()
     try {
       const admin = await UserFactory.apply('platformAdmin').create()
       await client
@@ -221,7 +221,7 @@ test.group('Politique de traduction — catégories', (group) => {
       assert.isFalse(byLocale.fr.isAuto)
       assert.isTrue(byLocale.en.isAuto)
     } finally {
-      aiConfig.translation.enabled = false
+      restoreAiConfig()
       app.container.restore(TranslationProvider)
     }
   })
