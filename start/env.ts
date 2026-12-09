@@ -89,6 +89,16 @@ export default await Env.create(new URL('../', import.meta.url), {
 
   /*
   |----------------------------------------------------------
+  | Durée des requêtes HTTP (#345) — optionnelles
+  |----------------------------------------------------------
+  | `HTTP_SLOW_REQUEST_MS` : au-delà, la requête est loguée en `warn` (défaut 1000).
+  | `HTTP_SERVER_TIMING` : en-tête `Server-Timing` sur les réponses (défaut false).
+  */
+  HTTP_SLOW_REQUEST_MS: Env.schema.number.optional(),
+  HTTP_SERVER_TIMING: Env.schema.boolean.optional(),
+
+  /*
+  |----------------------------------------------------------
   | Cellar (Clever Cloud, API S3) — stockage des fichiers
   |----------------------------------------------------------
   */
