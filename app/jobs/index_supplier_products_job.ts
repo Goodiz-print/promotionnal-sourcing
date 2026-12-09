@@ -1,5 +1,6 @@
 import { Job } from '@adonisjs/queue'
 import type { JobOptions } from '@adonisjs/queue/types'
+import { QUEUES } from '#shared/types/queue'
 import logger from '@adonisjs/core/services/logger'
 import app from '@adonisjs/core/services/app'
 
@@ -16,7 +17,9 @@ interface IndexSupplierProductsPayload {
  */
 export default class IndexSupplierProductsJob extends Job<IndexSupplierProductsPayload> {
   static options: JobOptions = {
-    queue: 'default',
+    queue: QUEUES.bulk,
+    // Timeout : Meilisearch, par lots.
+    timeout: '30m',
     maxRetries: 5,
   }
 

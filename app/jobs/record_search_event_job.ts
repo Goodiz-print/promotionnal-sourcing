@@ -1,6 +1,7 @@
 import { inject } from '@adonisjs/core'
 import { Job } from '@adonisjs/queue'
 import type { JobOptions } from '@adonisjs/queue/types'
+import { QUEUES } from '#shared/types/queue'
 import logger from '@adonisjs/core/services/logger'
 import SearchEventStore from '#services/search_event_store'
 import type { SearchEventPayload } from '#shared/types/search_event'
@@ -13,7 +14,7 @@ import type { SearchEventPayload } from '#shared/types/search_event'
 @inject()
 export default class RecordSearchEventJob extends Job<SearchEventPayload> {
   static options: JobOptions = {
-    queue: 'default',
+    queue: QUEUES.default,
     maxRetries: 3,
   }
 

@@ -1,6 +1,7 @@
 import { inject } from '@adonisjs/core'
 import { Job } from '@adonisjs/queue'
 import type { JobOptions } from '@adonisjs/queue/types'
+import { QUEUES } from '#shared/types/queue'
 import logger from '@adonisjs/core/services/logger'
 import ImportRunner from '#services/import_runner'
 import type { RunImportPayload } from '#shared/types/admin_import'
@@ -13,7 +14,9 @@ import type { RunImportPayload } from '#shared/types/admin_import'
 @inject()
 export default class RunImportJob extends Job<RunImportPayload> {
   static options: JobOptions = {
-    queue: 'default',
+    queue: QUEUES.bulk,
+    // Pas de timeout : un import de milliers de lignes a une durée non bornée.
+    timeout: 0,
     maxRetries: 0,
     removeOnFail: { age: '30d' },
   }

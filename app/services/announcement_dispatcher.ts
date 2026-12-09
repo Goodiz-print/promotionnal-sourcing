@@ -15,6 +15,7 @@ import {
 } from '#shared/types/announcement'
 import { DEFAULT_LOCALE, SUPPORTED_LOCALES, type Locale } from '#shared/types/i18n'
 import { MAIL_KINDS, type SendMailPayload } from '#shared/types/mail'
+import { QUEUE_PRIORITIES } from '#shared/types/queue'
 
 /** Mails mis en queue en parallèle : borne le nombre d'allers-retours simultanés vers la queue. */
 const MAIL_DISPATCH_CONCURRENCY = 50
@@ -206,7 +207,9 @@ export default class AnnouncementDispatcher {
       await Promise.all(
         payloads
           .slice(i, i + MAIL_DISPATCH_CONCURRENCY)
-          .map((payload) => SendMailJob.dispatch(payload))
+          // Priorité basse : une annonce à des milliers de destinataires ne doit pas
+          // retarder un mail transactionnel de la file `critical` (#333).
+          .map((payload) => SendMailJob.dispatch(payload).priority(QUEUE_PRIORITIES.background))
       )
     }
   }

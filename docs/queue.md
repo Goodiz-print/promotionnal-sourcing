@@ -25,8 +25,9 @@ export default defineConfig({
   },
 
   worker: {
-    concurrency: 5,
+    concurrency: env.get('QUEUE_CONCURRENCY'), // 5 par défaut
     idleDelay: '2s',
+    timeout: '15m', // filet de sécurité des jobs sans timeout propre
   },
 
   locations: ['./app/jobs/**/*.{ts,js}'],
@@ -34,6 +35,26 @@ export default defineConfig({
 ```
 
 Variable d'environnement : `QUEUE_DRIVER=database` (valeurs possibles : `redis`, `database`, `sync`)
+
+## Files (#333)
+
+Trois files, déclarées dans `shared/types/queue.ts` (`QUEUES`). Chaque job déclare la sienne dans `static options` ; `tests/unit/job_queues.spec.ts` vérifie le classement de **tous** les fichiers de `app/jobs/` (un job ajouté sans y figurer fait échouer le test).
+
+| File       | Rôle                                                           | Jobs                                                                                                                                                                                                                                                                                                                                             |
+| ---------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `critical` | Ce qu'un utilisateur attend : jamais derrière un import        | `SendMailJob`, `ProcessInboundMailJob`, `SendAnnouncementJob`, `SendNotificationRemindersJob`                                                                                                                                                                                                                                                    |
+| `default`  | Indexation unitaire, crons, purges, événements                 | `IndexProductJob`, `DeleteStorageObjectJob`, `RecoverStorageUploadsJob`, `RefreshSearchSettingsJob`, `CheckPlatformHealthJob`, `RecoverInboundMailsJob`, `SyncSubscriptionsJob`, `NotifyProductQualityJob`, `ExpireRfqsJob`, `RemindRfqSuppliersJob`, `Purge*Job`, `RecordActivityEventJob`, `RecordSearchEventJob`, `RefreshPopularSearchesJob` |
+| `bulk`     | Traitements de masse, worker dédié, scalable pendant un import | `GenerateImageVariantsJob`, `EmbedProductImagesJob`, `TranslateEntityJob`, `TranslationBackfillJob`, `RunImportJob`, `SearchRunJob`, `IndexSupplierProductsJob`, `IndexOrganizationProductsJob`                                                                                                                                                  |
+
+- **Ordre de priorité** : un worker qui sert plusieurs files les lit dans l'ordre donné (`critical,default,bulk`) : il vide `critical` avant de prendre un job de `default`.
+- **Priorité dans une file** : les mails d'une annonce partent en `priority(8)` (`QUEUE_PRIORITIES.background`), derrière les mails transactionnels (priorité 5 par défaut) de la même file `critical`.
+- **Nouveau job** : choisir sa file (`queue: QUEUES.bulk`…), l'ajouter au tableau de `tests/unit/job_queues.spec.ts`, et déclarer un `timeout` s'il appelle un service externe.
+
+### Timeouts
+
+Chaque job qui appelle un service externe déclare un `timeout` (ex. 1 min pour `IndexProductJob`, 5 min pour `TranslateEntityJob`, 10 min pour `SendMailJob`). `RunImportJob`, `TranslationBackfillJob` et `SearchRunJob` le désactivent explicitement (`timeout: 0`, durée non bornée, relancés à la main). Les autres prennent `worker.timeout` (15 min).
+
+Un job en timeout suit sa politique de reprise (`failOnTimeout: false`). Limite de `@boringnode/queue` : le handler n'est pas interrompu, sa place d'exécution reste occupée jusqu'à son retour. Le timeout libère le job (rejoué ailleurs), pas le slot : un appel externe doit garder son propre délai (client HTTP, SDK), ou écouter `this.signal`.
 
 ## Créer un job
 
@@ -46,6 +67,7 @@ Exemple (`app/jobs/send_email.ts`) :
 ```typescript
 import { Job } from '@adonisjs/queue'
 import type { JobOptions } from '@adonisjs/queue/types'
+import { QUEUES } from '#shared/types/queue'
 
 interface Payload {
   userId: number
@@ -54,7 +76,8 @@ interface Payload {
 
 export default class SendEmail extends Job<Payload> {
   static options: JobOptions = {
-    queue: 'default',
+    queue: QUEUES.critical, // choisir sa file : voir « Files »
+    timeout: '1m', // obligatoire si le job appelle un service externe
     maxRetries: 3,
   }
 
@@ -83,7 +106,7 @@ Options disponibles :
 
 ```typescript
 await SendEmail.dispatch(payload)
-  .toQueue('emails') // file dédiée
+  .toQueue(QUEUES.bulk) // autre file que celle du job (rare)
   .priority(1) // priorité haute
   .delay('5m') // délai avant exécution
 ```
@@ -136,18 +159,34 @@ node ace queue:migrate
 Le worker doit tourner en tant que **processus séparé** :
 
 ```bash
-node ace queue:work
+# ⚠️ Sans --queue, queue:work ne lit que `default` : toujours nommer les files.
+node ace queue:work --queue=critical,default,bulk
 # ou avec options
-node ace queue:work --queue=emails,notifications --concurrency=10
+node ace queue:work --queue=bulk --concurrency=3
 ```
 
-Sur Clever Cloud, le worker est une application Docker à part, lancée avec :
+`pnpm dev:all` (`scripts/dev.sh`) lance un seul worker sur les trois files.
+
+Sur Clever Cloud, chaque worker est une application Docker à part, lancée avec :
 
 ```bash
 node ace queue:serve
 ```
 
-`queue:serve` (`commands/queue_serve.ts`) accepte les mêmes options que `queue:work` et y ajoute une sonde HTTP `GET /health` sur `HOST:PORT`, exigée par la plateforme (`docs/deploiement.md`). Elle répond 200 tant que le processus tourne, sans regarder la base ni le backlog.
+`queue:serve` (`commands/queue_serve.ts`) accepte les mêmes options que `queue:work`, lit à défaut ses files dans `QUEUE_NAMES` et sa concurrence dans `QUEUE_CONCURRENCY` (la commande du conteneur ne se change que dans le `Dockerfile`), et ajoute une sonde HTTP `GET /health` sur `HOST:PORT`, exigée par la plateforme (`docs/deploiement.md`). Elle répond 200 tant que le processus tourne, sans regarder la base ni le backlog.
+
+### Un worker par profil (#333)
+
+| Application        | `QUEUE_NAMES`      | `QUEUE_CONCURRENCY` | Taille (staging / prod)                           |
+| ------------------ | ------------------ | ------------------- | ------------------------------------------------- |
+| `ps-…-worker`      | `critical,default` | 10                  | XS / XS, une instance                             |
+| `ps-…-worker-bulk` | `bulk`             | 3                   | XS / S, autoscaling 1 → 1 (staging), 1 → 2 (prod) |
+
+Valeurs de départ dans `scripts/deploy/environments/*.env`, posées par `clever_provision.sh`. Le worker `bulk` porte le CPU (`sharp`, Ghostscript) et la montée en charge des imports ; le worker `critical,default` reste léger. Plusieurs instances d'un même worker sont sans risque : le driver réserve les jobs en `FOR UPDATE SKIP LOCKED` et reprend ceux d'un conteneur mort.
+
+⚠️ Tant que les appels LLM n'ont pas de limiteur partagé, chaque instance `bulk` lance jusqu'à `QUEUE_CONCURRENCY` traductions en parallèle : garder un plafond d'instances bas (429 du fournisseur sinon).
+
+Sans `QUEUE_NAMES`, un worker sert les trois files : un environnement pas encore re-provisionné continue donc de tout traiter avec un seul worker.
 
 > ⚠️ **Le worker est une dépendance de production, pas un confort.** Depuis que
 > les mails transactionnels passent par `SendMailJob`, un worker arrêté = aucun
@@ -176,28 +215,44 @@ Deux sondes (#61) :
 
 - **`GET /health`** (process web) : 200 `{ "status": "ok" }` si la base répond, 503 sinon.
   Ne regarde pas la queue : un backlog ne doit pas faire redémarrer le web.
-- **`node ace queue:health`** (worker) : affiche un rapport JSON et sort en 1 si
-  - un job `pending` ou `delayed` a dépassé son échéance de plus de 15 min
-    (worker absent ou saturé) ; un job `pending` n'ayant pas d'`execute_at`, son
-    échéance est sa date de mise en file, lue dans le score (`score % 1e13`) ;
-  - un job `active` est acquis depuis plus de 30 min (worker figé).
+- **`node ace queue:health`** (worker) : affiche un rapport JSON (totaux et détail
+  `queues`, une entrée par file) et sort en 1 si, sur une des files de son worker
+  (`QUEUE_NAMES`, toutes par défaut) :
+  - un job `pending` ou `delayed` a dépassé son échéance de plus que le seuil de
+    sa file (worker absent ou saturé) ; un job `pending` n'ayant pas
+    d'`execute_at`, son échéance est sa date de mise en file, lue dans le score
+    (`score % 1e13`) ;
+  - un job `active` est acquis depuis plus que le seuil de sa file (worker figé).
 
   Les échecs des 24 dernières heures sont affichés mais ne dégradent pas la sonde.
-  Le healthcheck du service `worker` du compose l'exécute toutes les 60 s ; une
-  alerte externe peut faire de même depuis un cron.
+  Le healthcheck des services `worker` et `worker-bulk` du compose l'exécute
+  toutes les 60 s ; chacun ne juge que ses files. Une alerte externe peut faire
+  de même depuis un cron (sans `QUEUE_NAMES` : toutes les files).
 
-Seuils : `shared/types/health.ts` (`QUEUE_THRESHOLDS`).
+Seuils par file (#333), `shared/types/health.ts` (`QUEUE_HEALTH_THRESHOLDS`) :
+
+| File       | Retard d'un job en attente | Job actif figé |
+| ---------- | -------------------------- | -------------- |
+| `critical` | 5 min                      | 30 min         |
+| `default`  | 15 min                     | 30 min         |
+| `bulk`     | 6 h (import en cours)      | 6 h            |
+
+La surveillance plateforme (`CheckPlatformHealthJob`, composant `queue`) nomme les
+files en cause : retard sur `critical` ou `default` = `down` (personne ne consomme),
+retard sur `bulk` seul ou jobs figés = `degraded`.
 
 ## Variables d'environnement
 
-| Variable       | Valeur par défaut | Description                                     |
-| -------------- | ----------------- | ----------------------------------------------- |
-| `QUEUE_DRIVER` | `database`        | Driver à utiliser (`database`, `redis`, `sync`) |
-| `DB_HOST`      | `localhost`       | Hôte PostgreSQL                                 |
-| `DB_PORT`      | `5440`            | Port PostgreSQL                                 |
-| `DB_USER`      | —                 | Utilisateur PostgreSQL                          |
-| `DB_PASSWORD`  | —                 | Mot de passe PostgreSQL                         |
-| `DB_DATABASE`  | —                 | Nom de la base                                  |
+| Variable            | Valeur par défaut | Description                                                                                  |
+| ------------------- | ----------------- | -------------------------------------------------------------------------------------------- |
+| `QUEUE_DRIVER`      | `database`        | Driver à utiliser (`database`, `redis`, `sync`)                                              |
+| `QUEUE_NAMES`       | les trois files   | Files du worker par priorité (`critical,default`, `bulk`) ; nom inconnu = refus au démarrage |
+| `QUEUE_CONCURRENCY` | `5`               | Jobs exécutés en parallèle par le worker (entier ≥ 1)                                        |
+| `DB_HOST`           | `localhost`       | Hôte PostgreSQL                                                                              |
+| `DB_PORT`           | `5440`            | Port PostgreSQL                                                                              |
+| `DB_USER`           | —                 | Utilisateur PostgreSQL                                                                       |
+| `DB_PASSWORD`       | —                 | Mot de passe PostgreSQL                                                                      |
+| `DB_DATABASE`       | —                 | Nom de la base                                                                               |
 
 ## Notes
 

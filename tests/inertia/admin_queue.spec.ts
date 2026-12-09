@@ -58,6 +58,7 @@ function health(overrides: Partial<QueueHealthReport> = {}): QueueHealthReport {
     stuckActive: 0,
     failedLast24h: 0,
     checkedAt: '2026-11-05T10:00:00.000Z',
+    queues: [],
     ...overrides,
   }
 }

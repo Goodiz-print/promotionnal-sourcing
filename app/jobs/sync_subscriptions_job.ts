@@ -1,6 +1,7 @@
 import { inject } from '@adonisjs/core'
 import { Job } from '@adonisjs/queue'
 import type { JobOptions } from '@adonisjs/queue/types'
+import { QUEUES } from '#shared/types/queue'
 import logger from '@adonisjs/core/services/logger'
 import SubscriptionMailService from '#services/subscription_mail_service'
 import SubscriptionScheduleService from '#services/subscription_schedule_service'
@@ -16,7 +17,9 @@ import SubscriptionScheduleService from '#services/subscription_schedule_service
 @inject()
 export default class SyncSubscriptionsJob extends Job {
   static options: JobOptions = {
-    queue: 'default',
+    queue: QUEUES.default,
+    // Timeout : mails et base.
+    timeout: '10m',
     maxRetries: 3,
   }
 

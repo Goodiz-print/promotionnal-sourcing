@@ -1,5 +1,6 @@
 import { Job } from '@adonisjs/queue'
 import type { JobOptions } from '@adonisjs/queue/types'
+import { QUEUES } from '#shared/types/queue'
 import logger from '@adonisjs/core/services/logger'
 import app from '@adonisjs/core/services/app'
 
@@ -22,7 +23,9 @@ interface DeleteStorageObjectPayload {
  */
 export default class DeleteStorageObjectJob extends Job<DeleteStorageObjectPayload> {
   static options: JobOptions = {
-    queue: 'default',
+    queue: QUEUES.default,
+    // Timeout : Cellar.
+    timeout: '1m',
     maxRetries: 5,
   }
 

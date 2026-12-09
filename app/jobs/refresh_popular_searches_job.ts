@@ -1,6 +1,7 @@
 import { inject } from '@adonisjs/core'
 import { Job } from '@adonisjs/queue'
 import type { JobOptions } from '@adonisjs/queue/types'
+import { QUEUES } from '#shared/types/queue'
 import logger from '@adonisjs/core/services/logger'
 import SearchSuggestionService from '#services/search_suggestion_service'
 
@@ -13,7 +14,7 @@ import SearchSuggestionService from '#services/search_suggestion_service'
 @inject()
 export default class RefreshPopularSearchesJob extends Job {
   static options: JobOptions = {
-    queue: 'default',
+    queue: QUEUES.default,
     maxRetries: 3,
   }
 

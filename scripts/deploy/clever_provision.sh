@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 #
 # Crée ou met à niveau l'infrastructure Clever Cloud d'un environnement
-# (applications web et worker, PostgreSQL, Cellar, variables non secrètes).
+# (applications web, worker et worker-bulk, PostgreSQL, Cellar, variables non
+# secrètes).
 #
 # Idempotent : relancer le script ne recrée rien, il réaligne tailles, liens et
 # variables sur scripts/deploy/environments/<environnement>.env.
@@ -33,7 +34,9 @@ fi
 . "$params"
 
 : "${CLEVER_ORG:?}" "${APP_PREFIX:?}" "${REGION:?}"
-: "${WEB_FLAVOR:?}" "${WEB_INSTANCES:?}" "${WORKER_FLAVOR:?}"
+: "${WEB_FLAVOR:?}" "${WEB_INSTANCES:?}" "${WORKER_FLAVOR:?}" "${WORKER_CONCURRENCY:?}"
+: "${WORKER_BULK_FLAVOR:?}" "${WORKER_BULK_CONCURRENCY:?}"
+: "${WORKER_BULK_MIN_INSTANCES:?}" "${WORKER_BULK_MAX_INSTANCES:?}"
 : "${PG_PLAN:?}" "${PG_VERSION:?}" "${CELLAR_BUCKET:?}"
 
 if [ -z "${APP_DOMAIN:-}" ]; then
@@ -44,6 +47,7 @@ fi
 
 web_name="$APP_PREFIX-web"
 worker_name="$APP_PREFIX-worker"
+worker_bulk_name="$APP_PREFIX-worker-bulk"
 pg_name="$APP_PREFIX-pg"
 cellar_name="$APP_PREFIX-cellar"
 
@@ -150,8 +154,11 @@ ensure_app "$web_name"
 web="$REPLY"
 ensure_app "$worker_name"
 worker="$REPLY"
-echo "  web    : $web"
-echo "  worker : $worker"
+ensure_app "$worker_bulk_name"
+worker_bulk="$REPLY"
+echo "  web         : $web"
+echo "  worker      : $worker"
+echo "  worker-bulk : $worker_bulk"
 
 say 'Add-ons'
 ensure_addon postgresql-addon "$pg_name" --plan "$PG_PLAN" --addon-version "$PG_VERSION"
@@ -160,7 +167,7 @@ ensure_addon cellar-addon "$cellar_name"
 cellar="$REPLY"
 echo "  postgresql : $pg"
 echo "  cellar     : $cellar"
-for app in "$web" "$worker"; do
+for app in "$web" "$worker" "$worker_bulk"; do
   ensure_link "$app" "$pg"
   ensure_link "$app" "$cellar"
 done
@@ -168,6 +175,9 @@ done
 say 'Tailles'
 run clever scale --app "$web" --flavor "$WEB_FLAVOR" --instances "$WEB_INSTANCES"
 run clever scale --app "$worker" --flavor "$WORKER_FLAVOR" --instances 1
+# Worker bulk : seul à monter en charge (imports), par l'autoscaling Clever (#333).
+run clever scale --app "$worker_bulk" --flavor "$WORKER_BULK_FLAVOR" \
+  --min-instances "$WORKER_BULK_MIN_INSTANCES" --max-instances "$WORKER_BULK_MAX_INSTANCES"
 # `clever config update --enable-…` répond « No configuration to update » en
 # clever-tools 4.11 : on règle chaque option une à une.
 run clever config set force-https true --app "$web"
@@ -212,6 +222,13 @@ fi
 
 set_vars "$web" "${common[@]}" "${derived[@]}"
 set_vars "$worker" "${common[@]}" "${derived[@]}"
+set_vars "$worker_bulk" "${common[@]}" "${derived[@]}"
+
+# Files et concurrence de chaque worker, lues par `queue:serve` (#333, docs/queue.md).
+export QUEUE_NAMES=critical,default QUEUE_CONCURRENCY="$WORKER_CONCURRENCY"
+set_vars "$worker" QUEUE_NAMES QUEUE_CONCURRENCY
+export QUEUE_NAMES=bulk QUEUE_CONCURRENCY="$WORKER_BULK_CONCURRENCY"
+set_vars "$worker_bulk" QUEUE_NAMES QUEUE_CONCURRENCY
 
 # Plusieurs instances web : le temps réel doit passer par PostgreSQL.
 if [ "$WEB_INSTANCES" -gt 1 ]; then
@@ -219,7 +236,7 @@ if [ "$WEB_INSTANCES" -gt 1 ]; then
   set_vars "$web" TRANSMIT_TRANSPORT
 fi
 
-# APP_KEY : générée une fois, identique sur web et worker (chiffrement partagé).
+# APP_KEY : générée une fois, identique sur le web et les workers (chiffrement partagé).
 # Jamais affichée, jamais régénérée (cela invaliderait sessions et données chiffrées).
 existing_key="$(app_env_json "$web" | jq -r '.env[] | select(.name == "APP_KEY") | .value')"
 if [ -z "$existing_key" ]; then
@@ -229,11 +246,12 @@ fi
 export APP_KEY="$existing_key"
 set_vars "$web" APP_KEY
 set_vars "$worker" APP_KEY
+set_vars "$worker_bulk" APP_KEY
 
 say 'Secrets à poser à la main'
 required=(SMTP_HOST SMTP_PORT SMTP_SECURE CC_DOCKER_LOGIN_USERNAME CC_DOCKER_LOGIN_PASSWORD)
 missing=0
-for app in "$web" "$worker"; do
+for app in "$web" "$worker" "$worker_bulk"; do
   present="$(app_env_json "$app" | jq -r '.env[].name')"
   for name in "${required[@]}"; do
     if ! grep -qx "$name" <<< "$present"; then
@@ -250,5 +268,6 @@ say 'À reporter dans GitHub'
 echo "  Environnement « $environment » → variables :"
 echo "    CLEVER_APP_WEB=$web"
 echo "    CLEVER_APP_WORKER=$worker"
+echo "    CLEVER_APP_WORKER_BULK=$worker_bulk"
 echo "    APP_URL=https://$APP_DOMAIN"
 echo "  Bucket Cellar à créer s'il n'existe pas : $CELLAR_BUCKET (add-on $cellar_name)."

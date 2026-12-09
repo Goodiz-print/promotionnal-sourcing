@@ -1,6 +1,7 @@
 import { inject } from '@adonisjs/core'
 import { Job } from '@adonisjs/queue'
 import type { JobOptions } from '@adonisjs/queue/types'
+import { QUEUES } from '#shared/types/queue'
 import logger from '@adonisjs/core/services/logger'
 import SearchEventStore from '#services/search_event_store'
 
@@ -11,7 +12,7 @@ import SearchEventStore from '#services/search_event_store'
 @inject()
 export default class PurgeSearchEventsJob extends Job {
   static options: JobOptions = {
-    queue: 'default',
+    queue: QUEUES.default,
     maxRetries: 3,
   }
 

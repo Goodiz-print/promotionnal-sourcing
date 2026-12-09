@@ -12,8 +12,12 @@ export default defineConfig({
   },
 
   worker: {
-    concurrency: 5,
+    // Par worker (#333) : ~10 pour `critical,default`, 2-3 pour `bulk` (docs/queue.md).
+    concurrency: env.get('QUEUE_CONCURRENCY'),
     idleDelay: '2s',
+    // Filet de sécurité des jobs sans `timeout` propre : chaque job à appel
+    // externe déclare le sien, les imports le désactivent (`0`).
+    timeout: '15m',
   },
 
   locations: ['./app/jobs/**/*.{ts,js}'],

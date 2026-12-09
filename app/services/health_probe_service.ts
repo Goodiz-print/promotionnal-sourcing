@@ -4,6 +4,7 @@ import Anthropic from '@anthropic-ai/sdk'
 import aiConfig from '#config/ai'
 import healthConfig from '#config/health'
 import HealthService from '#services/health_service'
+import { queueProbeOutcome } from '#shared/helpers/queue'
 import SearchEngine from '#services/search/search_engine'
 import StorageService from '#services/storage/storage_service'
 import {
@@ -131,16 +132,14 @@ export default class HealthProbeService {
       : { status: 'down', detail: 'select 1 failed' }
   }
 
-  /** En retard = personne ne consomme (`down`) ; seuls des jobs figés = `degraded`. */
+  /**
+   * Jugée file par file (#333) : un retard sur `critical` ou `default` = personne
+   * ne consomme (`down`) ; un retard sur `bulk` seul ou des jobs figés = `degraded`.
+   * Le détail nomme les files en cause.
+   */
   private async queue(): Promise<Outcome> {
     const report = await this.health.queueReport()
-    if (report.pendingOverdue > 0) {
-      return { status: 'down', detail: `${report.pendingOverdue} job(s) overdue` }
-    }
-    if (report.stuckActive > 0) {
-      return { status: 'degraded', detail: `${report.stuckActive} job(s) stuck` }
-    }
-    return { status: 'ok' }
+    return queueProbeOutcome(report)
   }
 
   private async search(): Promise<Outcome> {

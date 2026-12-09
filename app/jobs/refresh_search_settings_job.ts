@@ -1,6 +1,7 @@
 import { inject } from '@adonisjs/core'
 import { Job } from '@adonisjs/queue'
 import type { JobOptions } from '@adonisjs/queue/types'
+import { QUEUES } from '#shared/types/queue'
 import logger from '@adonisjs/core/services/logger'
 import SearchEngine from '#services/search/search_engine'
 
@@ -20,7 +21,9 @@ import SearchEngine from '#services/search/search_engine'
 @inject()
 export default class RefreshSearchSettingsJob extends Job<{}> {
   static options: JobOptions = {
-    queue: 'default',
+    queue: QUEUES.default,
+    // Timeout : Meilisearch.
+    timeout: '5m',
     maxRetries: 3,
   }
 
