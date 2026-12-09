@@ -35,3 +35,16 @@ export type NavigationItemType = {
   route: NavigationRoute
   labelKey: string
 }
+
+/**
+ * Champs d'une visite Inertia utiles pour décider d'afficher le loader de
+ * navigation (sous-ensemble de `PendingVisit` de `@inertiajs/core`).
+ */
+export interface NavigationVisit {
+  method: string
+  only: string[]
+  except: string[]
+  async: boolean
+  prefetch: boolean
+  showProgress: boolean
+}

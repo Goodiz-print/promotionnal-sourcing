@@ -38,7 +38,8 @@
     "logoAlt": "Promotional Sourcing.eu",
     "supplierAds": "Sponsored products",
     "supplierSubscription": "Subscription",
-    "supplierContacts": "Sales team"
+    "supplierContacts": "Sales team",
+    "loading": "Loading page…"
   },
   "language": {
     "label": "Language",

@@ -26,8 +26,7 @@ createInertiaApp({
       .use(i18nPlugin)
       .mount(el)
   },
-  progress: {
-    // Indigo de marque (--indigo-500) : la barre de progression Inertia ne lit pas les tokens CSS.
-    color: '#4032c8',
-  },
+  // Barre de progression désactivée : le layout voile le contenu et le menu affiche un
+  // spinner sur le lien cliqué (`useNavigationLoading`).
+  progress: false,
 })
