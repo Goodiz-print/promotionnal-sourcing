@@ -13,6 +13,12 @@
       <title inertia>promotional-sourcing.eu</title>
     @end
 
+    {{-- #330 : avec le SSR, le dictionnaire n'est pas dans le HTML ; le navigateur le
+         télécharge en parallèle des scripts (URL versionnée, cache immuable). --}}
+    @if(page.ssrBody && page.props.translationsUrl)
+      <link rel="preload" href="{{ page.props.translationsUrl }}" as="fetch" crossorigin="anonymous" />
+    @end
+
     @vite(['inertia/app.ts'])
     @inertiaHead()
     @stack('dumper')

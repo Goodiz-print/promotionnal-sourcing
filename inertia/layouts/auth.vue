@@ -32,7 +32,8 @@ useFlashToasts()
 <template>
   <div class="relative flex min-h-screen flex-col overflow-clip bg-sunken">
     <GradientMesh />
-    <header class="relative z-10 flex items-center justify-between px-6 py-5 md:px-10">
+    <!-- z-20 : au-dessus de <main> (z-10), sinon il recouvre le menu des langues. -->
+    <header class="relative z-20 flex items-center justify-between px-6 py-5 md:px-10">
       <Link route="home" :params="{ locale }" class="flex items-center">
         <img
           :src="LOGO_SRC"
