@@ -11,6 +11,7 @@
 
 import { Env } from '@adonisjs/core/env'
 import { TRANSMIT_TRANSPORTS } from '#shared/types/realtime'
+import { parseQueueConcurrency, parseQueueNames } from '#shared/helpers/queue'
 
 export default await Env.create(new URL('../', import.meta.url), {
   // Node
@@ -50,6 +51,14 @@ export default await Env.create(new URL('../', import.meta.url), {
   |----------------------------------------------------------
   */
   QUEUE_DRIVER: Env.schema.enum(['redis', 'database', 'sync'] as const),
+  /*
+  | Files servies par le worker (#333), par ordre de priorité : `critical,default`
+  | ou `bulk`. Absente : les trois. Lue par `queue:serve` et `queue:health`, car
+  | la commande du conteneur ne se change que dans le Dockerfile.
+  */
+  QUEUE_NAMES: (_key: string, value?: string) => parseQueueNames(value).join(','),
+  /* Jobs exécutés en parallèle par un worker (défaut 5). */
+  QUEUE_CONCURRENCY: (_key: string, value?: string) => parseQueueConcurrency(value),
 
   /*
   |----------------------------------------------------------

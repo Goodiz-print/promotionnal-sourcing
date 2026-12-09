@@ -16,6 +16,8 @@ import {
   type NotificationType,
 } from '#shared/types/notification'
 import { useDatabase } from '#tests/utils/setup'
+import { spyMailDispatches } from '#tests/utils/queue'
+import { QUEUE_PRIORITIES } from '#shared/types/queue'
 
 interface SentReminder {
   email: string
@@ -91,6 +93,24 @@ test.group('Notifications — rappel par mail des notifications non lues (#243)'
 
     await notification.refresh()
     assert.isNotNull(notification.emailRemindedAt)
+  })
+
+  test('les rappels partent en priorité basse, derrière les mails transactionnels (#333)', async ({
+    assert,
+    cleanup,
+  }) => {
+    const admin = await adminWith('fr')
+    await notificationFor(admin)
+    const dispatches = spyMailDispatches(cleanup)
+    const service = await app.container.make(NotificationReminderService)
+
+    assert.equal(await service.sendDue(DateTime.now().plus({ minutes: 31 })), 1)
+
+    assert.deepEqual(
+      dispatches.map(({ priority }) => priority),
+      [QUEUE_PRIORITIES.background]
+    )
+    assert.lengthOf(reminders(), 1)
   })
 
   test('avant la fin du délai, aucun mail ne part', async ({ assert }) => {

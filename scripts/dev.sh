@@ -50,7 +50,8 @@ echo "▶ Migrations"
 node ace migration:run
 
 echo "▶ Worker de la queue"
-node ace queue:work &
+# Les trois files, par priorité : sans --queue, queue:work ne lit que `default` (#333).
+node ace queue:work --queue=critical,default,bulk &
 pids+=($!)
 
 port="$(grep -E '^PORT=' .env | tail -1 | cut -d= -f2)"

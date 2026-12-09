@@ -1,5 +1,6 @@
 import { Job } from '@adonisjs/queue'
 import type { JobOptions } from '@adonisjs/queue/types'
+import { QUEUES } from '#shared/types/queue'
 import logger from '@adonisjs/core/services/logger'
 import app from '@adonisjs/core/services/app'
 import type { TranslatableEntity } from '#shared/types/ai'
@@ -23,7 +24,9 @@ interface TranslationBackfillPayload {
  */
 export default class TranslationBackfillJob extends Job<TranslationBackfillPayload> {
   static options: JobOptions = {
-    queue: 'default',
+    queue: QUEUES.bulk,
+    // Pas de timeout : parcourt tout le catalogue, durée non bornée.
+    timeout: 0,
     maxRetries: 0,
   }
 

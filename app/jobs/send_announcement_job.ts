@@ -1,6 +1,7 @@
 import { inject } from '@adonisjs/core'
 import { Job, exponentialBackoff } from '@adonisjs/queue'
 import type { JobOptions } from '@adonisjs/queue/types'
+import { QUEUES } from '#shared/types/queue'
 import logger from '@adonisjs/core/services/logger'
 import AnnouncementDispatcher from '#services/announcement_dispatcher'
 import type { SendAnnouncementPayload } from '#shared/types/announcement'
@@ -14,7 +15,9 @@ import type { SendAnnouncementPayload } from '#shared/types/announcement'
 @inject()
 export default class SendAnnouncementJob extends Job<SendAnnouncementPayload> {
   static options: JobOptions = {
-    queue: 'default',
+    queue: QUEUES.critical,
+    // Timeout : met en file un mail par destinataire (milliers).
+    timeout: '30m',
     retry: {
       maxRetries: 3,
       backoff: exponentialBackoff({ baseDelay: '30s', maxDelay: '10m' }),

@@ -133,27 +133,49 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  # Deux workers, comme sur Clever Cloud (#333, docs/queue.md) : même image,
+  # files et concurrence lues dans QUEUE_NAMES / QUEUE_CONCURRENCY par
+  # `queue:serve`. Chaque healthcheck ne juge que les files de son worker.
   worker:
     build:
       context: .
       target: runtime
     image: promotionnal-sourcing:local
     profiles: [app]
-    command: ['node', 'ace', 'queue:work']
+    command: ['node', 'ace', 'queue:serve']
     env_file: .env.compose
-    environment: *app-env
-    healthcheck:
-      # Backlog en retard ou jobs figés : sortie 1 (cf. docs/queue.md).
+    environment: &worker-env
+      <<: *app-env
+      QUEUE_NAMES: critical,default
+      QUEUE_CONCURRENCY: '10'
+    # Backlog en retard ou jobs figés sur ses files : sortie 1 (cf. docs/queue.md).
+    healthcheck: &worker-healthcheck
       test: ['CMD', 'node', 'ace', 'queue:health']
       interval: 60s
       timeout: 30s
       start_period: 60s
       retries: 3
-    depends_on:
+    depends_on: &worker-depends
       migrate:
         condition: service_completed_successfully
       meilisearch:
         condition: service_healthy
+    restart: unless-stopped
+
+  worker-bulk:
+    build:
+      context: .
+      target: runtime
+    image: promotionnal-sourcing:local
+    profiles: [app]
+    command: ['node', 'ace', 'queue:serve']
+    env_file: .env.compose
+    environment:
+      <<: *worker-env
+      QUEUE_NAMES: bulk
+      QUEUE_CONCURRENCY: '3'
+    healthcheck: *worker-healthcheck
+    depends_on: *worker-depends
     restart: unless-stopped
 
 volumes:

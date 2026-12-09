@@ -1,6 +1,8 @@
 import { test } from '@japa/runner'
 import db from '@adonisjs/lucid/services/db'
+import ace from '@adonisjs/core/services/ace'
 import env from '#start/env'
+import QueueHealth from '../../commands/queue_health.js'
 import HealthService from '#services/health_service'
 import {
   QUEUE_DEFAULT_PRIORITY,
@@ -111,5 +113,85 @@ test.group('Sonde de santé de la queue', (group) => {
 
     assert.isTrue(report.ok)
     assert.isNull(report.oldestPendingAgeMs)
+  })
+})
+
+test.group('Sonde de santé de la queue — par file (#333)', (group) => {
+  useDatabase(group)
+
+  group.each.setup(() => {
+    const initial = env.get('QUEUE_NAMES')
+    return () => env.set('QUEUE_NAMES', initial)
+  })
+
+  test('chaque file est jugée avec ses seuils', async ({ assert }) => {
+    const now = Date.now()
+    const tenMinutesAgo = now - 10 * 60_000
+    const twoHoursAgo = now - 2 * 3_600_000
+    await db.table('queue_jobs').insert([
+      // 10 min : en retard pour critical (5 min), pas pour default (15 min).
+      job('mail', { queue: 'critical', status: 'pending', execute_at: tenMinutesAgo }),
+      job('index', { queue: 'default', status: 'pending', execute_at: tenMinutesAgo }),
+      // Backlog de 2 h pendant un import : normal sur bulk. L'import, actif depuis
+      // longtemps, a un bail renouvelé par son worker (`acquired_at` récent).
+      job('import', { queue: 'bulk', status: 'active', acquired_at: now - 60_000 }),
+      job('variant', { queue: 'bulk', status: 'pending', execute_at: twoHoursAgo }),
+      // Bail non renouvelé depuis 40 min : worker bulk mort.
+      job('orphan', { queue: 'bulk', status: 'active', acquired_at: now - 40 * 60_000 }),
+    ])
+
+    const report = await new HealthService().queueReport(new Date(now))
+
+    assert.isFalse(report.ok)
+    assert.deepEqual(
+      report.queues.map(({ queue, ok, pendingOverdue, stuckActive }) => ({
+        queue,
+        ok,
+        pendingOverdue,
+        stuckActive,
+      })),
+      [
+        { queue: 'critical', ok: false, pendingOverdue: 1, stuckActive: 0 },
+        { queue: 'default', ok: true, pendingOverdue: 0, stuckActive: 0 },
+        { queue: 'bulk', ok: false, pendingOverdue: 0, stuckActive: 1 },
+      ]
+    )
+    assert.equal(report.oldestPendingAgeMs, 10 * 60_000)
+  })
+
+  test('restreint aux files demandées', async ({ assert }) => {
+    const now = Date.now()
+    await db
+      .table('queue_jobs')
+      .insert(job('mail', { queue: 'critical', status: 'pending', execute_at: now - 3_600_000 }))
+
+    const report = await new HealthService().queueReport(new Date(now), ['bulk'])
+
+    assert.isTrue(report.ok)
+    assert.deepEqual(
+      report.queues.map(({ queue }) => queue),
+      ['bulk']
+    )
+  })
+
+  test('queue:health ne juge que les files du worker (QUEUE_NAMES)', async ({ assert }) => {
+    ace.ui.switchMode('raw')
+    await db
+      .table('queue_jobs')
+      .insert(
+        job('mail', { queue: 'critical', status: 'pending', execute_at: Date.now() - 3_600_000 })
+      )
+
+    env.set('QUEUE_NAMES', 'bulk')
+    const bulkWorker = await ace.create(QueueHealth, [])
+    await bulkWorker.exec()
+
+    env.set('QUEUE_NAMES', 'critical,default')
+    const mainWorker = await ace.create(QueueHealth, [])
+    await mainWorker.exec()
+    ace.ui.switchMode('normal')
+
+    assert.equal(bulkWorker.exitCode, 0)
+    assert.equal(mainWorker.exitCode, 1)
   })
 })

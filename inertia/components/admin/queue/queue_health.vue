@@ -5,13 +5,15 @@ import { useI18n } from '~/i18n'
 import { urlFor } from '~/client'
 import { useTradeFormat } from '~/composables/use_trade_format'
 import BaseAlert from '~/components/base/base_alert.vue'
+import BaseBadge from '~/components/base/base_badge.vue'
 import BaseSection from '~/components/base/base_section.vue'
 import { QUEUE_THRESHOLDS, type QueueHealthReport } from '#shared/types/health'
+import { queueHealthThresholds } from '#shared/helpers/queue'
 import type { QueueJobStatus } from '#shared/types/admin_queue'
 
 /**
  * Rapport de santé de la queue (`HealthService.queueReport`, mêmes seuils que
- * `queue:health`) et effectifs par état. Sert l'écran de supervision et le
+ * `queue:health`), détail par file avec son seuil de retard (#333) et effectifs par état. Sert l'écran de supervision et le
  * tableau de bord (`linked` : lien vers l'écran de supervision).
  */
 const props = defineProps<{
@@ -32,9 +34,7 @@ const figures = computed(() => [
   {
     key: 'pendingOverdue',
     value: props.health.pendingOverdue,
-    hint: t('admin.queue.health.pendingOverdueHint', {
-      minutes: QUEUE_THRESHOLDS.pendingOverdueMs / 60_000,
-    }),
+    hint: t('admin.queue.health.pendingOverdueHint'),
   },
   { key: 'oldestPending', value: oldest.value, hint: undefined },
   {
@@ -46,6 +46,17 @@ const figures = computed(() => [
   },
   { key: 'failedLast24h', value: props.health.failedLast24h, hint: undefined },
 ])
+
+const byQueue = computed(() =>
+  props.health.queues.map((queue) => ({
+    ...queue,
+    line: t('admin.queue.health.queueLine', {
+      overdue: queue.pendingOverdue,
+      stuck: queue.stuckActive,
+      threshold: minutes(queueHealthThresholds(queue.queue).pendingOverdueMs),
+    }),
+  }))
+)
 </script>
 
 <template>
@@ -72,6 +83,28 @@ const figures = computed(() => [
           <dd v-if="figure.hint" class="text-caption text-text-muted">{{ figure.hint }}</dd>
         </div>
       </dl>
+
+      <div
+        v-if="byQueue.length > 0"
+        class="flex flex-col gap-2 border-t border-hairline pt-4 text-body-sm"
+        data-testid="queue-health-by-queue"
+      >
+        <p class="text-text-secondary">{{ t('admin.queue.health.byQueue') }}</p>
+        <ul class="flex flex-col gap-2">
+          <li
+            v-for="queue in byQueue"
+            :key="queue.queue"
+            class="flex flex-wrap items-center gap-2"
+            :data-testid="`queue-health-${queue.queue}`"
+          >
+            <code class="font-semibold text-text-primary">{{ queue.queue }}</code>
+            <BaseBadge :tone="queue.ok ? 'success' : 'danger'">
+              {{ t(queue.ok ? 'admin.queue.health.queueOk' : 'admin.queue.health.queueKo') }}
+            </BaseBadge>
+            <span class="text-text-secondary">{{ queue.line }}</span>
+          </li>
+        </ul>
+      </div>
 
       <dl
         v-if="counts"

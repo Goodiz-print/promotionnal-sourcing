@@ -1,6 +1,7 @@
 import { inject } from '@adonisjs/core'
 import { Job } from '@adonisjs/queue'
 import type { JobOptions } from '@adonisjs/queue/types'
+import { QUEUES } from '#shared/types/queue'
 import logger from '@adonisjs/core/services/logger'
 import aiConfig from '#config/ai'
 import { TranslationRefusedError } from '#exceptions/ai_errors'
@@ -30,7 +31,9 @@ interface TranslateEntityPayload {
 @inject()
 export default class TranslateEntityJob extends Job<TranslateEntityPayload> {
   static options: JobOptions = {
-    queue: 'default',
+    queue: QUEUES.bulk,
+    // Timeout : un appel LLM pour toutes les langues cibles.
+    timeout: '5m',
     maxRetries: 3,
   }
 

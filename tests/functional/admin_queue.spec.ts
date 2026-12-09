@@ -7,6 +7,7 @@ import type { AdminQueueJobRow, AdminQueueOverview } from '#shared/types/admin_q
 import {
   QUEUE_DEFAULT_PRIORITY,
   QUEUE_PRIORITY_SCORE_MULTIPLIER,
+  QUEUE_HEALTH_THRESHOLDS,
   QUEUE_THRESHOLDS,
 } from '#shared/types/health'
 
@@ -102,6 +103,40 @@ test.group('Queue — administration', (group) => {
     assert.equal(byId.failed.error, 'boom')
     assert.isTrue(byId.failed.retryable)
     assert.equal(byId.failed.name, 'SendMailJob')
+  })
+
+  test('retard et blocage sont jugés avec les seuils de la file du job (#333)', async ({
+    client,
+    assert,
+  }) => {
+    const admin = await UserFactory.apply('platformAdmin').create()
+    const now = Date.now()
+    const tenMinutesAgo = now - 10 * 60_000
+    const twoHoursAgo = now - 2 * 3_600_000
+    await db.table('queue_jobs').multiInsert([
+      job('mail', { queue: 'critical', status: 'delayed', execute_at: tenMinutesAgo }),
+      job('index', { queue: 'default', status: 'delayed', execute_at: tenMinutesAgo }),
+      job('variant', { queue: 'bulk', status: 'delayed', execute_at: twoHoursAgo }),
+      job('orphan', {
+        queue: 'bulk',
+        status: 'active',
+        score: null,
+        acquired_at: now - QUEUE_HEALTH_THRESHOLDS.bulk.activeStuckMs - 60_000,
+      }),
+    ])
+
+    const response = await client.get('/fr/admin/queue').withInertia().loginAs(admin)
+    const { data } = response.inertiaProps.jobs as { data: AdminQueueJobRow[] }
+    const byId = Object.fromEntries(data.map((row) => [row.id, row]))
+
+    assert.isTrue(byId.mail.overdue)
+    assert.isFalse(byId.index.overdue)
+    assert.isFalse(byId.variant.overdue)
+    assert.isTrue(byId.orphan.stuck)
+
+    const stuck = await client.get('/fr/admin/queue?status=stuck').withInertia().loginAs(admin)
+    const stuckIds = (stuck.inertiaProps.jobs as { data: AdminQueueJobRow[] }).data.map((r) => r.id)
+    assert.deepEqual(stuckIds, ['orphan'])
   })
 
   test('filtre par état, par job bloqué et par nom', async ({ client, assert }) => {

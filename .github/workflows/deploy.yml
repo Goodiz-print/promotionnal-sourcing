@@ -1,7 +1,7 @@
 name: Deploy
 
 # Déploie une image déjà construite sur un environnement Clever Cloud :
-# migrations, puis web, puis worker (ADR 0005, docs/deploiement.md).
+# migrations, puis web, puis workers (ADR 0005, docs/deploiement.md).
 # Appelé par docker.yml (staging) et release.yml (production).
 
 on:
@@ -45,6 +45,7 @@ jobs:
       VERSION: ${{ inputs.version }}
       APP_WEB: ${{ vars.CLEVER_APP_WEB }}
       APP_WORKER: ${{ vars.CLEVER_APP_WORKER }}
+      APP_WORKER_BULK: ${{ vars.CLEVER_APP_WORKER_BULK }}
       APP_URL: ${{ vars.APP_URL }}
     steps:
       - uses: actions/checkout@v7
@@ -65,8 +66,16 @@ jobs:
       - name: Déployer le web
         run: scripts/deploy/clever_push.sh --app "$APP_WEB" --role web --image "$IMAGE"
 
-      - name: Déployer le worker
+      - name: Déployer le worker (critical, default)
         run: scripts/deploy/clever_push.sh --app "$APP_WORKER" --role worker --image "$IMAGE"
+
+      # Worker de la file `bulk` (#333) : même image, QUEUE_NAMES=bulk posée sur
+      # l'application par clever_provision.sh. Tant que l'environnement n'est pas
+      # re-provisionné, cette variable est vide et le worker principal, sans
+      # QUEUE_NAMES, sert les trois files.
+      - name: Déployer le worker bulk
+        if: vars.CLEVER_APP_WORKER_BULK != ''
+        run: scripts/deploy/clever_push.sh --app "$APP_WORKER_BULK" --role worker --image "$IMAGE"
 
       # /health doit répondre ET annoncer la version déployée : pendant la bascule,
       # l'ancienne version peut encore servir.

@@ -10,6 +10,8 @@ import AnnouncementNotification from '#mails/announcement_notification'
 import AdminAuditLog from '#models/admin_audit_log'
 import Notification from '#models/notification'
 import AnnouncementDispatcher from '#services/announcement_dispatcher'
+import { spyMailDispatches } from '#tests/utils/queue'
+import { QUEUE_PRIORITIES } from '#shared/types/queue'
 import { createMember } from '#tests/utils/organizations'
 import { useDatabase } from '#tests/utils/setup'
 import type User from '#models/user'
@@ -216,6 +218,27 @@ test.group('Annonces — administration', (group) => {
       fakeMailer.mails.sent((m) => m.message.hasTo(member.email)),
       1
     )
+  })
+
+  test('les mails d’annonce partent en priorité basse, derrière les mails transactionnels', async ({
+    client,
+    assert,
+    cleanup,
+  }) => {
+    const admin = await UserFactory.apply('platformAdmin').create()
+    await UserFactory.create()
+    await post(client, admin, { ...VALID, channels: ['email'] })
+    const stored = await db.from('announcements').first()
+    // Reprise de la distribution, comme après un échec en cours de route.
+    await db.from('announcements').where('id', stored.id).update({ status: 'sending' })
+
+    const dispatches = spyMailDispatches(cleanup)
+
+    const dispatcher = await app.container.make(AnnouncementDispatcher)
+    await dispatcher.deliver(stored.id)
+
+    assert.isNotEmpty(dispatches)
+    assert.isTrue(dispatches.every(({ priority }) => priority === QUEUE_PRIORITIES.background))
   })
 
   test('un envoi identique rejoué est ignoré (double clic)', async ({ client, assert }) => {

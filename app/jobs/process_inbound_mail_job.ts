@@ -1,5 +1,6 @@
 import { Job, exponentialBackoff } from '@adonisjs/queue'
 import type { JobOptions } from '@adonisjs/queue/types'
+import { QUEUES } from '#shared/types/queue'
 import logger from '@adonisjs/core/services/logger'
 import app from '@adonisjs/core/services/app'
 import emitter from '@adonisjs/core/services/emitter'
@@ -21,7 +22,9 @@ import type { ProcessInboundMailPayload } from '#shared/types/inbound_mail'
  */
 export default class ProcessInboundMailJob extends Job<ProcessInboundMailPayload> {
   static options: JobOptions = {
-    queue: 'default',
+    queue: QUEUES.critical,
+    // Timeout : API du prestataire + Cellar.
+    timeout: '5m',
     retry: {
       maxRetries: 5,
       backoff: exponentialBackoff({ baseDelay: '30s', maxDelay: '15m' }),

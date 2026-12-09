@@ -1,6 +1,7 @@
 import { inject } from '@adonisjs/core'
 import { Job, exponentialBackoff } from '@adonisjs/queue'
 import type { JobOptions } from '@adonisjs/queue/types'
+import { QUEUES } from '#shared/types/queue'
 import type { BaseMail } from '@adonisjs/mail'
 import mail from '@adonisjs/mail/services/main'
 import logger from '@adonisjs/core/services/logger'
@@ -55,7 +56,9 @@ import { MAIL_KINDS, type SendMailPayload } from '#shared/types/mail'
 @inject()
 export default class SendMailJob extends Job<SendMailPayload> {
   static options: JobOptions = {
-    queue: 'default',
+    queue: QUEUES.critical,
+    // Timeout : SMTP : au-delà des timeouts du transport.
+    timeout: '10m',
     retry: {
       maxRetries: 5,
       backoff: exponentialBackoff({ baseDelay: '30s', maxDelay: '15m' }),

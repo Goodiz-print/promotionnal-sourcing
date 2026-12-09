@@ -1,5 +1,6 @@
 import { Job } from '@adonisjs/queue'
 import type { JobOptions } from '@adonisjs/queue/types'
+import { QUEUES } from '#shared/types/queue'
 import logger from '@adonisjs/core/services/logger'
 import app from '@adonisjs/core/services/app'
 import { ImageEmbeddingFailedError } from '#exceptions/image_search_errors'
@@ -25,7 +26,9 @@ interface EmbedProductImagesPayload {
  */
 export default class EmbedProductImagesJob extends Job<EmbedProductImagesPayload> {
   static options: JobOptions = {
-    queue: 'default',
+    queue: QUEUES.bulk,
+    // Timeout : fournisseur d'embeddings d'image + Meilisearch.
+    timeout: '5m',
     maxRetries: 5,
   }
 

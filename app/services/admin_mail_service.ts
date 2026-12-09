@@ -3,6 +3,7 @@ import logger from '@adonisjs/core/services/logger'
 import db from '@adonisjs/lucid/services/db'
 import { DateTime } from 'luxon'
 import SendMailJob from '#jobs/send_mail_job'
+import { QUEUE_PRIORITIES } from '#shared/types/queue'
 import AdminAuditService from '#services/admin_audit_service'
 import { AdminMailNotFoundException } from '#exceptions/admin_errors'
 import {
@@ -253,10 +254,13 @@ export default class AdminMailService {
 
     if (batch.length === 0) return single ? null : { requeued: 0, failed: 0, skipped }
 
+    // Un rejeu groupé (jusqu'à MAIL_BULK_RETRY_LIMIT mails) passe derrière les
+    // mails transactionnels ; un rejeu unitaire garde la priorité normale (#333).
+    const priority = single ? QUEUE_PRIORITIES.normal : QUEUE_PRIORITIES.background
     let failed = 0
     for (const entry of batch) {
       try {
-        await SendMailJob.dispatch(entry.payload)
+        await SendMailJob.dispatch(entry.payload).priority(priority)
       } catch (error) {
         failed += 1
         logger.error({ err: error, mailDeliveryId: entry.id }, 'admin mail retry: dispatch failed')

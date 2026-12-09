@@ -4,12 +4,12 @@
 
 ## Environnements
 
-| Environnement | Applications                           | PostgreSQL             | Cellar                    | Meilisearch                        | Déclenchement                       |
-| ------------- | -------------------------------------- | ---------------------- | ------------------------- | ---------------------------------- | ----------------------------------- |
-| Dev (local)   | `pnpm dev:all` sur le poste            | Conteneur local        | S3Mock (`localhost:9090`) | Service `meilisearch` du compose   | Manuel                              |
-| Staging       | Docker XS (web), Docker XS (worker)    | PostgreSQL XS Small    | Bucket staging            | À choisir (ADR 0004), sinon absent | Push sur `main`, commit testé       |
-| Production    | Docker XS ×2 (web), Docker XS (worker) | PostgreSQL S Big Space | Bucket prod               | À choisir (ADR 0004)               | Tag `vX.Y.Z` + approbation manuelle |
-| Review        | Un conteneur web + worker par PR       | Base jetable           | Bucket review partagé     | Absent (recherche PostgreSQL)      | Label `review` (livraison à venir)  |
+| Environnement | Applications                                                        | PostgreSQL             | Cellar                    | Meilisearch                        | Déclenchement                       |
+| ------------- | ------------------------------------------------------------------- | ---------------------- | ------------------------- | ---------------------------------- | ----------------------------------- |
+| Dev (local)   | `pnpm dev:all` sur le poste                                         | Conteneur local        | S3Mock (`localhost:9090`) | Service `meilisearch` du compose   | Manuel                              |
+| Staging       | Docker XS (web), Docker XS (worker), Docker XS (worker bulk)        | PostgreSQL XS Small    | Bucket staging            | À choisir (ADR 0004), sinon absent | Push sur `main`, commit testé       |
+| Production    | Docker XS ×2 (web), Docker XS (worker), Docker S ×1-2 (worker bulk) | PostgreSQL S Big Space | Bucket prod               | À choisir (ADR 0004)               | Tag `vX.Y.Z` + approbation manuelle |
+| Review        | Un conteneur web + worker par PR                                    | Base jetable           | Bucket review partagé     | Absent (recherche PostgreSQL)      | Label `review` (livraison à venir)  |
 
 Tous les environnements vivent dans la même organisation Clever, « Promotional Sourcing » ; les ressources se distinguent par leur préfixe (`ps-staging-…`, `ps-prod-…`). Les paramètres de chaque environnement (tailles, plans, domaine) sont dans `scripts/deploy/environments/`.
 
@@ -18,7 +18,7 @@ Tous les environnements vivent dans la même organisation Clever, « Promotional
 - **Staging** : déploiement automatique à chaque push sur `main` (`.github/workflows/docker.yml`, actif quand la variable de dépôt `DEPLOY_STAGING` vaut `true`), une fois le commit testé (voir « Pas de CI rejouée sur main » ci-dessous). Les runs passent un par un, dans l'ordre des merges. Si trois merges s'enchaînent, le run du milieu est annulé : son commit n'a pas d'image, il faut relancer ce run avant de le taguer.
 - **Prod** : déploiement uniquement sur un tag `vX.Y.Z`, après approbation manuelle (environnement GitHub `production`, `.github/workflows/release.yml`).
 - **Une image par commit** : construite une fois par `docker.yml` sur `main`, poussée sur GHCR et taguée au SHA. La prod réutilise cette image, sans rebuild.
-- **Migrations avant redémarrage**, par la CI. Ordre : migrations, web, worker.
+- **Migrations avant redémarrage**, par la CI. Ordre : migrations, web, worker, worker bulk.
 
 ## Pas de CI rejouée sur main
 
@@ -43,7 +43,7 @@ Clever Cloud ne déploie pas une image : une application Docker reconstruit le `
 FROM ghcr.io/goodiz-print/promotionnal-sourcing@sha256:<digest>
 ENV PORT=8080 HOST=0.0.0.0
 
-# worker
+# worker et worker bulk (files choisies par QUEUE_NAMES sur l'application)
 FROM ghcr.io/goodiz-print/promotionnal-sourcing@sha256:<digest>
 ENV PORT=8080 HOST=0.0.0.0
 CMD ["node", "ace", "queue:serve"]
@@ -86,6 +86,7 @@ Sur Clever Cloud, chaque processus est une application Docker distincte, qui re�
 
 - **Web** : commande par défaut de l'image (`node bin/server.js`), sur `HOST=0.0.0.0`, `PORT=8080`.
 - **Worker** : `node ace queue:serve`, soit `queue:work` plus une sonde HTTP `GET /health` sur `PORT`. Clever Cloud exige qu'un conteneur écoute en HTTP, et sa commande ne se change que dans le `Dockerfile`. La sonde ne dit que « le processus tourne » : un backlog ne doit pas faire échouer un déploiement (`node ace queue:health` reste la sonde métier, voir `docs/queue.md`). Les mails, les purges Cellar et la génération des miniatures dépendent du worker.
+- **Deux workers** (#333, `docs/queue.md`) : `<préfixe>-worker` (`QUEUE_NAMES=critical,default`, concurrence 10, XS) et `<préfixe>-worker-bulk` (`QUEUE_NAMES=bulk`, concurrence 3, autoscaling Clever entre `WORKER_BULK_MIN_INSTANCES` et `WORKER_BULK_MAX_INSTANCES`). Un import ne retarde plus les mails, et la capacité s'ajoute seulement sur `bulk`. Variables posées par `clever_provision.sh`, tailles dans `scripts/deploy/environments/*.env`.
 
 Les variables d'environnement sont définies par application sur Clever Cloud. `scripts/deploy/clever_provision.sh` recopie les identifiants des add-ons sous les noms attendus par `start/env.ts` : `POSTGRESQL_ADDON_*` vers `DB_*`, `CELLAR_ADDON_*` vers `CELLAR_ENDPOINT`, `CELLAR_ACCESS_KEY_ID` et `CELLAR_SECRET_ACCESS_KEY` (voir `docs/storage.md`).
 
@@ -248,7 +249,7 @@ Utiliser un sous-domaine et un webhook distincts pour le staging et la productio
 
 ## Secrets
 
-- **Environnements GitHub** `staging` et `production` : secrets `CLEVER_TOKEN` et `CLEVER_SECRET` (un utilisateur Clever de CI), variables `CLEVER_APP_WEB`, `CLEVER_APP_WORKER` et `APP_URL`. `production` exige un relecteur.
-- **Variables Clever Cloud** : une liste par application (web, worker), jamais committée. `APP_KEY` est générée par `clever_provision.sh`, identique sur web et worker.
+- **Environnements GitHub** `staging` et `production` : secrets `CLEVER_TOKEN` et `CLEVER_SECRET` (un utilisateur Clever de CI), variables `CLEVER_APP_WEB`, `CLEVER_APP_WORKER`, `CLEVER_APP_WORKER_BULK` et `APP_URL`. Sans `CLEVER_APP_WORKER_BULK`, le déploiement saute le worker bulk. `production` exige un relecteur.
+- **Variables Clever Cloud** : une liste par application (web, worker, worker bulk), jamais committée. `APP_KEY` est générée par `clever_provision.sh`, identique sur les trois.
 - **Registre** : `CC_DOCKER_LOGIN_PASSWORD` est un jeton GitHub `read:packages`, à renouveler avant expiration (sinon les déploiements échouent au tirage de l'image).
 - `.env` local : jamais committé.

@@ -2,6 +2,7 @@ import { args, BaseCommand, flags } from '@adonisjs/core/ace'
 import type { CommandOptions } from '@adonisjs/core/types/ace'
 import { inject } from '@adonisjs/core'
 import SendMailJob from '#jobs/send_mail_job'
+import { QUEUE_PRIORITIES } from '#shared/types/queue'
 import MailDeliveryService from '#services/mail_delivery_service'
 
 /**
@@ -39,6 +40,8 @@ export default class MailRetry extends BaseCommand {
       return
     }
 
+    // --all-failed rejoue toute la dead-letter : derrière les mails transactionnels (#333).
+    const priority = this.allFailed ? QUEUE_PRIORITIES.background : QUEUE_PRIORITIES.normal
     let requeued = 0
     for (const delivery of failed) {
       if (!delivery.payload) {
@@ -46,7 +49,7 @@ export default class MailRetry extends BaseCommand {
         this.exitCode = 1
         continue
       }
-      await SendMailJob.dispatch(delivery.payload)
+      await SendMailJob.dispatch(delivery.payload).priority(priority)
       requeued += 1
       this.logger.info(`${delivery.idempotencyKey} : remis en queue`)
     }

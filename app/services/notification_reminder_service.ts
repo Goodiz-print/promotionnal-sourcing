@@ -2,6 +2,7 @@ import { inject } from '@adonisjs/core'
 import db from '@adonisjs/lucid/services/db'
 import { DateTime } from 'luxon'
 import SendMailJob from '#jobs/send_mail_job'
+import { QUEUE_PRIORITIES } from '#shared/types/queue'
 import { notificationHref } from '#transformers/notification_transformer'
 import { mailIdempotencyKey } from '#shared/helpers/mail'
 import { DEFAULT_LOCALE, type Locale } from '#shared/types/i18n'
@@ -79,7 +80,8 @@ export default class NotificationReminderService {
       let sent = 0
       for (const row of rows) {
         try {
-          await SendMailJob.dispatch(this.payloadFor(row))
+          // Rappels en masse (cron) : derrière les mails transactionnels (#333).
+          await SendMailJob.dispatch(this.payloadFor(row)).priority(QUEUE_PRIORITIES.background)
           sent++
         } catch (error) {
           logger.warn(

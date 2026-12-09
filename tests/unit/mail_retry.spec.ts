@@ -8,6 +8,8 @@ import SendMailJob from '#jobs/send_mail_job'
 import MailDeliveryService from '#services/mail_delivery_service'
 import OrganizationInvitationNotification from '#mails/organization_invitation_notification'
 import { useDatabase } from '#tests/utils/setup'
+import { spyMailDispatches } from '#tests/utils/queue'
+import { QUEUE_PRIORITIES } from '#shared/types/queue'
 import { mailIdempotencyKey } from '#shared/helpers/mail'
 import { MAIL_KINDS, type SendMailPayload } from '#shared/types/mail'
 
@@ -109,6 +111,31 @@ test.group('mail:retry', (group) => {
     assert.equal(sentCount(), 2)
     const rows = await db.from('mail_deliveries').where('status', 'failed')
     assert.lengthOf(rows, 0)
+  })
+
+  test('--all-failed rejoue en priorité basse, une clé en priorité normale (#333)', async ({
+    assert,
+    cleanup,
+  }) => {
+    const deliveries = new MailDeliveryService()
+    const a = payload('k:a')
+    const b = payload('k:b')
+    await deliveries.markFailed(a, new Error('boom'))
+    await deliveries.markFailed(b, new Error('boom'))
+    const dispatches = spyMailDispatches(cleanup)
+
+    const retryOne = await ace.create(MailRetry, [a.idempotencyKey])
+    await retryOne.exec()
+    const retryAll = await ace.create(MailRetry, ['--all-failed'])
+    await retryAll.exec()
+
+    assert.deepEqual(
+      dispatches.map(({ payload: sent, priority }) => [sent.idempotencyKey, priority]),
+      [
+        ['k:a', QUEUE_PRIORITIES.normal],
+        ['k:b', QUEUE_PRIORITIES.background],
+      ]
+    )
   })
 
   test('refuse un appel sans clé ni --all-failed, ou avec les deux', async ({ assert }) => {

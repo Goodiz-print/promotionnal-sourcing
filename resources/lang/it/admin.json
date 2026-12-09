@@ -1453,11 +1453,15 @@
       "ko": "The queue is struggling: the worker may be stopped or frozen.",
       "details": "See the queue",
       "pendingOverdue": "Overdue jobs",
-      "pendingOverdueHint": "Past due for more than {minutes} min",
+      "pendingOverdueHint": "Past due beyond their queue's threshold",
       "oldestPending": "Oldest pending",
       "stuckActive": "Stuck jobs",
       "stuckActiveHint": "Active for more than {minutes} min",
-      "failedLast24h": "Failures in 24 h"
+      "failedLast24h": "Failures in 24 h",
+      "byQueue": "By queue",
+      "queueOk": "Up to date",
+      "queueKo": "Struggling",
+      "queueLine": "{overdue} overdue · {stuck} stuck · tolerated delay: {threshold}"
     },
     "filters": {
       "status": "Status",

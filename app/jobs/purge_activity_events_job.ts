@@ -1,5 +1,6 @@
 import { Job } from '@adonisjs/queue'
 import type { JobOptions } from '@adonisjs/queue/types'
+import { QUEUES } from '#shared/types/queue'
 import logger from '@adonisjs/core/services/logger'
 import app from '@adonisjs/core/services/app'
 
@@ -13,7 +14,7 @@ import app from '@adonisjs/core/services/app'
  */
 export default class PurgeActivityEventsJob extends Job {
   static options: JobOptions = {
-    queue: 'default',
+    queue: QUEUES.default,
     maxRetries: 3,
   }
 

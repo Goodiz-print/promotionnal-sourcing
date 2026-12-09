@@ -1,7 +1,9 @@
 # syntax=docker/dockerfile:1
 
 # Image de production unique : web (`node bin/server.js`) et worker de queue
-# (`node ace queue:work`) ne diffèrent que par la commande. Cf. docs/deploiement.md.
+# (`node ace queue:serve`) ne diffèrent que par la commande. Les workers
+# `critical,default` et `bulk` ne diffèrent que par QUEUE_NAMES (docs/queue.md).
+# Cf. docs/deploiement.md.
 #
 # Node 24 LTS (package.json : engines.node >=24), pnpm épinglé comme `packageManager`.
 ARG NODE_VERSION=24.20.0
@@ -85,6 +87,6 @@ EXPOSE 3333
 ARG APP_VERSION=dev
 ENV APP_VERSION=${APP_VERSION}
 
-# Web. Worker : même image, `node ace queue:work`. Migrations : commande
+# Web. Worker : même image, `node ace queue:serve`. Migrations : commande
 # ponctuelle `node ace migration:run --force` (jamais au démarrage).
 CMD ["node", "bin/server.js"]

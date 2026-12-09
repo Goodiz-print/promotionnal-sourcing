@@ -16,6 +16,8 @@ import type {
 } from '#shared/types/mail'
 import { createMember } from '#tests/utils/organizations'
 import { useDatabase } from '#tests/utils/setup'
+import { spyMailDispatches } from '#tests/utils/queue'
+import { QUEUE_PRIORITIES } from '#shared/types/queue'
 
 /**
  * Mails d'abonnement manuel (#237) : activation, puis rappels avant la fin
@@ -118,6 +120,25 @@ test.group('Abonnements — mails d’activation et de rappel', (group) => {
       })
 
     assert.lengthOf(activations(), 2)
+  })
+
+  test('les mails d’abonnement partent en priorité basse (#333)', async ({ assert, cleanup }) => {
+    const org = await supplierWithManagers()
+    await OrganizationSubscription.create({
+      organizationId: org.id,
+      plan: 'premium',
+      status: 'active',
+      origin: 'manual',
+      startsAt: DateTime.now(),
+      endsAt: DateTime.now().plus({ months: 1 }),
+    })
+    const dispatches = spyMailDispatches(cleanup)
+    const mails = await service()
+
+    assert.equal(await mails.notifyActivations(), 1)
+
+    assert.lengthOf(dispatches, 2)
+    assert.isTrue(dispatches.every(({ priority }) => priority === QUEUE_PRIORITIES.background))
   })
 
   test('un abonnement programmé ou en ligne n’est pas annoncé', async ({ assert }) => {

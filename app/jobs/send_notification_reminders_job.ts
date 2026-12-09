@@ -1,6 +1,7 @@
 import { inject } from '@adonisjs/core'
 import { Job } from '@adonisjs/queue'
 import type { JobOptions } from '@adonisjs/queue/types'
+import { QUEUES } from '#shared/types/queue'
 import logger from '@adonisjs/core/services/logger'
 import NotificationReminderService from '#services/notification_reminder_service'
 
@@ -12,7 +13,7 @@ import NotificationReminderService from '#services/notification_reminder_service
 @inject()
 export default class SendNotificationRemindersJob extends Job {
   static options: JobOptions = {
-    queue: 'default',
+    queue: QUEUES.critical,
     maxRetries: 3,
   }
 
