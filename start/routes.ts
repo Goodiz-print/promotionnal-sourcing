@@ -40,7 +40,7 @@ import {
 } from '#start/routes/subscriptions'
 import { registerSupplierContactRoutes } from '#start/routes/supplier_contacts'
 import { registerSupplierInsightsRoutes } from '#start/routes/supplier_insights'
-import { LOCALE_ROUTE_PATTERN } from '#shared/types/i18n'
+import { DICTIONARY_VERSION_PATTERN, LOCALE_ROUTE_PATTERN } from '#shared/types/i18n'
 import { controllers } from '#generated/controllers'
 import router from '@adonisjs/core/services/router'
 import transmit from '@adonisjs/transmit/services/main'
@@ -66,12 +66,13 @@ router.post('locale', [controllers.Locale, 'update']).as('locale.update')
 /**
  * Dictionnaire de traductions d'une locale (#330), servi hors des pages Inertia
  * sous une URL versionnée (hash du contenu) gardée en cache par le navigateur.
- * Hors préfixe : l'URL porte déjà la locale.
+ * Hors préfixe. Paramètre `lang` et non `locale` : `detect_user_locale` traite
+ * `params.locale` comme le préfixe d'une page et réécrirait le cookie de langue.
  */
 router
-  .get('i18n/:locale/:version', [controllers.Translations, 'show'])
+  .get('i18n/:lang/:version', [controllers.Translations, 'show'])
   .as('translations.show')
-  .where('version', /^[a-f0-9]{16}$/)
+  .where('version', DICTIONARY_VERSION_PATTERN)
 
 registerHealthRoutes()
 registerAdWebhookRoutes()

@@ -23,6 +23,11 @@ function recordHydrationWarnings(page: Page): string[] {
   return warnings
 }
 
+/** URL de la route du dictionnaire (et non les modules Vite `/inertia/i18n/…`). */
+function isDictionaryUrl(url: URL): boolean {
+  return url.pathname.startsWith('/i18n/')
+}
+
 /** Choisit une langue dans le sélecteur du layout d'authentification. */
 async function switchLanguage(page: Page, current: string, language: string): Promise<void> {
   await button(page, current).click()
@@ -92,5 +97,41 @@ test.group('Traductions — changement de langue après navigation', (group) => 
     assert.match(requests[0], /^\/i18n\/fr\/[a-f0-9]{16}$/)
     // Le dictionnaire chargé à part produit le même rendu que le SSR.
     assert.deepEqual(hydrationWarnings, [])
+  })
+
+  test('dictionnaire indisponible au chargement : les textes reviennent après montage', async ({
+    browserContext,
+    visit,
+  }) => {
+    // Les deux essais du navigateur échouent ; le rechargement partiel Inertia
+    // (prop `translations`) passe par la page, pas par cette route.
+    await browserContext.route(isDictionaryUrl, (route) => route.abort())
+    const page = await visit('/fr/login')
+
+    await page.assertTextContains('h1', 'Connexion')
+    await page.assertExists(page.getByRole('button', { name: 'Se connecter' }))
+  })
+
+  test('version périmée : un seul rechargement du document, puis textes à jour', async ({
+    browserContext,
+    visit,
+    assert,
+  }) => {
+    // Simule un déploiement entre le HTML et le dictionnaire : la première requête
+    // est redirigée vers la version « courante » (même URL, autre adresse).
+    let redirected = false
+    await browserContext.route(isDictionaryUrl, (route) => {
+      if (redirected) return route.continue()
+      redirected = true
+      return route.fulfill({ status: 302, headers: { location: `${route.request().url()}?v=new` } })
+    })
+    const documents: string[] = []
+    browserContext.on('request', (request) => {
+      if (request.resourceType() === 'document') documents.push(request.url())
+    })
+
+    const page = await visit('/fr/login')
+    await page.assertTextContains('h1', 'Connexion')
+    assert.lengthOf(documents, 2)
   })
 })

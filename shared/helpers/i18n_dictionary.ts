@@ -84,3 +84,20 @@ export function withoutTranslations<P extends PageWithProps>(
 export function withTranslations<P extends PageWithProps>(page: P, translations: Translations): P {
   return { ...page, props: { ...page.props, [TRANSLATIONS_PROP]: translations } }
 }
+
+/** La page porte-t-elle déjà son dictionnaire ? */
+export function hasTranslations(page: PageWithProps): boolean {
+  return page.props[TRANSLATIONS_PROP] !== undefined
+}
+
+/**
+ * Faut-il recharger le document pour un dictionnaire périmé ? Une seule fois par
+ * URL demandée : si le HTML rechargé réclame encore la même version (déploiement
+ * en cours, ancienne instance), on garde le dictionnaire courant au lieu de boucler.
+ */
+export function shouldReloadForStaleDictionary(
+  lastReloadedUrl: string | null,
+  requestedUrl: string
+): boolean {
+  return lastReloadedUrl !== requestedUrl
+}

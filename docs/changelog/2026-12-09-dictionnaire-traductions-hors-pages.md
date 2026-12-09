@@ -10,12 +10,15 @@ réponse Inertia.
   partiels `only: [...]`, ni sur une navigation où le navigateur détient déjà le
   dictionnaire de la même langue ; il l'est au changement de langue.
 - **Nouveau prop partagé `translationsUrl`** : URL versionnée du dictionnaire.
-- **Nouvelle route `GET /i18n/:locale/:version`** (`translations.show`, hors préfixe de
+- **Nouvelle route `GET /i18n/:lang/:version`** (`translations.show`, hors préfixe de
   locale) : dictionnaire JSON, `Cache-Control: private, max-age=31536000, immutable` ;
   version périmée → redirection 302 vers la version courante ; locale inconnue → 404.
 - **HTML initial** : le SSR rend avec le dictionnaire mais ne le sérialise plus dans
   le `data-page` ; le layout le précharge et `inertia/app.ts` le charge avant
   l'hydratation.
+- **Cas dégradés** : dictionnaire indisponible → l'application monte puis le redemande
+  par un rechargement partiel ; version périmée (déploiement) → un seul rechargement du
+  document (garde `sessionStorage`).
 - **Cache serveur** : `TranslationDictionaryService` (singleton) calcule une fois par
   process le dictionnaire de chaque locale (filtre `emails.*`, repli anglais) et sa
   version (hash du contenu).

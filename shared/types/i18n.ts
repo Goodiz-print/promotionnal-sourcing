@@ -181,6 +181,30 @@ export interface ClientDictionary {
   messages: Translations
 }
 
+/** Longueur de la version d'un dictionnaire : 16 caractères hexadécimaux (64 bits). */
+export const DICTIONARY_VERSION_LENGTH = 16
+
+/** Forme d'une version de dictionnaire : contrainte de la route `translations.show`. */
+export const DICTIONARY_VERSION_PATTERN = new RegExp(`^[a-f0-9]{${DICTIONARY_VERSION_LENGTH}}$`)
+
+/**
+ * Issue du chargement du dictionnaire avant l'hydratation :
+ * - `ready` : la page porte son dictionnaire (ou n'en attend pas) ;
+ * - `stale` : la page demandait une version périmée (déploiement entre le HTML et
+ *   le chargement) ; le dictionnaire reçu est le courant, différent du rendu SSR ;
+ * - `missing` : le chargement a échoué, la page s'hydrate sans dictionnaire.
+ */
+export type InitialTranslationsStatus = 'ready' | 'stale' | 'missing'
+
+/** Page initiale après chargement de son dictionnaire. */
+export interface InitialTranslationsResult<P> {
+  page: P
+  status: InitialTranslationsStatus
+}
+
+/** Clé `sessionStorage` du dernier rechargement dû à un dictionnaire périmé. */
+export const STALE_DICTIONARY_RELOAD_KEY = 'i18n:stale-dictionary-reload'
+
 /** Nom du prop partagé qui porte le dictionnaire (prop Inertia `once`). */
 export const TRANSLATIONS_PROP = 'translations'
 

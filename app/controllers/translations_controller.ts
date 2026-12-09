@@ -13,15 +13,17 @@ export default class TranslationsController {
   constructor(private dictionaries: TranslationDictionaryService) {}
 
   async show({ params, response }: HttpContext) {
-    if (!isSupportedLocale(params.locale)) {
+    const locale = params.lang
+    if (!isSupportedLocale(locale)) {
       return response.notFound({ message: 'Unknown locale' })
     }
 
-    const dictionary = this.dictionaries.for(params.locale)
+    const dictionary = this.dictionaries.for(locale)
     // Version périmée (page ouverte avant un déploiement) : on renvoie vers la
-    // version courante plutôt que de servir un contenu sous une URL immuable fausse.
+    // version courante ; le navigateur, qui voit la redirection, recharge le
+    // document pour retrouver un HTML de la même version (cf. initial_translations).
     if (params.version !== dictionary.version) {
-      return response.redirect(this.dictionaries.urlFor(params.locale))
+      return response.redirect(this.dictionaries.urlFor(locale))
     }
 
     response.header('Cache-Control', DICTIONARY_CACHE_CONTROL)

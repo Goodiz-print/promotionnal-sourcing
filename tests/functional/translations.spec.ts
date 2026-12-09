@@ -129,6 +129,17 @@ test.group('Dictionnaire de traductions — GET /i18n/:locale/:version (#330)', 
     assert.deepEqual(response.body(), en.messages)
   })
 
+  test('ne réécrit pas le cookie de langue (paramètre `lang`, pas `locale`)', async ({
+    client,
+    assert,
+  }) => {
+    const en = await dictionaryOf('en')
+    const response = await client.get(en.url)
+
+    response.assertStatus(200)
+    assert.notProperty(response.cookies(), 'locale')
+  })
+
   test('une version périmée redirige vers la version courante', async ({ client }) => {
     const fr = await dictionaryOf('fr')
     const response = await client.get('/i18n/fr/0000000000000000').redirects(0)

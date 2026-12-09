@@ -1,6 +1,17 @@
 import type { usePage } from '@inertiajs/vue3'
-import { TRANSLATIONS_PROP, type Translations } from '#shared/types/i18n'
-import { withTranslations, type PageWithProps } from '#shared/helpers/i18n_dictionary'
+import { router } from '@inertiajs/vue3'
+import {
+  STALE_DICTIONARY_RELOAD_KEY,
+  TRANSLATIONS_PROP,
+  type InitialTranslationsResult,
+  type Translations,
+} from '#shared/types/i18n'
+import {
+  hasTranslations,
+  shouldReloadForStaleDictionary,
+  withTranslations,
+  type PageWithProps,
+} from '#shared/helpers/i18n_dictionary'
 
 /**
  * Amorçage navigateur du dictionnaire (#330).
@@ -16,7 +27,15 @@ import { withTranslations, type PageWithProps } from '#shared/helpers/i18n_dicti
  */
 
 /** Sous-ensemble de `fetch` utilisé, remplaçable en test. */
-export type DictionaryFetcher = (url: string) => Promise<Pick<Response, 'ok' | 'json'>>
+export type DictionaryFetcher = (
+  url: string
+) => Promise<Pick<Response, 'ok' | 'json' | 'redirected'>>
+
+/** Dictionnaire reçu ; `redirected` : la version demandée était périmée. */
+interface FetchedDictionary {
+  messages: Translations
+  redirected: boolean
+}
 
 /** Nombre d'essais avant d'hydrater sans dictionnaire (réseau coupé). */
 const ATTEMPTS = 2
@@ -34,12 +53,15 @@ export function readInitialPage(root: ParentNode = document, id = 'app'): Initia
  * Lecture du dictionnaire : un GET d'une ressource statique versionnée (pas une
  * mutation), d'où `fetch` et non une visite Inertia.
  */
-async function fetchDictionary(url: string, fetcher: DictionaryFetcher): Promise<Translations> {
+async function fetchDictionary(
+  url: string,
+  fetcher: DictionaryFetcher
+): Promise<FetchedDictionary> {
   const response = await fetcher(url)
   if (!response.ok) {
     throw new Error(`Dictionary request failed: ${url}`)
   }
-  return (await response.json()) as Translations
+  return { messages: (await response.json()) as Translations, redirected: response.redirected }
 }
 
 /** Essais séquentiels : le second n'a lieu que si le premier a échoué. */
@@ -47,7 +69,7 @@ async function fetchWithRetry(
   url: string,
   fetcher: DictionaryFetcher,
   attempt = 1
-): Promise<Translations | undefined> {
+): Promise<FetchedDictionary | undefined> {
   try {
     return await fetchDictionary(url, fetcher)
   } catch {
@@ -56,19 +78,69 @@ async function fetchWithRetry(
 }
 
 /**
- * Page initiale complétée par son dictionnaire. Inchangée si elle le porte déjà
- * (rendu sans SSR) ou si le chargement échoue : l'application s'hydrate quand
- * même, les clés manquantes s'affichent telles quelles.
+ * Page initiale complétée par son dictionnaire, avec l'issue du chargement
+ * (`ready`, `stale`, `missing` : cf. `InitialTranslationsStatus`). La page est
+ * inchangée si elle le porte déjà (rendu sans SSR) ou si le chargement échoue.
  */
 export async function withInitialTranslations<P extends PageWithProps>(
   page: P,
   fetcher: DictionaryFetcher = (url) => fetch(url)
-): Promise<P> {
+): Promise<InitialTranslationsResult<P>> {
   const url = page.props.translationsUrl
-  if (page.props[TRANSLATIONS_PROP] || typeof url !== 'string') {
-    return page
+  if (hasTranslations(page) || typeof url !== 'string') {
+    return { page, status: 'ready' }
   }
 
-  const translations = await fetchWithRetry(url, fetcher)
-  return translations ? withTranslations(page, translations) : page
+  const fetched = await fetchWithRetry(url, fetcher)
+  if (!fetched) {
+    return { page, status: 'missing' }
+  }
+  const status = fetched.redirected ? 'stale' : 'ready'
+  return { page: withTranslations(page, fetched.messages), status }
+}
+
+/** Accès au stockage de session : peut lever (navigation privée, stockage bloqué). */
+function readStorage(storage: Storage, key: string): string | null {
+  try {
+    return storage.getItem(key)
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Dictionnaire périmé : le HTML (rendu avec l'ancienne version) ne correspond pas
+ * au dictionnaire reçu. On recharge le document, une seule fois par URL, pour
+ * retrouver un HTML et un dictionnaire de la même version. Renvoie `true` si le
+ * rechargement est lancé (ne pas monter l'application).
+ */
+export function reloadForStaleDictionary(
+  requestedUrl: string,
+  storage: Storage = sessionStorage,
+  reload: () => void = () => window.location.reload()
+): boolean {
+  if (
+    !shouldReloadForStaleDictionary(readStorage(storage, STALE_DICTIONARY_RELOAD_KEY), requestedUrl)
+  ) {
+    return false
+  }
+  try {
+    storage.setItem(STALE_DICTIONARY_RELOAD_KEY, requestedUrl)
+  } catch {
+    // Sans stockage, pas de garde contre une boucle : on garde le dictionnaire reçu.
+    return false
+  }
+  reload()
+  return true
+}
+
+/**
+ * Dictionnaire manquant après montage (chargement en échec) : rechargement partiel
+ * du seul prop `translations` (un prop `once` demandé explicitement est toujours
+ * renvoyé), pour remplacer les clés affichées par les textes.
+ */
+export function recoverMissingTranslations(
+  reload: (options: { only: string[] }) => void = (options) => router.reload(options)
+): void {
+  reload({ only: [TRANSLATIONS_PROP] })
 }

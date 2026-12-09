@@ -1,6 +1,8 @@
 import { test } from '@japa/runner'
 import {
   buildClientDictionary,
+  hasTranslations,
+  shouldReloadForStaleDictionary,
   missingFallbackNamespaces,
   namespaceOf,
   translationsOnceKey,
@@ -10,6 +12,7 @@ import {
   withoutTranslations,
 } from '#shared/helpers/i18n_dictionary'
 import { dictionaryVersion } from '#shared/helpers/i18n_dictionary_version'
+import { DICTIONARY_VERSION_LENGTH, DICTIONARY_VERSION_PATTERN } from '#shared/types/i18n'
 
 test.group('i18n_dictionary — construction', () => {
   test('namespaceOf lit le domaine d’une clé plate', ({ assert }) => {
@@ -109,5 +112,26 @@ test.group('i18n_dictionary_version', () => {
 
   test('change dès qu’un message change', ({ assert }) => {
     assert.notEqual(dictionaryVersion({ 'a.b': '1' }), dictionaryVersion({ 'a.b': '2' }))
+  })
+})
+
+test.group('i18n_dictionary — amorçage client', () => {
+  test('hasTranslations détecte le dictionnaire dans la page', ({ assert }) => {
+    assert.isTrue(hasTranslations({ props: { translations: {} } }))
+    assert.isFalse(hasTranslations({ props: { locale: 'fr' } }))
+  })
+
+  test('shouldReloadForStaleDictionary : une seule fois par URL demandée', ({ assert }) => {
+    assert.isTrue(shouldReloadForStaleDictionary(null, '/i18n/fr/a'))
+    assert.isTrue(shouldReloadForStaleDictionary('/i18n/fr/a', '/i18n/fr/b'))
+    assert.isFalse(shouldReloadForStaleDictionary('/i18n/fr/a', '/i18n/fr/a'))
+  })
+
+  test('le motif de version accepte exactement la longueur produite', ({ assert }) => {
+    const version = dictionaryVersion({ 'a.b': 'c' })
+    assert.lengthOf(version, DICTIONARY_VERSION_LENGTH)
+    assert.isTrue(DICTIONARY_VERSION_PATTERN.test(version))
+    assert.isFalse(DICTIONARY_VERSION_PATTERN.test(`${version}0`))
+    assert.isFalse(DICTIONARY_VERSION_PATTERN.test('latest'))
   })
 })

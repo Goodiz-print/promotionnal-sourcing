@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { defineComponent } from 'vue'
+import { defineComponent, type Plugin } from 'vue'
 import { mount } from '@vue/test-utils'
 
 const FR_MESSAGES = {
@@ -12,6 +12,8 @@ const FR_MESSAGES = {
 const pageProps: { props: Record<string, unknown> } = { props: {} }
 
 vi.mock('@inertiajs/vue3', () => ({ usePage: () => pageProps }))
+
+import type { I18nPluginOptions } from '~/i18n'
 
 const { translate, useI18n, i18nPlugin } = await import('~/i18n')
 
@@ -61,7 +63,10 @@ describe('dictionnaire fourni par le SSR (#330)', () => {
     },
     template: "<p>{{ fromComposable('common.nav.login') }}|{{ t('common.nav.login') }}</p>",
   })
-  const ssrPlugin = [i18nPlugin, { translations: { 'common.nav.login': 'Log in' } }] as const
+  const ssrPlugin: [Plugin, I18nPluginOptions] = [
+    i18nPlugin,
+    { translations: { 'common.nav.login': 'Log in' } },
+  ]
 
   it('useI18n et le t() global lisent le dictionnaire du plugin hors des props', () => {
     pageProps.props = { locale: 'en' }
