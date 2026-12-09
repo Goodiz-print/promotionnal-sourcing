@@ -187,6 +187,60 @@ base PostgreSQL existante (détails : [`entites-transverses.md`](entites-transve
 - Sauvegardes quotidiennes incluses, rétention 7 jours. Restauration à un instant donné (pgBackRest) disponible sur demande, à activer si le catalogue devient critique.
 - Réplication Leader-Follower : sur demande, non prévue au lancement.
 
+## Mesurer les performances (#345)
+
+À regarder **avant** d'optimiser : ces chiffres servent à prioriser les issues de perf.
+
+### Durée des requêtes HTTP
+
+Le middleware `RequestTimingMiddleware` (premier de `server.use`, `start/kernel.ts`) logue chaque requête routée avec le logger Adonis, en JSON sur la sortie standard en production :
+
+```text
+{"level":30,"request_id":"…","method":"GET","route":"products.show","status":200,"durationMs":182.4,"msg":"http request"}
+```
+
+- `route` est le **nom** de la route (à défaut son motif, `/__transmit/events`), jamais l'URL : les requêtes d'une même page se regroupent, sans identifiant ni querystring dans les logs. `null` pour une requête qui n'a atteint aucune route (fichier statique, 404).
+- Niveau `info` (`"level":30`) sous le seuil, `warn` (`"level":40`) à partir de **`HTTP_SLOW_REQUEST_MS`** (défaut 1000 ms). Les fichiers statiques ne sont logués que s'ils dépassent le seuil.
+- Les lignes `info` n'apparaissent qu'avec `LOG_LEVEL=info` (ou plus bavard) ; les `warn` restent visibles avec `LOG_LEVEL=warn`.
+- La durée couvre middlewares, controller et rendu Inertia/SSR ; pas l'écriture du corps de la réponse (ni le flux SSE de Transmit, qui reste ouvert).
+- **`HTTP_SERVER_TIMING=true`** ajoute l'en-tête `Server-Timing: app;desc="Application";dur=…` (onglet Réseau → Timing des DevTools). Éteint par défaut : il expose la durée de traitement à tout client. À activer sur le staging, ou ponctuellement en production.
+
+Lire ces logs (CLI Clever, application **web**) :
+
+```sh
+# Requêtes lentes de la dernière heure
+clever logs --app <id> --since 1h | grep '"msg":"http request"' | grep '"level":40'
+
+# Par route : nombre de requêtes, durée moyenne et maximale (jq)
+clever logs --app <id> --since 1h | grep -o '{.*"msg":"http request".*}' \
+  | jq -s 'group_by(.route) | map({route: .[0].route, n: length,
+      avg: (map(.durationMs) | add / length | floor), max: (map(.durationMs) | max)})
+      | sort_by(-.avg)'
+```
+
+Le `request_id` d'une ligne lente permet de retrouver les autres logs de la même requête.
+
+### Requêtes SQL lentes (PostgreSQL Clever Cloud)
+
+En développement, Lucid affiche déjà chaque requête (`debug: app.inDev`, `config/database.ts`). En production, deux réglages côté base, **à demander ou confirmer auprès du support Clever Cloud** (non testés en conditions réelles, même règle que pour `CREATE EXTENSION` ci-dessus) :
+
+1. **`log_min_duration_statement = 200`** (ms) : PostgreSQL écrit dans ses logs serveur chaque requête plus lente que le seuil, avec sa durée. C'est un paramètre réservé au superutilisateur : l'utilisateur de l'add-on ne peut en général pas exécuter `ALTER DATABASE <base> SET log_min_duration_statement = 200;` lui-même (sauf `GRANT SET ON PARAMETER`, PostgreSQL 15+). Demander au support de le poser sur l'instance, **et comment lire les logs serveur de la base** : `clever logs` ne montre que ceux des applications. Ces logs contiennent le texte des requêtes, valeurs comprises (e-mails, noms) : même confidentialité que la base.
+2. **`pg_stat_statements`** : figure dans les extensions par défaut des bases PostgreSQL Clever Cloud. Il agrège par requête normalisée (sans valeurs) le nombre d'appels et le temps total, ce qui permet de classer les requêtes par coût global, et pas seulement les plus lentes une à une. Vérifier sa présence, puis lire le classement avec `psql` (identifiants de l'add-on) :
+
+   ```sql
+   SELECT extname FROM pg_extension WHERE extname = 'pg_stat_statements';
+
+   SELECT calls,
+          round(total_exec_time) AS total_ms,
+          round(mean_exec_time, 1) AS mean_ms,
+          left(query, 120) AS query
+   FROM pg_stat_statements
+   ORDER BY total_exec_time DESC
+   LIMIT 20;
+   ```
+
+   Absente : demander son activation au support (elle exige `shared_preload_libraries` côté serveur). `SELECT pg_stat_statements_reset();` (si autorisé) remet les compteurs à zéro avant de mesurer l'effet d'une optimisation.
+
 ## Données du staging
 
 Le staging sert aux tests utilisateurs. Sa base se peuple avec le workflow manuel **Seed staging** (Actions → Seed staging → Run workflow, `.github/workflows/seed-staging.yml`). Le workflow vise toujours l'environnement GitHub `staging`, jamais la production. Il tourne dans l'image servie par le staging (version lue sur `GET /health`) et dans le même groupe de concurrence que ses déploiements. Il lance `scripts/deploy/clever_seed.sh`, qui enchaîne :

@@ -14,6 +14,10 @@ import server from '@adonisjs/core/services/server'
 server.errorHandler(() => import('#exceptions/handler'))
 
 server.use([
+  // En tête (#345) : la durée mesurée couvre toute la chaîne, fichiers statiques
+  // compris. Il ne lit que `ctx` (pas le conteneur) et n'écrit qu'un log et, en
+  // option, l'en-tête `Server-Timing` : aucun effet sur les middlewares suivants.
+  () => import('#middleware/request_timing_middleware'),
   () => import('#middleware/container_bindings_middleware'),
   // Avant le middleware static : le bundle SSR vit sous public/assets/server/.
   () => import('#middleware/server_bundle_guard_middleware'),
