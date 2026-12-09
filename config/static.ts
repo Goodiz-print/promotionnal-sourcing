@@ -1,4 +1,6 @@
+import app from '@adonisjs/core/services/app'
 import { defineConfig } from '@adonisjs/static'
+import { staticFileCacheControl } from '#shared/helpers/static_cache'
 
 /**
  * Configuration options to tweak the static files middleware.
@@ -27,6 +29,17 @@ const staticServerConfig = defineConfig({
    * Policy for files starting with a dot.
    */
   dotFiles: 'ignore',
+
+  /**
+   * `Cache-Control` par fichier (issue #331) : un an et `immutable` pour les
+   * fichiers versionnés de `/assets/` (Vite), un jour pour le reste de
+   * `public/`. Posé ici, il prend le pas sur celui que `send` calculerait
+   * (`public, max-age=0`). Les pages HTML et réponses Inertia ne passent pas
+   * par ce middleware et ne sont donc pas concernées.
+   */
+  headers: (path) => ({
+    'Cache-Control': staticFileCacheControl(app.publicPath(), path),
+  }),
 })
 
 export default staticServerConfig
