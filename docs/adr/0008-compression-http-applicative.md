@@ -32,8 +32,11 @@ Contraintes :
 1. `CompressionMiddleware` (`app/middleware/compression_middleware.ts`), en tête des middlewares serveur (`start/kernel.ts`), **avant** `@adonisjs/static` : le HTML SSR, le JSON Inertia et les assets Vite passent tous par lui.
 2. Implémentation : le paquet `compression` (≥ 1.8, brotli et gzip), appelé sur les objets `http` de Node qu'AdonisJS expose. Brotli est préféré quand le navigateur le propose, en **qualité 4** : il compresse mieux que gzip pour un coût CPU comparable, ce qui convient à une compression à chaque requête. Sinon gzip, au niveau par défaut.
 3. **Seuil de 1 Ko** (`COMPRESSION_THRESHOLD_BYTES`) : en dessous, une réponse part en clair.
-4. **Filtre** : il combine les types compressibles du paquet (HTML, JSON, JS, CSS, SVG… ; jamais webp, png ou jpeg), le respect de `Cache-Control: no-transform` et l'exclusion du temps réel, une règle pure testée (`isExcludedFromCompression`, `shared/helpers/http_compression.ts`) : toutes les routes `/__transmit/*` et tout `text/event-stream`. Transmit envoie déjà `no-transform`. L'exclusion explicite le protège même si ce détail change.
-5. `Vary: Accept-Encoding` est ajouté aux réponses éligibles. Les requêtes `HEAD` ne sont pas compressées : pour vérifier en production, faire un `GET` (voir `docs/deploiement.md`).
+4. **Filtre** (`compressionFilter`, exporté et testé) : il combine les types compressibles du paquet (HTML, JSON, JS, CSS, SVG… ; jamais webp, png ou jpeg), le respect de `Cache-Control: no-transform` et une règle pure testée (`isExcludedFromCompression`, `shared/helpers/http_compression.ts`) qui exclut :
+   - le temps réel : toutes les routes `/__transmit/*` et tout `text/event-stream`. Transmit envoie déjà `no-transform`. L'exclusion explicite le protège même si ce détail change ;
+   - les réponses partielles (206 ou `Content-Range`, requêtes `Range` sur un fichier statique) : leur `Content-Range` décrit des octets non compressés, et le paquet ne le vérifie pas.
+5. **ETag** : le paquet ne touche pas à l'ETag. Les représentations identity, gzip et br partageraient le même ETag fort, ce qui est faux (RFC 9110). Comme nginx, le filtre l'affaiblit (`W/`, helper `weakenEtag`) sur toute réponse éligible. La revalidation (`If-None-Match` → 304) continue de fonctionner.
+6. `Vary: Accept-Encoding` est ajouté aux réponses éligibles. Les requêtes `HEAD` ne sont pas compressées : pour vérifier en production, faire un `GET` (voir `docs/deploiement.md`).
 
 ## Options écartées ou reportées
 
@@ -52,6 +55,6 @@ Contraintes :
 
 - Gain attendu sur la home : environ 270 Ko → 60 Ko de HTML, soit 2 à 3 allers-retours de moins sur une connexion neuve (de l'ordre de 0,6 à 0,9 s à 300 ms d'aller-retour).
 - Un peu de CPU à chaque réponse texte de plus de 1 Ko, sur les instances web. À surveiller dans les métriques Clever après la mise en production.
-- `Content-Length` disparaît des réponses compressées (transfert en morceaux). Un `ETag` fort devient faible, comportement standard du paquet.
+- `Content-Length` disparaît des réponses compressées (transfert en morceaux). L'`ETag` des réponses éligibles devient faible (décision 5).
 - Une nouvelle route en flux (SSE ou autre streaming à faible latence) doit envoyer `text/event-stream` ou `Cache-Control: no-transform`, sinon elle sera mise en tampon.
-- Tests : `tests/functional/compression.spec.ts` (HTML en gzip et en brotli, JSON Inertia, SVG compressé, PNG intact, seuil, flux `/__transmit/events`) et `tests/unit/http_compression.spec.ts`.
+- Tests : `tests/functional/compression.spec.ts` (HTML en gzip et en brotli, JSON Inertia, SVG compressé, PNG intact, seuil, ETag faible et 304, requête `Range`, flux `/__transmit/events`), `tests/unit/compression_middleware.spec.ts` (filtre) et `tests/unit/http_compression.spec.ts` (règles pures).

@@ -7,30 +7,38 @@ import {
   BROTLI_QUALITY,
   COMPRESSION_THRESHOLD_BYTES,
   isExcludedFromCompression,
+  weakenEtag,
 } from '#shared/helpers/http_compression'
+import type { NodeCompressionHandler } from '#shared/types/http_compression'
 
 /**
- * Le paquet `compression` est typé pour Express ; il ne lit pourtant que les
- * objets `http` de Node, ceux qu'AdonisJS expose (`request.request`,
- * `response.response`).
- */
-type NodeCompressionHandler = (
-  req: IncomingMessage,
-  res: ServerResponse,
-  next: (error?: unknown) => void
-) => void
-
-/**
- * Le filtre combine l'exclusion du temps réel (règle pure, testée) et le
- * filtre par défaut du paquet : types compressibles (HTML, JSON, JS, CSS, SVG…,
+ * Filtre du paquet, exporté pour être testé. Il combine l'exclusion du temps
+ * réel et des réponses partielles (règle pure, `isExcludedFromCompression`) et
+ * le filtre par défaut : types compressibles (HTML, JSON, JS, CSS, SVG…,
  * jamais webp/png/jpeg), `Cache-Control: no-transform` respecté.
+ *
+ * Effet volontaire, hors helper car il écrit sur la réponse : une réponse
+ * éligible voit son ETag affaibli, qu'elle parte compressée ou non (seuil,
+ * `Accept-Encoding`), pour que ses représentations ne partagent pas un ETag fort.
  */
+export function compressionFilter(req: IncomingMessage, res: ServerResponse): boolean {
+  const excluded = isExcludedFromCompression({
+    url: req.url ?? '',
+    contentType: res.getHeader('Content-Type'),
+    statusCode: res.statusCode,
+    contentRange: res.getHeader('Content-Range'),
+  })
+  if (excluded || !compression.filter(req as never, res as never)) return false
+
+  const etag = res.getHeader('ETag')
+  if (etag !== undefined) res.setHeader('ETag', weakenEtag(etag) as string)
+  return true
+}
+
 const compress = compression({
   threshold: COMPRESSION_THRESHOLD_BYTES,
   brotli: { params: { [constants.BROTLI_PARAM_QUALITY]: BROTLI_QUALITY } },
-  filter: (req, res) =>
-    !isExcludedFromCompression(req.url ?? '', res.getHeader('Content-Type')) &&
-    compression.filter(req, res),
+  filter: compressionFilter as never,
 }) as unknown as NodeCompressionHandler
 
 /**

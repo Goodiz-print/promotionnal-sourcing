@@ -61,6 +61,32 @@ test.group('Compression des réponses HTTP', (group) => {
     assert.notProperty(png.headers(), 'content-encoding')
   })
 
+  test('un asset compressé porte un ETag faible et se revalide en 304', async ({
+    client,
+    assert,
+  }) => {
+    const first = await client.get('/favicon.svg').header('Accept-Encoding', 'gzip')
+    const etag = String(first.headers()['etag'])
+    assert.match(etag, /^W\//)
+
+    const second = await client
+      .get('/favicon.svg')
+      .header('Accept-Encoding', 'gzip')
+      .header('If-None-Match', etag)
+    second.assertStatus(304)
+  })
+
+  test('une requête Range reçoit une tranche non compressée', async ({ client, assert }) => {
+    const response = await client
+      .get('/favicon.svg')
+      .header('Accept-Encoding', 'gzip')
+      .header('Range', 'bytes=0-1499')
+
+    response.assertStatus(206)
+    assert.notProperty(response.headers(), 'content-encoding')
+    assert.equal(response.headers()['content-length'], '1500')
+  })
+
   test('une réponse sous le seuil de 1 Ko reste en clair', async ({ client, assert }) => {
     const response = await client.get('/health').header('Accept-Encoding', 'gzip')
 
