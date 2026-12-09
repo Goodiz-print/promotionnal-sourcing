@@ -2,6 +2,7 @@ import { test } from '@japa/runner'
 import {
   IMMUTABLE_ASSET_CACHE_CONTROL,
   PUBLIC_FILE_CACHE_CONTROL,
+  isServerBundlePath,
   staticFileCacheControl,
 } from '#shared/helpers/static_cache'
 
@@ -51,6 +52,13 @@ test.group('Cache des fichiers statiques — staticFileCacheControl', () => {
     )
   })
 
+  test('le bundle SSR (nom fixe) sous /assets/server/ n’est pas immuable', ({ assert }) => {
+    assert.equal(
+      staticFileCacheControl(publicPath, '/app/build/public/assets/server/ssr.js'),
+      PUBLIC_FILE_CACHE_CONTROL
+    )
+  })
+
   test('les chemins Windows sont comparés comme les autres', ({ assert }) => {
     assert.equal(
       staticFileCacheControl('C:\\app\\public', 'C:\\app\\public\\assets\\app-CuxKWy6f.js'),
@@ -60,5 +68,33 @@ test.group('Cache des fichiers statiques — staticFileCacheControl', () => {
       staticFileCacheControl('C:\\app\\public', 'C:\\app\\public\\favicon.png'),
       PUBLIC_FILE_CACHE_CONTROL
     )
+  })
+})
+
+test.group('Cache des fichiers statiques — isServerBundlePath', () => {
+  test('le bundle SSR et son dossier sont reconnus', ({ assert }) => {
+    assert.isTrue(isServerBundlePath('/assets/server/ssr.js'))
+    assert.isTrue(isServerBundlePath('/assets/server'))
+    assert.isTrue(isServerBundlePath('/assets/server/ssr.js?v=1'))
+  })
+
+  test('les URL déguisées sont normalisées avant comparaison', ({ assert }) => {
+    assert.isTrue(isServerBundlePath('/assets/%73erver/ssr.js'))
+    assert.isTrue(isServerBundlePath('//assets//server/ssr.js'))
+    assert.isTrue(isServerBundlePath('/assets/./server/ssr.js'))
+    assert.isTrue(isServerBundlePath('/img/../assets/server/ssr.js'))
+    assert.isTrue(isServerBundlePath('/assets%2Fserver%2Fssr.js'))
+  })
+
+  test('les autres chemins ne sont pas bloqués', ({ assert }) => {
+    assert.isFalse(isServerBundlePath('/assets/app-CuxKWy6f.js'))
+    assert.isFalse(isServerBundlePath('/assets/server-CuxKWy6f.js'))
+    assert.isFalse(isServerBundlePath('/server/ssr.js'))
+    assert.isFalse(isServerBundlePath('/assets'))
+    assert.isFalse(isServerBundlePath('/'))
+  })
+
+  test('un encodage invalide ne lève pas d’erreur', ({ assert }) => {
+    assert.isFalse(isServerBundlePath('/assets/%E0'))
   })
 })

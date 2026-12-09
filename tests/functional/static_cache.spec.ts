@@ -12,16 +12,18 @@ import app from '@adonisjs/core/services/app'
 test.group('Fichiers statiques — Cache-Control', (group) => {
   const assetsDirectory = app.publicPath('assets')
   const assetFile = app.publicPath('assets/cache-test-Ab12Cd34.js')
+  const serverBundleFile = app.publicPath('assets/server/cache-test-ssr.js')
   let createdAssetsDirectory = false
 
   group.setup(async () => {
     createdAssetsDirectory = !existsSync(assetsDirectory)
-    await mkdir(assetsDirectory, { recursive: true })
+    await mkdir(app.publicPath('assets/server'), { recursive: true })
     await writeFile(assetFile, 'export default 1\n')
+    await writeFile(serverBundleFile, 'export const secret = 1\n')
 
     return async () => {
-      const target = createdAssetsDirectory ? assetsDirectory : assetFile
-      await rm(target, { recursive: true, force: true })
+      const targets = createdAssetsDirectory ? [assetsDirectory] : [assetFile, serverBundleFile]
+      await Promise.all(targets.map((target) => rm(target, { recursive: true, force: true })))
     }
   })
 
@@ -41,6 +43,16 @@ test.group('Fichiers statiques — Cache-Control', (group) => {
     response.assertStatus(200)
     response.assertHeader('cache-control', 'public, max-age=86400')
     assert.exists(response.header('etag'))
+  })
+
+  test('le bundle SSR sous /assets/server/ n’est jamais servi', async ({ client, assert }) => {
+    const direct = await client.get('/assets/server/cache-test-ssr.js')
+    const encoded = await client.get('/assets/%73erver/cache-test-ssr.js')
+
+    direct.assertStatus(404)
+    encoded.assertStatus(404)
+    assert.notInclude(direct.text(), 'secret')
+    assert.notInclude(encoded.text(), 'secret')
   })
 
   test('une page HTML n’est pas mise en cache public', async ({ client, assert }) => {

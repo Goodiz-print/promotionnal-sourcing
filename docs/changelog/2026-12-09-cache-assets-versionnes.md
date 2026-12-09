@@ -17,9 +17,19 @@ requêtes (issue #331).
 - autres fichiers de `public/` (`/img/*`, `/logo.png`, favicons, `robots.txt`,
   `site.webmanifest`…) : `public, max-age=86400`, puis revalidation par ETag.
 
+Le bundle SSR, que `@adonisjs/vite` écrit obligatoirement dans
+`public/assets/server/` (`ssr.js`, nom fixe), n'est ni immuable ni servi : le
+nouveau middleware serveur `server_bundle_guard_middleware`, placé juste avant
+le middleware static dans `start/kernel.ts`, répond 404 sur `/assets/server/*`
+(chemin décodé et normalisé, `%73erver` ou `x/..` compris). Avant ce
+changement, `GET /assets/server/ssr.js` renvoyait le bundle SSR à n'importe qui.
+Le rendu SSR lit ce fichier sur le disque et n'est pas affecté.
+
 Les pages HTML et les réponses Inertia ne passent pas par le middleware static :
-elles restent sans `Cache-Control` public. `start/kernel.ts` est inchangé.
+elles restent sans `Cache-Control` public.
 
 Tests : `tests/unit/static_cache.spec.ts` (règle de calcul, chemins Windows,
-fichier hors du dossier public) et `tests/functional/static_cache.spec.ts`
-(en-têtes d'un fichier de `/assets/`, de `/logo.png` et d'une page HTML).
+fichier hors du dossier public, bundle SSR, URL déguisées),
+`tests/unit/server_bundle_guard_middleware.spec.ts` et
+`tests/functional/static_cache.spec.ts` (en-têtes d'un fichier de `/assets/`, de
+`/logo.png` et d'une page HTML ; 404 sur le bundle SSR).
