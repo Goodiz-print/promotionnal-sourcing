@@ -1,4 +1,4 @@
-import { computed, type App } from 'vue'
+import { computed, getCurrentInstance, inject, type App, type InjectionKey } from 'vue'
 import { usePage } from '@inertiajs/vue3'
 import { IntlMessageFormat } from 'intl-messageformat'
 import type { Data } from '@generated/data'
@@ -48,11 +48,29 @@ export function translate(
   return String(formatter.format(data))
 }
 
-function readSharedProps() {
+/**
+ * Dictionnaire fourni par le rendu serveur (#330) : le SSR retire `translations`
+ * de la page sérialisée dans le HTML et le passe au plugin. Côté navigateur, le
+ * dictionnaire vit dans les props de la page (prop `once`).
+ */
+export const SSR_TRANSLATIONS_KEY: InjectionKey<Translations | undefined> =
+  Symbol('ssrTranslations')
+
+/** Options du plugin : le SSR y passe le dictionnaire retiré de la page. */
+export interface I18nPluginOptions {
+  translations?: Translations
+}
+
+function readSharedProps(fallback?: Translations) {
   const props = usePage<Data.SharedProps>().props
   const locale = (props.locale ?? DEFAULT_LOCALE) as Locale
-  const translations = (props.translations ?? {}) as Translations
+  const translations = (props.translations ?? fallback ?? {}) as Translations
   return { locale, translations }
+}
+
+/** Dictionnaire du SSR, lisible seulement dans le `setup` d'un composant. */
+function injectedTranslations(): Translations | undefined {
+  return getCurrentInstance() ? inject(SSR_TRANSLATIONS_KEY, undefined) : undefined
 }
 
 /**
@@ -64,10 +82,11 @@ function readSharedProps() {
  * t('common.greeting', { name: user.fullName })
  */
 export function useI18n() {
-  const locale = computed<Locale>(() => readSharedProps().locale)
+  const fallback = injectedTranslations()
+  const locale = computed<Locale>(() => readSharedProps(fallback).locale)
 
   function t(key: string, data?: TranslateData): string {
-    const { locale: currentLocale, translations } = readSharedProps()
+    const { locale: currentLocale, translations } = readSharedProps(fallback)
     return translate(translations, currentLocale, key, data)
   }
 
@@ -79,9 +98,10 @@ export function useI18n() {
  * directement dans les templates : {{ t('common.nav.login') }}
  */
 export const i18nPlugin = {
-  install(app: App) {
+  install(app: App, options: I18nPluginOptions = {}) {
+    app.provide(SSR_TRANSLATIONS_KEY, options.translations)
     app.config.globalProperties.t = (key: string, data?: TranslateData): string => {
-      const { locale, translations } = readSharedProps()
+      const { locale, translations } = readSharedProps(options.translations)
       return translate(translations, locale, key, data)
     }
   },

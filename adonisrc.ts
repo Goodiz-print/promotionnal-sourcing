@@ -71,6 +71,7 @@ export default defineConfig({
     () => import('#providers/ads_provider'),
     () => import('#providers/subscription_provider'),
     () => import('#providers/inbound_mail_provider'),
+    () => import('#providers/i18n_provider'),
     () => import('@adonisjs/queue/queue_provider'),
     () => import('@adonisjs/bouncer/bouncer_provider'),
     () => import('@adonisjs/mail/mail_provider'),

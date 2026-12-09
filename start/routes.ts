@@ -63,6 +63,16 @@ router.get('/', ({ i18n, response }: HttpContext) => response.redirect(`/${i18n.
  */
 router.post('locale', [controllers.Locale, 'update']).as('locale.update')
 
+/**
+ * Dictionnaire de traductions d'une locale (#330), servi hors des pages Inertia
+ * sous une URL versionnée (hash du contenu) gardée en cache par le navigateur.
+ * Hors préfixe : l'URL porte déjà la locale.
+ */
+router
+  .get('i18n/:locale/:version', [controllers.Translations, 'show'])
+  .as('translations.show')
+  .where('version', /^[a-f0-9]{16}$/)
+
 registerHealthRoutes()
 registerAdWebhookRoutes()
 registerInboundMailWebhookRoutes()

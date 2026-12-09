@@ -6,8 +6,12 @@ import { TuyauProvider } from '@adonisjs/inertia/vue'
 import { renderToString } from '@vue/server-renderer'
 import { createSSRApp, h, type DefineComponent } from 'vue'
 import { resolvePageComponent } from '@adonisjs/inertia/helpers'
+import { withoutTranslations } from '#shared/helpers/i18n_dictionary'
 
-export default function render(page: any) {
+export default function render(fullPage: any) {
+  // #330 : le dictionnaire sert au rendu (plugin i18n) mais n'est pas sérialisé
+  // dans le HTML ; le navigateur le charge à `translationsUrl` (cache immuable).
+  const { page, translations } = withoutTranslations(fullPage)
   return createInertiaApp({
     page,
     render: renderToString,
@@ -23,7 +27,7 @@ export default function render(page: any) {
         render: () => h(TuyauProvider, { client }, { default: () => h(App, props) }),
       })
         .use(plugin)
-        .use(i18nPlugin)
+        .use(i18nPlugin, { translations })
     },
   })
 }

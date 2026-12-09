@@ -163,3 +163,31 @@ export const ENGLISH_FALLBACK_NAMESPACES = [
  * (clés au format "domaine.chemin.cle"), tel qu'exposé au frontend.
  */
 export type Translations = Record<string, string>
+
+/**
+ * Domaines de traduction réservés au serveur (textes des mails, lus par le
+ * worker) : jamais envoyés au navigateur.
+ */
+export const SERVER_ONLY_NAMESPACES = ['emails'] as const
+
+/**
+ * Dictionnaire d'une locale tel que servi au navigateur (#330) : calculé une fois
+ * par process, versionné par le hash de son contenu pour un cache HTTP immuable.
+ */
+export interface ClientDictionary {
+  locale: Locale
+  /** Hash court du contenu : change dès qu'un message change (déploiement). */
+  version: string
+  messages: Translations
+}
+
+/** Nom du prop partagé qui porte le dictionnaire (prop Inertia `once`). */
+export const TRANSLATIONS_PROP = 'translations'
+
+/**
+ * Cache HTTP d'un dictionnaire versionné : son URL change avec son contenu, le
+ * navigateur le garde un an sans revalider. `private` et non `public` : la route
+ * passe par les middlewares du routeur (session, CSRF), qui posent des cookies ;
+ * un cache partagé ne doit jamais stocker une réponse porteuse de `Set-Cookie`.
+ */
+export const DICTIONARY_CACHE_CONTROL = 'private, max-age=31536000, immutable'

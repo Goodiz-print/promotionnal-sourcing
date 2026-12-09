@@ -9,12 +9,13 @@ import OrganizationContextService from '#services/organization_context_service'
 import NavigationService from '#services/navigation_service'
 import NotificationService from '#services/notification_service'
 import QuoteCartService from '#services/quote_cart_service'
+import TranslationDictionaryService from '#services/translation_dictionary_service'
 import NotificationTransformer from '#transformers/notification_transformer'
 import BaseInertiaMiddleware from '@adonisjs/inertia/inertia_middleware'
 import { isImageSearchAvailable } from '#services/vision/image_search_availability'
 import { imageSearchAccess } from '#shared/helpers/image_search'
 import type { RoleSlug } from '#shared/types/role'
-import { DEFAULT_LOCALE, ENGLISH_FALLBACK_NAMESPACES, type Locale } from '#shared/types/i18n'
+import { DEFAULT_LOCALE, type Locale } from '#shared/types/i18n'
 import { NOTIFICATION_DROPDOWN_SIZE } from '#shared/types/notification'
 
 @inject()
@@ -23,7 +24,8 @@ export default class InertiaMiddleware extends BaseInertiaMiddleware {
     private organizations: OrganizationContextService,
     private navigation: NavigationService,
     private notifications: NotificationService,
-    private quoteCart: QuoteCartService
+    private quoteCart: QuoteCartService,
+    private dictionaries: TranslationDictionaryService
   ) {
     super()
   }
@@ -46,11 +48,11 @@ export default class InertiaMiddleware extends BaseInertiaMiddleware {
     const success = session?.flashMessages.get('success') as string
 
     /**
-     * Locale active + dictionnaire de traductions exposés au frontend.
+     * Locale active exposée au frontend.
      * Le middleware "detect_user_locale" peut ne pas avoir tourné sur
      * certaines requêtes (ex: 404), d'où le repli sur la locale par défaut.
      */
-    const locale = i18n?.locale ?? DEFAULT_LOCALE
+    const locale = (i18n?.locale ?? DEFAULT_LOCALE) as Locale
 
     /**
      * Sélecteur d'organisation : organisations vivantes de l'utilisateur et
@@ -106,7 +108,15 @@ export default class InertiaMiddleware extends BaseInertiaMiddleware {
       user: ctx.inertia.always(auth?.user ? UserTransformer.transform(auth.user) : undefined),
       locale: ctx.inertia.always(locale),
       supportedLocales: ctx.inertia.always(i18nManager.supportedLocales()),
-      translations: ctx.inertia.always(this.translationsFor(locale as Locale)),
+      // Dictionnaire de la locale (#330) : prop `once`, jamais renvoyé sur un
+      // rechargement partiel ni sur une navigation où le client détient déjà la
+      // même clé (même locale, même version) ; renvoyé seul au changement de langue.
+      // Au premier chargement, le SSR le retire du HTML et le navigateur le lit à
+      // `translationsUrl` (URL versionnée, cache immuable).
+      translations: ctx.inertia.once(() => this.dictionaries.for(locale).messages, {
+        key: this.dictionaries.onceKeyFor(locale),
+      }),
+      translationsUrl: ctx.inertia.always(this.dictionaries.urlFor(locale)),
       organizations: ctx.inertia.always(organizations),
       navigation: ctx.inertia.always(navigation),
       // `undefined` et non `null` : le sérialiseur de props refuse une valeur
@@ -140,46 +150,10 @@ export default class InertiaMiddleware extends BaseInertiaMiddleware {
           limit: NOTIFICATION_DROPDOWN_SIZE,
         })
         return recent.map((notification) =>
-          new NotificationTransformer(notification, locale as Locale).toObject()
+          new NotificationTransformer(notification, locale).toObject()
         )
       }),
     }
-  }
-
-  /**
-   * Dictionnaire de la locale, complété par l'anglais pour les domaines que la
-   * langue n'a pas (cf. `ENGLISH_FALLBACK_NAMESPACES`).
-   */
-  private translationsFor(locale: Locale): Record<string, string> {
-    const own = this.withoutServerOnly(i18nManager.getTranslationsFor(locale))
-    if (locale === 'en') {
-      return own
-    }
-
-    const missing = ENGLISH_FALLBACK_NAMESPACES.filter(
-      (namespace) => !Object.keys(own).some((key) => key.startsWith(`${namespace}.`))
-    )
-    if (missing.length === 0) {
-      return own
-    }
-
-    const english = this.withoutServerOnly(i18nManager.getTranslationsFor('en'))
-    const fallback = Object.fromEntries(
-      Object.entries(english).filter(([key]) =>
-        missing.some((namespace) => key.startsWith(`${namespace}.`))
-      )
-    )
-    return { ...fallback, ...own }
-  }
-
-  /**
-   * Les textes des mails (`emails.*`) ne servent qu'au worker : inutile de les
-   * embarquer dans chaque page.
-   */
-  private withoutServerOnly(translations: Record<string, string>): Record<string, string> {
-    return Object.fromEntries(
-      Object.entries(translations).filter(([key]) => !key.startsWith('emails.'))
-    )
   }
 
   async handle(ctx: HttpContext, next: NextFn) {
