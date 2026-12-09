@@ -2,6 +2,7 @@ import { DateTime } from 'luxon'
 import db from '@adonisjs/lucid/services/db'
 import logger from '@adonisjs/core/services/logger'
 import SendMailJob from '#jobs/send_mail_job'
+import { QUEUE_PRIORITIES } from '#shared/types/queue'
 import { dueReminderDays } from '#shared/helpers/subscription'
 import { mailIdempotencyKey } from '#shared/helpers/mail'
 import type { Locale } from '#shared/types/i18n'
@@ -162,7 +163,8 @@ export default class SubscriptionMailService {
   /** Mise en queue ; un échec est loggé sans bloquer les autres envois. */
   private async dispatch(payload: SendMailPayload): Promise<void> {
     try {
-      await SendMailJob.dispatch(payload)
+      // Envoyés par lots (cron) : derrière les mails transactionnels (#333).
+      await SendMailJob.dispatch(payload).priority(QUEUE_PRIORITIES.background)
     } catch (error) {
       logger.warn({ err: error, kind: payload.kind }, 'failed to queue subscription mail')
     }

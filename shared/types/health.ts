@@ -25,8 +25,10 @@ export const QUEUE_HEALTH_THRESHOLDS: Record<QueueName, QueueThresholds> = {
     pendingOverdueMs: QUEUE_THRESHOLDS.pendingOverdueMs,
     activeStuckMs: QUEUE_THRESHOLDS.activeStuckMs,
   },
-  // Les imports n'ont pas de timeout : un job actif plusieurs heures n'est pas figé.
-  bulk: { pendingOverdueMs: 6 * 60 * 60_000, activeStuckMs: 6 * 60 * 60_000 },
+  // « Figé » garde 30 min partout, même pour les imports sans timeout : le driver
+  // renouvelle `acquired_at` tant que le worker vit (`renewJobs`). Seul un worker
+  // mort laisse vieillir `acquired_at`, quelle que soit la durée du job.
+  bulk: { pendingOverdueMs: 6 * 60 * 60_000, activeStuckMs: QUEUE_THRESHOLDS.activeStuckMs },
 }
 
 export interface QueueThresholds {
@@ -91,4 +93,19 @@ export interface QueueHealthInput {
 export interface QueueProbeOutcome {
   status: 'ok' | 'degraded' | 'down'
   detail: string | null
+}
+
+/** Ce qu'il faut d'un job pour dire s'il est en retard ou figé (`isQueueJobOverdue`…). */
+export interface QueueJobTiming {
+  queue: string
+  status: string
+  /** Échéance en ms (`execute_at`, ou date de mise en file d'un job `pending`). */
+  dueAt: number | null
+  acquiredAt: number | null
+}
+
+/** Fragment SQL brut et ses valeurs, à passer à `whereRaw` / `db.raw`. */
+export interface RawSql {
+  sql: string
+  bindings: (string | number)[]
 }

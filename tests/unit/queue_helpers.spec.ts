@@ -1,12 +1,19 @@
 import { test } from '@japa/runner'
 import {
   buildQueueHealthReport,
+  isQueueJobOverdue,
+  isQueueJobStuck,
   parseQueueConcurrency,
   parseQueueNames,
   queueHealthThresholds,
+  queueLimitSql,
   queueProbeOutcome,
 } from '#shared/helpers/queue'
-import { QUEUE_HEALTH_THRESHOLDS, type QueueHealthDbRow } from '#shared/types/health'
+import {
+  QUEUE_HEALTH_THRESHOLDS,
+  type QueueHealthDbRow,
+  type QueueJobTiming,
+} from '#shared/types/health'
 import { QUEUE_DEFAULT_CONCURRENCY, QUEUE_NAMES } from '#shared/types/queue'
 
 test.group('parseQueueNames (QUEUE_NAMES, #333)', () => {
@@ -56,14 +63,17 @@ const row = (queue: string, fields: Partial<QueueHealthDbRow> = {}): QueueHealth
 })
 
 test.group('queueHealthThresholds (#333)', () => {
-  test('critical alerte plus vite que default, bulk tolère les imports', ({ assert }) => {
+  test('critical alerte plus vite que default, bulk tolère le backlog d’un import', ({
+    assert,
+  }) => {
     const critical = queueHealthThresholds('critical')
     const fallback = queueHealthThresholds('default')
     const bulk = queueHealthThresholds('bulk')
 
     assert.isBelow(critical.pendingOverdueMs, fallback.pendingOverdueMs)
     assert.isAbove(bulk.pendingOverdueMs, fallback.pendingOverdueMs)
-    assert.isAbove(bulk.activeStuckMs, fallback.activeStuckMs)
+    // Le bail d'un job actif est renouvelé : « figé » = worker mort, même seuil partout.
+    assert.equal(bulk.activeStuckMs, fallback.activeStuckMs)
   })
 
   test('une file inconnue prend les seuils de default', ({ assert }) => {
@@ -141,5 +151,71 @@ test.group('queueProbeOutcome (#333)', () => {
       queueProbeOutcome(report([row('default', { stuck: '2' }), row('bulk', { overdue: '1' })])),
       { status: 'degraded', detail: 'default: 2 stuck; bulk: 1 overdue' }
     )
+  })
+})
+
+test.group('isQueueJobOverdue / isQueueJobStuck (#333)', () => {
+  const now = NOW.getTime()
+  const job = (fields: Partial<QueueJobTiming>): QueueJobTiming => ({
+    queue: 'default',
+    status: 'pending',
+    dueAt: null,
+    acquiredAt: null,
+    ...fields,
+  })
+
+  test('le retard dépend du seuil de la file du job', ({ assert }) => {
+    const tenMinutesAgo = now - 10 * 60_000
+    const twoHoursAgo = now - 2 * 3_600_000
+
+    assert.isTrue(isQueueJobOverdue(job({ queue: 'critical', dueAt: tenMinutesAgo }), now))
+    assert.isFalse(isQueueJobOverdue(job({ queue: 'default', dueAt: tenMinutesAgo }), now))
+    assert.isTrue(isQueueJobOverdue(job({ queue: 'default', dueAt: twoHoursAgo }), now))
+    assert.isFalse(isQueueJobOverdue(job({ queue: 'bulk', dueAt: twoHoursAgo }), now))
+    assert.isTrue(
+      isQueueJobOverdue(job({ queue: 'emails', status: 'delayed', dueAt: twoHoursAgo }), now)
+    )
+  })
+
+  test('seuls les jobs en attente datés peuvent être en retard', ({ assert }) => {
+    const old = now - 24 * 3_600_000
+    assert.isFalse(isQueueJobOverdue(job({ status: 'active', dueAt: old }), now))
+    assert.isFalse(isQueueJobOverdue(job({ status: 'failed', dueAt: old }), now))
+    assert.isFalse(isQueueJobOverdue(job({ dueAt: null }), now))
+  })
+
+  test('un job actif est figé au-delà de 30 min sans renouvellement, quelle que soit la file', ({
+    assert,
+  }) => {
+    const fortyMinutesAgo = now - 40 * 60_000
+    QUEUE_NAMES.forEach((queue) =>
+      assert.isTrue(
+        isQueueJobStuck(job({ queue, status: 'active', acquiredAt: fortyMinutesAgo }), now)
+      )
+    )
+    assert.isFalse(isQueueJobStuck(job({ status: 'active', acquiredAt: now - 60_000 }), now))
+    assert.isFalse(isQueueJobStuck(job({ status: 'pending', acquiredAt: fortyMinutesAgo }), now))
+    assert.isFalse(isQueueJobStuck(job({ status: 'active', acquiredAt: null }), now))
+  })
+})
+
+test.group('queueLimitSql (#333)', () => {
+  test('donne la limite de chaque file, et celle de default pour les autres', ({ assert }) => {
+    const now = NOW.getTime()
+    const { sql, bindings } = queueLimitSql('pendingOverdueMs', now)
+
+    assert.equal(
+      sql,
+      'case queue when ? then ?::bigint when ? then ?::bigint when ? then ?::bigint else ?::bigint end'
+    )
+    assert.deepEqual(bindings, [
+      'critical',
+      now - QUEUE_HEALTH_THRESHOLDS.critical.pendingOverdueMs,
+      'default',
+      now - QUEUE_HEALTH_THRESHOLDS.default.pendingOverdueMs,
+      'bulk',
+      now - QUEUE_HEALTH_THRESHOLDS.bulk.pendingOverdueMs,
+      now - QUEUE_HEALTH_THRESHOLDS.default.pendingOverdueMs,
+    ])
   })
 })

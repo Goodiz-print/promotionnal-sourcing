@@ -29,11 +29,8 @@ import {
 } from '#shared/types/admin_queue'
 import type { AdminActionContext } from '#shared/types/admin_audit'
 import { queueJobDisplayedTime } from '#shared/helpers/admin_queue'
-import {
-  QUEUE_DEFAULT_PRIORITY,
-  QUEUE_PRIORITY_SCORE_MULTIPLIER,
-  QUEUE_THRESHOLDS,
-} from '#shared/types/health'
+import { isQueueJobOverdue, isQueueJobStuck, queueLimitSql } from '#shared/helpers/queue'
+import { QUEUE_DEFAULT_PRIORITY, QUEUE_PRIORITY_SCORE_MULTIPLIER } from '#shared/types/health'
 import type { Paginated } from '#shared/types/pagination'
 
 /** États dont l'annulation est sûre : un job `active` est tenu par un worker. */
@@ -110,9 +107,8 @@ export default class AdminQueueService {
       )
 
     if (filters.status === 'stuck') {
-      query
-        .where('status', 'active')
-        .where('acquired_at', '<=', Date.now() - QUEUE_THRESHOLDS.activeStuckMs)
+      const limit = queueLimitSql('activeStuckMs', Date.now())
+      query.where('status', 'active').whereRaw(`acquired_at <= ${limit.sql}`, limit.bindings)
     } else if (filters.status) {
       query.where('status', filters.status)
     }
@@ -330,14 +326,9 @@ export default class AdminQueueService {
       status,
       attempts: Number(row.attempts ?? 0),
       at: toIso(at),
-      stuck:
-        status === 'active' &&
-        acquiredAt !== null &&
-        acquiredAt <= now - QUEUE_THRESHOLDS.activeStuckMs,
-      overdue:
-        (status === 'pending' || status === 'delayed') &&
-        dueAt !== null &&
-        dueAt <= now - QUEUE_THRESHOLDS.pendingOverdueMs,
+      // Seuils de la file du job (#333), les mêmes que `queue:health`.
+      stuck: isQueueJobStuck({ queue: row.queue, status, dueAt, acquiredAt }, now),
+      overdue: isQueueJobOverdue({ queue: row.queue, status, dueAt, acquiredAt }, now),
       error: summarize(row.error),
       retryable: status === 'failed',
       cancellable: CANCELLABLE_STATUSES.includes(status),

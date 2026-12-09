@@ -14,7 +14,9 @@ import app from '@adonisjs/core/services/app'
  */
 export default class CheckPlatformHealthJob extends Job {
   static options: JobOptions = {
-    queue: QUEUES.default,
+    // `critical`, pas `default` : la surveillance ne doit pas dépendre de la file
+    // qu'elle surveille (worker `default` saturé ou arrêté = plus aucune alerte).
+    queue: QUEUES.critical,
     // Timeout : sondes externes (Cellar, Meilisearch, VIES…).
     timeout: '2m',
     maxRetries: 0,

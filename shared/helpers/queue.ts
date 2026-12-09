@@ -5,8 +5,10 @@ import {
   type QueueHealthDbRow,
   type QueueHealthInput,
   type QueueHealthReport,
+  type QueueJobTiming,
   type QueueProbeOutcome,
   type QueueThresholds,
+  type RawSql,
 } from '../types/health.js'
 
 const isQueueName = (name: string): name is QueueName =>
@@ -120,4 +122,30 @@ export function queueProbeOutcome(report: QueueHealthReport): QueueProbeOutcome 
   const detail = sick.map(queueProblemOf).join('; ')
   const consumerMissing = sick.some((queue) => queue.queue !== 'bulk' && queue.pendingOverdue > 0)
   return { status: consumerMissing ? 'down' : 'degraded', detail }
+}
+
+/** Job `pending` / `delayed` dont l'échéance dépasse le seuil de retard de sa file. */
+export function isQueueJobOverdue(job: QueueJobTiming, now: number): boolean {
+  const waiting = job.status === 'pending' || job.status === 'delayed'
+  if (!waiting || job.dueAt === null) return false
+  return job.dueAt <= now - queueHealthThresholds(job.queue).pendingOverdueMs
+}
+
+/** Job `active` acquis (bail non renouvelé) depuis plus que le seuil de sa file. */
+export function isQueueJobStuck(job: QueueJobTiming, now: number): boolean {
+  if (job.status !== 'active' || job.acquiredAt === null) return false
+  return job.acquiredAt <= now - queueHealthThresholds(job.queue).activeStuckMs
+}
+
+/**
+ * Expression SQL `case queue when … end` donnant, pour la file de chaque ligne,
+ * la limite `now - seuil` (filtre « bloqués » de la liste admin). Les files
+ * inconnues prennent le seuil de `default`.
+ */
+export function queueLimitSql(threshold: keyof QueueThresholds, now: number): RawSql {
+  const limit = (queue: string) => now - queueHealthThresholds(queue)[threshold]
+  return {
+    sql: `case queue ${QUEUE_NAMES.map(() => 'when ? then ?::bigint').join(' ')} else ?::bigint end`,
+    bindings: [...QUEUE_NAMES.flatMap((queue) => [queue, limit(queue)]), limit('default')],
+  }
 }

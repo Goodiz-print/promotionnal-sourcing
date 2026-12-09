@@ -23,6 +23,11 @@ const translations = {
   'admin.queue.health.ko': 'La queue est en difficulté',
   'admin.queue.health.details': 'Voir la file d’attente',
   'admin.queue.health.checkedAt': 'Mesurée le {date}',
+  'admin.queue.health.byQueue': 'Par file',
+  'admin.queue.health.queueOk': 'À jour',
+  'admin.queue.health.queueKo': 'En difficulté',
+  'admin.queue.health.queueLine':
+    '{overdue} en retard · {stuck} bloqués · retard toléré : {threshold}',
   'admin.queue.schedules.title': 'Jobs planifiés',
   'admin.queue.schedules.run': 'Lancer maintenant',
   'admin.queue.schedules.confirmRun': 'Lancer le job {name} maintenant ?',
@@ -105,6 +110,38 @@ describe('Queue — santé', () => {
     expect(text).toContain('20 min')
     expect(text).toContain('4')
     expect(text).toContain('7')
+  })
+
+  it('détaille chaque file avec son propre seuil de retard (#333)', () => {
+    const queue = (name: string, ok: boolean, pendingOverdue = 0) => ({
+      queue: name,
+      ok,
+      pendingOverdue,
+      oldestPendingAgeMs: null,
+      stuckActive: 0,
+      failedLast24h: 0,
+    })
+    const wrapper = mount(QueueHealth, {
+      props: {
+        health: health({
+          ok: false,
+          pendingOverdue: 2,
+          queues: [queue('critical', false, 2), queue('default', true), queue('bulk', true)],
+        }),
+      },
+    })
+
+    const critical = wrapper.get('[data-testid="queue-health-critical"]').text()
+    expect(critical).toContain('En difficulté')
+    expect(critical).toContain('2 en retard · 0 bloqués · retard toléré : 5 min')
+    expect(wrapper.get('[data-testid="queue-health-default"]').text()).toContain('15 min')
+    expect(wrapper.get('[data-testid="queue-health-bulk"]').text()).toContain('À jour')
+    expect(wrapper.get('[data-testid="queue-health-bulk"]').text()).toContain('360 min')
+  })
+
+  it('sans détail par file, n’affiche pas la section', () => {
+    const wrapper = mount(QueueHealth, { props: { health: health() } })
+    expect(wrapper.find('[data-testid="queue-health-by-queue"]').exists()).toBe(false)
   })
 
   it('propose le lien vers la supervision seulement quand il est demandé', () => {

@@ -1453,11 +1453,15 @@
       "ko": "La queue est en difficulté : le worker est peut-être arrêté ou figé.",
       "details": "Voir la file d’attente",
       "pendingOverdue": "Jobs en retard",
-      "pendingOverdueHint": "Échéance dépassée de plus de {minutes} min",
+      "pendingOverdueHint": "Échéance dépassée au-delà du seuil de leur file",
       "oldestPending": "Plus ancien en attente",
       "stuckActive": "Jobs bloqués",
       "stuckActiveHint": "Actifs depuis plus de {minutes} min",
-      "failedLast24h": "Échecs sur 24 h"
+      "failedLast24h": "Échecs sur 24 h",
+      "byQueue": "Par file",
+      "queueOk": "À jour",
+      "queueKo": "En difficulté",
+      "queueLine": "{overdue} en retard · {stuck} bloqués · retard toléré : {threshold}"
     },
     "filters": {
       "status": "État",

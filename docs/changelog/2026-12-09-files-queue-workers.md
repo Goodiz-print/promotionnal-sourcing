@@ -7,11 +7,11 @@ Issue #333. Les 31 jobs étaient tous sur la file `default`, traitée dans l'ord
 ## Files
 
 - Trois files, déclarées dans `shared/types/queue.ts` (`QUEUES`). Chaque job déclare la sienne :
-  - `critical` : `SendMailJob`, `ProcessInboundMailJob`, `SendAnnouncementJob`, `SendNotificationRemindersJob` ;
+  - `critical` : `SendMailJob`, `ProcessInboundMailJob`, `SendAnnouncementJob`, `SendNotificationRemindersJob`, `CheckPlatformHealthJob` (la surveillance ne dépend pas de la file qu'elle juge) ;
   - `default` : indexation unitaire (`IndexProductJob`), crons, purges, événements d'activité et de recherche ;
   - `bulk` : `GenerateImageVariantsJob`, `EmbedProductImagesJob`, `TranslateEntityJob`, `TranslationBackfillJob`, `RunImportJob`, `SearchRunJob`, `IndexSupplierProductsJob`, `IndexOrganizationProductsJob`.
 - Un worker qui sert plusieurs files vide `critical` avant `default`, puis `bulk`.
-- Les mails d'une annonce partent en priorité basse (`QUEUE_PRIORITIES.background`) : une annonce à des milliers de destinataires ne passe pas devant un mail transactionnel de la file `critical`.
+- Les envois de masse partent en priorité basse (`QUEUE_PRIORITIES.background`) : annonces, rappels de notifications, mails d'abonnement, rejeu groupé de la dead-letter (écran admin, `mail:retry --all-failed`). Ils ne passent pas devant un mail transactionnel de la file `critical` ; un rejeu unitaire garde la priorité normale.
 - `tests/unit/job_queues.spec.ts` vérifie le classement de chaque fichier de `app/jobs/` : un nouveau job doit y être ajouté.
 
 ## Workers
@@ -23,12 +23,13 @@ Issue #333. Les 31 jobs étaient tous sur la file `default`, traitée dans l'ord
 ## Timeouts
 
 - Chaque job qui appelle un service externe a un `timeout` (1 min pour l'indexation unitaire et Cellar, 5 min pour la traduction, les miniatures et les embeddings, 10 min pour les mails…). `RunImportJob`, `TranslationBackfillJob` et `SearchRunJob` le désactivent explicitement (`0`). Défaut du worker : 15 min.
-- Un timeout libère le job (rejoué selon sa politique de reprise) mais pas la place d'exécution, que le handler occupe jusqu'à son retour (limite de `@boringnode/queue`, cf. `docs/queue.md`).
+- Un job en timeout échoue **sans être rejoué** (`defaultJobOptions.failOnTimeout: true`) et son `failed()` s'exécute (dead-letter d'un mail, alerte). `@boringnode/queue` n'interrompt pas le handler : un nouvel essai tournerait en parallèle (mail envoyé deux fois, appel LLM facturé deux fois).
 
 ## Supervision par file
 
-- `HealthService.queueReport` juge chaque file avec ses seuils (`QUEUE_HEALTH_THRESHOLDS`) : retard toléré de 5 min sur `critical`, 15 min sur `default`, 6 h sur `bulk` ; job actif figé au-delà de 30 min (6 h sur `bulk`, les imports n'ayant pas de timeout). Le rapport garde ses totaux et ajoute `queues` (détail par file).
+- `HealthService.queueReport` juge chaque file avec ses seuils (`QUEUE_HEALTH_THRESHOLDS`) : retard toléré de 5 min sur `critical`, 15 min sur `default`, 6 h sur `bulk` ; job actif figé au-delà de 30 min sur toutes les files (le driver renouvelle `acquired_at` tant que le worker vit, même pendant un long import). Le rapport garde ses totaux et ajoute `queues` (détail par file).
 - `node ace queue:health` ne juge que les files de son worker (`QUEUE_NAMES`) : le worker bulk n'est pas déclaré malade pour un retard des mails, et inversement.
+- Écran admin de la file d'attente : la carte « Santé de la queue » détaille chaque file (état, retards, bloqués, retard toléré), et la liste juge « En retard » / « Bloqué » (et le filtre « bloqués ») avec les seuils de la file du job. Test navigateur : `tests/browser/admin/queue_health.spec.ts`.
 - Surveillance plateforme (`CheckPlatformHealthJob`, composant `queue`) : retard sur `critical` ou `default` = `down`, retard sur `bulk` seul ou jobs figés = `degraded` ; le détail nomme les files (ex. `critical: 3 overdue`).
 
 ## Hors périmètre (suite de #333)

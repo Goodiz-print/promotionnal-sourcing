@@ -163,6 +163,9 @@ services:
     restart: unless-stopped
 
   worker-bulk:
+    build:
+      context: .
+      target: runtime
     image: promotionnal-sourcing:local
     profiles: [app]
     command: ['node', 'ace', 'queue:serve']

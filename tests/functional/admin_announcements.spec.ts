@@ -10,7 +10,7 @@ import AnnouncementNotification from '#mails/announcement_notification'
 import AdminAuditLog from '#models/admin_audit_log'
 import Notification from '#models/notification'
 import AnnouncementDispatcher from '#services/announcement_dispatcher'
-import SendMailJob from '#jobs/send_mail_job'
+import { spyMailDispatches } from '#tests/utils/queue'
 import { QUEUE_PRIORITIES } from '#shared/types/queue'
 import { createMember } from '#tests/utils/organizations'
 import { useDatabase } from '#tests/utils/setup'
@@ -232,24 +232,13 @@ test.group('Annonces — administration', (group) => {
     // Reprise de la distribution, comme après un échec en cours de route.
     await db.from('announcements').where('id', stored.id).update({ status: 'sending' })
 
-    // Le driver `sync` ignore la priorité : on observe l'appel au dispatcher.
-    const priorities: number[] = []
-    const original = SendMailJob.dispatch
-    SendMailJob.dispatch = ((_payload: unknown) => ({
-      priority: (value: number) => {
-        priorities.push(value)
-        return Promise.resolve()
-      },
-    })) as unknown as typeof SendMailJob.dispatch
-    cleanup(() => {
-      SendMailJob.dispatch = original
-    })
+    const dispatches = spyMailDispatches(cleanup)
 
     const dispatcher = await app.container.make(AnnouncementDispatcher)
     await dispatcher.deliver(stored.id)
 
-    assert.isNotEmpty(priorities)
-    assert.isTrue(priorities.every((value) => value === QUEUE_PRIORITIES.background))
+    assert.isNotEmpty(dispatches)
+    assert.isTrue(dispatches.every(({ priority }) => priority === QUEUE_PRIORITIES.background))
   })
 
   test('un envoi identique rejoué est ignoré (double clic)', async ({ client, assert }) => {

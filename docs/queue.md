@@ -40,21 +40,21 @@ Variable d'environnement : `QUEUE_DRIVER=database` (valeurs possibles : `redis`,
 
 Trois files, déclarées dans `shared/types/queue.ts` (`QUEUES`). Chaque job déclare la sienne dans `static options` ; `tests/unit/job_queues.spec.ts` vérifie le classement de **tous** les fichiers de `app/jobs/` (un job ajouté sans y figurer fait échouer le test).
 
-| File       | Rôle                                                           | Jobs                                                                                                                                                                                                                                                                                                                                             |
-| ---------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `critical` | Ce qu'un utilisateur attend : jamais derrière un import        | `SendMailJob`, `ProcessInboundMailJob`, `SendAnnouncementJob`, `SendNotificationRemindersJob`                                                                                                                                                                                                                                                    |
-| `default`  | Indexation unitaire, crons, purges, événements                 | `IndexProductJob`, `DeleteStorageObjectJob`, `RecoverStorageUploadsJob`, `RefreshSearchSettingsJob`, `CheckPlatformHealthJob`, `RecoverInboundMailsJob`, `SyncSubscriptionsJob`, `NotifyProductQualityJob`, `ExpireRfqsJob`, `RemindRfqSuppliersJob`, `Purge*Job`, `RecordActivityEventJob`, `RecordSearchEventJob`, `RefreshPopularSearchesJob` |
-| `bulk`     | Traitements de masse, worker dédié, scalable pendant un import | `GenerateImageVariantsJob`, `EmbedProductImagesJob`, `TranslateEntityJob`, `TranslationBackfillJob`, `RunImportJob`, `SearchRunJob`, `IndexSupplierProductsJob`, `IndexOrganizationProductsJob`                                                                                                                                                  |
+| File       | Rôle                                                           | Jobs                                                                                                                                                                                                                                                                                                                   |
+| ---------- | -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `critical` | Ce qu'un utilisateur attend : jamais derrière un import        | `SendMailJob`, `ProcessInboundMailJob`, `SendAnnouncementJob`, `SendNotificationRemindersJob`, `CheckPlatformHealthJob` (la surveillance ne dépend pas de la file `default` qu'elle juge)                                                                                                                              |
+| `default`  | Indexation unitaire, crons, purges, événements                 | `IndexProductJob`, `DeleteStorageObjectJob`, `RecoverStorageUploadsJob`, `RefreshSearchSettingsJob`, `RecoverInboundMailsJob`, `SyncSubscriptionsJob`, `NotifyProductQualityJob`, `ExpireRfqsJob`, `RemindRfqSuppliersJob`, `Purge*Job`, `RecordActivityEventJob`, `RecordSearchEventJob`, `RefreshPopularSearchesJob` |
+| `bulk`     | Traitements de masse, worker dédié, scalable pendant un import | `GenerateImageVariantsJob`, `EmbedProductImagesJob`, `TranslateEntityJob`, `TranslationBackfillJob`, `RunImportJob`, `SearchRunJob`, `IndexSupplierProductsJob`, `IndexOrganizationProductsJob`                                                                                                                        |
 
 - **Ordre de priorité** : un worker qui sert plusieurs files les lit dans l'ordre donné (`critical,default,bulk`) : il vide `critical` avant de prendre un job de `default`.
-- **Priorité dans une file** : les mails d'une annonce partent en `priority(8)` (`QUEUE_PRIORITIES.background`), derrière les mails transactionnels (priorité 5 par défaut) de la même file `critical`.
+- **Priorité dans une file** : les envois de masse partent en `priority(8)` (`QUEUE_PRIORITIES.background`), derrière les mails transactionnels (priorité 5, `QUEUE_PRIORITIES.normal`) de la même file `critical` : annonces, rappels de notifications, mails d'abonnement, rejeu groupé de la dead-letter (écran admin et `mail:retry --all-failed`). Un rejeu unitaire garde la priorité normale.
 - **Nouveau job** : choisir sa file (`queue: QUEUES.bulk`…), l'ajouter au tableau de `tests/unit/job_queues.spec.ts`, et déclarer un `timeout` s'il appelle un service externe.
 
 ### Timeouts
 
 Chaque job qui appelle un service externe déclare un `timeout` (ex. 1 min pour `IndexProductJob`, 5 min pour `TranslateEntityJob`, 10 min pour `SendMailJob`). `RunImportJob`, `TranslationBackfillJob` et `SearchRunJob` le désactivent explicitement (`timeout: 0`, durée non bornée, relancés à la main). Les autres prennent `worker.timeout` (15 min).
 
-Un job en timeout suit sa politique de reprise (`failOnTimeout: false`). Limite de `@boringnode/queue` : le handler n'est pas interrompu, sa place d'exécution reste occupée jusqu'à son retour. Le timeout libère le job (rejoué ailleurs), pas le slot : un appel externe doit garder son propre délai (client HTTP, SDK), ou écouter `this.signal`.
+Un job en timeout **échoue sans être rejoué** (`defaultJobOptions.failOnTimeout: true` dans `config/queue.ts`) et son `failed()` s'exécute : un mail passe en dead-letter (rejouable par `mail:retry` ou l'écran admin), un mail entrant est repris par `RecoverInboundMailsJob`. Raison : `@boringnode/queue` n'interrompt pas le handler, qui continue de tourner et garde sa place d'exécution jusqu'à son retour ; un nouvel essai s'exécuterait en parallèle (mail envoyé deux fois, appel LLM facturé deux fois). Si le handler finit par aboutir, il écrit son résultat (un mail parti repasse `sent`). Un appel externe doit garder son propre délai (client HTTP, SDK), ou écouter `this.signal`.
 
 ## Créer un job
 
@@ -235,7 +235,12 @@ Seuils par file (#333), `shared/types/health.ts` (`QUEUE_HEALTH_THRESHOLDS`) :
 | ---------- | -------------------------- | -------------- |
 | `critical` | 5 min                      | 30 min         |
 | `default`  | 15 min                     | 30 min         |
-| `bulk`     | 6 h (import en cours)      | 6 h            |
+| `bulk`     | 6 h (import en cours)      | 30 min         |
+
+« Figé » garde 30 min sur toutes les files, imports sans timeout compris : le driver
+renouvelle `acquired_at` tant que le worker vit (`renewJobs`), seul un worker mort le
+laisse vieillir. La liste de l'écran admin (badges « En retard » / « Bloqué », filtre
+« bloqués ») et la carte « Santé de la queue », détaillée par file, utilisent les mêmes seuils.
 
 La surveillance plateforme (`CheckPlatformHealthJob`, composant `queue`) nomme les
 files en cause : retard sur `critical` ou `default` = `down` (personne ne consomme),

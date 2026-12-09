@@ -132,9 +132,12 @@ test.group('Sonde de santé de la queue — par file (#333)', (group) => {
       // 10 min : en retard pour critical (5 min), pas pour default (15 min).
       job('mail', { queue: 'critical', status: 'pending', execute_at: tenMinutesAgo }),
       job('index', { queue: 'default', status: 'pending', execute_at: tenMinutesAgo }),
-      // Import actif depuis 2 h, backlog de 2 h : normal sur bulk.
-      job('import', { queue: 'bulk', status: 'active', acquired_at: twoHoursAgo }),
+      // Backlog de 2 h pendant un import : normal sur bulk. L'import, actif depuis
+      // longtemps, a un bail renouvelé par son worker (`acquired_at` récent).
+      job('import', { queue: 'bulk', status: 'active', acquired_at: now - 60_000 }),
       job('variant', { queue: 'bulk', status: 'pending', execute_at: twoHoursAgo }),
+      // Bail non renouvelé depuis 40 min : worker bulk mort.
+      job('orphan', { queue: 'bulk', status: 'active', acquired_at: now - 40 * 60_000 }),
     ])
 
     const report = await new HealthService().queueReport(new Date(now))
@@ -150,7 +153,7 @@ test.group('Sonde de santé de la queue — par file (#333)', (group) => {
       [
         { queue: 'critical', ok: false, pendingOverdue: 1, stuckActive: 0 },
         { queue: 'default', ok: true, pendingOverdue: 0, stuckActive: 0 },
-        { queue: 'bulk', ok: true, pendingOverdue: 0, stuckActive: 0 },
+        { queue: 'bulk', ok: false, pendingOverdue: 0, stuckActive: 1 },
       ]
     )
     assert.equal(report.oldestPendingAgeMs, 10 * 60_000)

@@ -21,10 +21,13 @@ export const QUEUES = {
 export const QUEUE_DEFAULT_CONCURRENCY = 5
 
 /**
- * Priorités d'un job dans sa file (plus petit = plus prioritaire, 5 par défaut).
- * `background` : envois de masse (annonces) qui ne doivent pas passer devant un
- * mail transactionnel de la même file.
+ * Priorités d'un job dans sa file (plus petit = plus prioritaire).
+ * `normal` : priorité par défaut de @boringnode/queue (mail transactionnel).
+ * `background` : envois de masse (annonces, rappels, mails d'abonnement, rejeu
+ * groupé de la dead-letter) qui ne doivent pas passer devant un mail
+ * transactionnel de la même file `critical`.
  */
 export const QUEUE_PRIORITIES = {
+  normal: 5,
   background: 8,
 } as const

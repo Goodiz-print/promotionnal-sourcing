@@ -8,6 +8,8 @@ import { StorageObjectFactory } from '#database/factories/storage_object_factory
 import AdminAuditLog from '#models/admin_audit_log'
 import OrganizationInvitationNotification from '#mails/organization_invitation_notification'
 import { useDatabase } from '#tests/utils/setup'
+import { spyMailDispatches } from '#tests/utils/queue'
+import { QUEUE_PRIORITIES } from '#shared/types/queue'
 import { useFakeStorage } from '#tests/utils/storage'
 import {
   MAIL_BULK_RETRY_LIMIT,
@@ -206,6 +208,31 @@ test.group('Ops — emails', (group) => {
     await post(client, admin, `/fr/admin/mail/${id}/retry`)
     assert.equal(sentCount(), 1)
     assert.lengthOf(await AdminAuditLog.query().where('action', 'mail.retried'), 1)
+  })
+
+  test('un rejeu unitaire garde la priorité normale, un rejeu groupé passe derrière (#333)', async ({
+    client,
+    assert,
+    cleanup,
+  }) => {
+    const admin = await UserFactory.apply('platformAdmin').create()
+    const single = await delivery('s1')
+    await delivery('b1')
+    await delivery('b2')
+    const dispatches = spyMailDispatches(cleanup)
+
+    await post(client, admin, `/fr/admin/mail/${single}/retry`)
+    await post(client, admin, '/fr/admin/mail/retry')
+
+    assert.deepEqual(
+      dispatches.map(({ payload, priority }) => [payload.idempotencyKey, priority]),
+      [
+        ['s1', QUEUE_PRIORITIES.normal],
+        ['b1', QUEUE_PRIORITIES.background],
+        ['b2', QUEUE_PRIORITIES.background],
+      ]
+    )
+    assert.equal(sentCount(), 3)
   })
 
   test('ne rejoue ni un mail en cours ni un mail sans charge', async ({ client, assert }) => {

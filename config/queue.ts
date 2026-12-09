@@ -11,6 +11,14 @@ export default defineConfig({
     sync: drivers.sync(),
   },
 
+  // Un job en timeout n'est PAS rejoué (#333) : @boringnode/queue n'interrompt
+  // pas le handler, qui continue de tourner ; un nouvel essai s'exécuterait en
+  // parallèle (mail envoyé deux fois, appel LLM facturé deux fois). Le job passe
+  // en échec et son `failed()` s'exécute (dead-letter des mails, alertes).
+  defaultJobOptions: {
+    failOnTimeout: true,
+  },
+
   worker: {
     // Par worker (#333) : ~10 pour `critical,default`, 2-3 pour `bulk` (docs/queue.md).
     concurrency: env.get('QUEUE_CONCURRENCY'),

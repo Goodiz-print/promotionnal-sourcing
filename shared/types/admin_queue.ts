@@ -13,7 +13,7 @@ export interface QueueJobTimes {
 
 /**
  * Valeurs du filtre « état » de la liste : les états de la queue, plus `stuck`
- * (job actif acquis depuis plus que `QUEUE_THRESHOLDS.activeStuckMs`).
+ * (job actif acquis depuis plus que le seuil de sa file, `QUEUE_HEALTH_THRESHOLDS`).
  */
 export const QUEUE_JOB_FILTER_STATUSES = [...QUEUE_JOB_STATUSES, 'stuck'] as const
 export type QueueJobFilterStatus = (typeof QUEUE_JOB_FILTER_STATUSES)[number]
