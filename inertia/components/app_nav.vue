@@ -6,6 +6,7 @@ import {
   Boxes,
   Building2,
   Eye,
+  Loader2,
   Factory,
   FileCheck,
   FileText,
@@ -30,6 +31,8 @@ import { urlFor } from '~/client'
 import { useI18n } from '~/i18n'
 import { useAdminTabs } from '~/composables/use_admin_tabs'
 import { isActivePath } from '#shared/helpers/navigation'
+import { isNavigationTarget } from '#shared/helpers/navigation_loading'
+import { useNavigationLoading } from '~/composables/use_navigation_loading'
 import { ICON_SIZE } from '~/types/ui'
 import type { AdminSectionGroup } from '#shared/types/admin_navigation'
 
@@ -39,6 +42,7 @@ import type { AdminSectionGroup } from '#shared/types/admin_navigation'
  * et le groupe de chaque entrée, puis affiche les groupes non vides dans l'ordre.
  * `collapsed` (≥ md) réduit le menu à ses icônes : libellés masqués mais lus par les
  * lecteurs d'écran, titre de groupe remplacé par un filet.
+ * Pendant un changement de page un peu long, l'icône du lien cliqué devient un spinner.
  */
 type NavGroup = 'explore' | 'buying' | 'supplier' | 'organization' | 'admin'
 
@@ -79,6 +83,12 @@ const props = withDefaults(defineProps<{ collapsed?: boolean }>(), { collapsed: 
 
 const page = usePage<Data.SharedProps>()
 const { t, locale } = useI18n()
+const { loading, targetUrl } = useNavigationLoading()
+
+/** Lien cible de la navigation en cours (spinner à la place de l'icône). */
+function isPending(href: string): boolean {
+  return loading.value && isNavigationTarget(targetUrl.value, href)
+}
 
 /**
  * Le back-office sert à administrer la plateforme : le menu y est remplacé par ses
@@ -139,6 +149,7 @@ const groups = computed(() => {
         :key="item.key"
         :href="item.href"
         :aria-current="item.active ? 'page' : undefined"
+        :aria-busy="isPending(item.href) || undefined"
         :title="props.collapsed ? item.label : undefined"
         class="flex items-center gap-3 rounded-md px-3 py-2 text-body-sm font-semibold transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500"
         :class="[
@@ -148,8 +159,16 @@ const groups = computed(() => {
           props.collapsed ? 'md:justify-center md:px-0' : '',
         ]"
       >
+        <Loader2
+          v-if="isPending(item.href)"
+          :size="ICON_SIZE"
+          class="shrink-0 animate-spin text-indigo-500"
+          aria-hidden="true"
+          data-testid="nav-pending"
+        />
         <component
           :is="item.icon"
+          v-else
           :size="ICON_SIZE"
           class="shrink-0"
           :class="item.active ? 'text-indigo-600' : 'text-text-muted'"

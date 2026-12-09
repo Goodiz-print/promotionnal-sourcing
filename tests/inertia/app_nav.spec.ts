@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { ref } from 'vue'
 import { mount } from '@vue/test-utils'
 import type { NavigationItemType } from '#shared/types/navigation'
 import { platformRoleHasPermission } from '#shared/helpers/platform_permissions'
@@ -66,6 +67,13 @@ vi.mock('@adonisjs/inertia/vue', () => ({
   },
 }))
 
+/* Navigation en cours, pilotée par les tests du spinner. */
+const navigationLoading = ref(false)
+const navigationTarget = ref<string | null>(null)
+vi.mock('~/composables/use_navigation_loading', () => ({
+  useNavigationLoading: () => ({ loading: navigationLoading, targetUrl: navigationTarget }),
+}))
+
 const { default: AppNav } = await import('~/components/app_nav.vue')
 const { ADMIN_SECTIONS } = await import('~/composables/use_admin_tabs')
 
@@ -87,6 +95,8 @@ describe('AppNav', () => {
     pageState.component = 'dashboard/show'
     pageState.platformRole = 'admin'
     pageState.navigation = []
+    navigationLoading.value = false
+    navigationTarget.value = null
   })
 
   it("remplace le menu par les rubriques d'administration dans le back-office", () => {
@@ -219,5 +229,31 @@ describe('AppNav — réduit', () => {
     expect(links[0].attributes('title')).toBe('Tableau de bord')
     expect(links[0].get('span').classes()).toContain('md:sr-only')
     expect(links[0].classes()).toContain('md:justify-center')
+  })
+})
+
+describe('AppNav — navigation en cours', () => {
+  beforeEach(() => {
+    pageState.url = '/fr'
+    pageState.component = 'dashboard/show'
+    pageState.navigation = [item('dashboard', 'dashboard.show'), item('rfqs', 'rfqs.index')]
+  })
+
+  it('remplace l’icône du lien cliqué par un spinner', () => {
+    navigationLoading.value = true
+    navigationTarget.value = '/fr/rfqs?page=2'
+
+    const links = mount(AppNav).findAll('a')
+    const pending = links.filter((link) => link.find('[data-testid="nav-pending"]').exists())
+
+    expect(pending.map((link) => link.text())).toEqual(['Mes demandes de devis'])
+    expect(pending[0].attributes('aria-busy')).toBe('true')
+  })
+
+  it("n'affiche aucun spinner tant que le délai du loader n'est pas écoulé", () => {
+    navigationLoading.value = false
+    navigationTarget.value = '/fr/rfqs'
+
+    expect(mount(AppNav).find('[data-testid="nav-pending"]').exists()).toBe(false)
   })
 })

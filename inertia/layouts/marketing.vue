@@ -7,6 +7,7 @@ import { useFlashToasts } from '~/composables/use_flash_toasts'
 import MarketingFooter from '~/components/marketing/marketing_footer.vue'
 import MarketingHeader from '~/components/marketing/marketing_header.vue'
 import ConfirmDialogHost from '~/components/app/confirm_dialog_host.vue'
+import AppNavigationVeil from '~/components/app/app_navigation_veil.vue'
 import { useScrollFx } from '~/composables/use_scroll_fx'
 
 const page = usePage<Data.SharedProps>()
@@ -27,11 +28,13 @@ useFlashToasts()
 </script>
 
 <template>
-  <div class="marketing overflow-x-hidden">
+  <div class="marketing overflow-x-clip">
     <MarketingHeader />
-    <main>
-      <slot />
-    </main>
+    <AppNavigationVeil>
+      <main>
+        <slot />
+      </main>
+    </AppNavigationVeil>
     <MarketingFooter />
   </div>
   <Toaster position="top-center" rich-colors />

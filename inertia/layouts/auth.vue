@@ -10,6 +10,7 @@ import { useI18n } from '~/i18n'
 import GradientMesh from '~/components/marketing/gradient_mesh.vue'
 import LanguageSwitcher from '~/components/language_switcher.vue'
 import ConfirmDialogHost from '~/components/app/confirm_dialog_host.vue'
+import AppNavigationVeil from '~/components/app/app_navigation_veil.vue'
 
 /**
  * Layout « focalisé » (connexion, inscription, onboarding, invitations) : une
@@ -29,7 +30,7 @@ useFlashToasts()
 </script>
 
 <template>
-  <div class="relative flex min-h-screen flex-col overflow-hidden bg-sunken">
+  <div class="relative flex min-h-screen flex-col overflow-clip bg-sunken">
     <GradientMesh />
     <header class="relative z-10 flex items-center justify-between px-6 py-5 md:px-10">
       <Link route="home" :params="{ locale }" class="flex items-center">
@@ -53,13 +54,15 @@ useFlashToasts()
         <LanguageSwitcher />
       </div>
     </header>
-    <main class="relative z-10 flex flex-1 flex-col items-center px-4 pt-6 pb-16 md:pt-10">
-      <div
-        class="w-full max-w-[460px] rounded-xl border border-hairline bg-card p-6 shadow-elevation-2 sm:p-8"
-      >
-        <slot />
-      </div>
-    </main>
+    <AppNavigationVeil>
+      <main class="relative z-10 flex flex-1 flex-col items-center px-4 pt-6 pb-16 md:pt-10">
+        <div
+          class="w-full max-w-[460px] rounded-xl border border-hairline bg-card p-6 shadow-elevation-2 sm:p-8"
+        >
+          <slot />
+        </div>
+      </main>
+    </AppNavigationVeil>
   </div>
   <Toaster position="top-center" rich-colors />
   <ConfirmDialogHost />

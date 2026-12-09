@@ -15,6 +15,7 @@ import ConfirmDialogHost from '~/components/app/confirm_dialog_host.vue'
 import AdminSectionTabs from '~/components/admin/admin_section_tabs.vue'
 import { useSidebarCollapsed } from '~/composables/use_sidebar_collapsed'
 import { useSidebarPeek } from '~/composables/use_sidebar_peek'
+import AppNavigationVeil from '~/components/app/app_navigation_veil.vue'
 
 /**
  * Shell applicatif : sidebar fixe (panneau coulissant sur mobile) + topbar +
@@ -22,6 +23,8 @@ import { useSidebarPeek } from '~/composables/use_sidebar_peek'
  * Le contenu occupe toute la largeur disponible. Dès md, la sidebar se réduit à un rail d'icônes (choix mémorisé).
  * Réduite, elle se déplie au survol par-dessus le contenu (la grille garde la largeur du rail).
  * En back-office, les sous-onglets de la rubrique courante précèdent le contenu.
+ * Pendant un changement de page un peu long, le contenu est voilé sous un spinner
+ * (la sidebar et la recherche restent utilisables).
  */
 const page = usePage<Data.SharedProps>()
 
@@ -94,10 +97,12 @@ useFlashToasts()
           </div>
         </template>
       </AppTopbar>
-      <main class="flex w-full flex-1 flex-col px-4 py-6 md:px-8 md:py-8">
-        <AdminSectionTabs />
-        <slot />
-      </main>
+      <AppNavigationVeil>
+        <main class="flex w-full flex-1 flex-col px-4 py-6 md:px-8 md:py-8">
+          <AdminSectionTabs />
+          <slot />
+        </main>
+      </AppNavigationVeil>
     </div>
   </div>
 
