@@ -187,6 +187,15 @@ base PostgreSQL existante (détails : [`entites-transverses.md`](entites-transve
 - Sauvegardes quotidiennes incluses, rétention 7 jours. Restauration à un instant donné (pgBackRest) disponible sur demande, à activer si le catalogue devient critique.
 - Réplication Leader-Follower : sur demande, non prévue au lancement.
 
+## Store de session (#349)
+
+- Valeur en staging et en production : `SESSION_DRIVER=cookie`, posée par `scripts/deploy/clever_provision.sh`.
+- Pourquoi : la session est chiffrée dans le cookie `ps_session`. Aucune requête en base n'est faite pour la lire ou l'écrire, et toutes les instances web peuvent la lire sans stockage partagé.
+- Le store `database` n'est pas utilisable en l'état : aucune migration ne crée la table `sessions`, et chaque page ajouterait une lecture, souvent une écriture, en base.
+- Limite : au-delà de 4 Ko, les données de session sont tronquées **sans erreur** ([doc AdonisJS](https://docs.adonisjs.com/guides/basics/session)). Ne mettre en session que des données courtes : messages flash, identifiant de l'organisation courante. Attention aux formulaires volumineux (longues descriptions produit) : en cas d'erreur de validation, les valeurs saisies repassent par la session.
+- Si la session doit un jour contenir plus de données, passer à `redis` (add-on Clever Cloud à ajouter, avec `@adonisjs/redis`) plutôt qu'à `database`.
+- `memory` est réservé aux tests (`.env.test`).
+
 ## Mesurer les performances (#345)
 
 À regarder **avant** d'optimiser : ces chiffres servent à prioriser les issues de perf.
