@@ -12,15 +12,18 @@ import aiConfig from '#config/ai'
  * `group.each.setup`).
  */
 export function enableFakeTranslation(): () => void {
+  // Le fournisseur est figé ici : un test peut changer `aiConfig.provider` entre
+  // l'appel et la restauration, la clé factice doit quand même être retirée.
+  const provider = aiConfig.provider
   const saved = {
     enabled: aiConfig.translation.enabled,
-    apiKey: aiConfig[aiConfig.provider].apiKey,
+    apiKey: aiConfig[provider].apiKey,
   }
   aiConfig.translation.enabled = true
-  aiConfig[aiConfig.provider].apiKey = saved.apiKey || 'fake-test-key'
+  aiConfig[provider].apiKey = saved.apiKey || 'fake-test-key'
 
   return () => {
     aiConfig.translation.enabled = saved.enabled
-    aiConfig[aiConfig.provider].apiKey = saved.apiKey
+    aiConfig[provider].apiKey = saved.apiKey
   }
 }
