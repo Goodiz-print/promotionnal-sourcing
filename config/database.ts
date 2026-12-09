@@ -1,6 +1,7 @@
 import env from '#start/env'
 import app from '@adonisjs/core/services/app'
 import { defineConfig } from '@adonisjs/lucid'
+import { resolveDbPool } from '#shared/helpers/database_pool'
 
 const dbConfig = defineConfig({
   // PostgreSQL dans tous les environnements, tests compris : le schéma en
@@ -19,6 +20,14 @@ const dbConfig = defineConfig({
         password: env.get('DB_PASSWORD'),
         database: env.get('DB_DATABASE'),
       },
+      // Pool par processus (#346) : web et workers ont chacun le leur, sur la
+      // même base. Dimensionnement : docs/deploiement.md, « Pool de connexions ».
+      pool: resolveDbPool({
+        min: env.get('DB_POOL_MIN'),
+        max: env.get('DB_POOL_MAX'),
+        acquireTimeoutMillis: env.get('DB_POOL_ACQUIRE_TIMEOUT_MS'),
+        idleTimeoutMillis: env.get('DB_POOL_IDLE_TIMEOUT_MS'),
+      }),
       migrations: {
         naturalSort: true,
         paths: ['database/migrations'],

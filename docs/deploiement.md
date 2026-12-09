@@ -187,6 +187,56 @@ base PostgreSQL existante (détails : [`entites-transverses.md`](entites-transve
 - Sauvegardes quotidiennes incluses, rétention 7 jours. Restauration à un instant donné (pgBackRest) disponible sur demande, à activer si le catalogue devient critique.
 - Réplication Leader-Follower : sur demande, non prévue au lancement.
 
+### Pool de connexions PostgreSQL (#346)
+
+Chaque **processus** (instance web, instance de worker, commande ace) a son propre pool knex, réglé par variables d'environnement (`config/database.ts`, validées par `start/env.ts`) :
+
+| Variable                     | Défaut | Rôle                                                                                         |
+| ---------------------------- | ------ | -------------------------------------------------------------------------------------------- |
+| `DB_POOL_MIN`                | 0      | Connexions gardées ouvertes au repos. `0` : un processus inactif rend toutes ses connexions. |
+| `DB_POOL_MAX`                | 10     | Plafond de connexions simultanées du processus.                                              |
+| `DB_POOL_ACQUIRE_TIMEOUT_MS` | 10000  | Attente d'une connexion libre ; au-delà, la requête échoue (`Knex: Timeout acquiring…`).     |
+| `DB_POOL_IDLE_TIMEOUT_MS`    | 30000  | Une connexion au-delà de `min` inutilisée depuis ce délai est fermée.                        |
+
+Une valeur invalide (négative, décimale, `DB_POOL_MAX=0`, `DB_POOL_MIN` > `DB_POOL_MAX`) fait échouer le démarrage. Les défauts conviennent à un processus seul (dev, staging à une instance) ; ils gardent le plafond de 10 de knex et ne retiennent aucune connexion au repos.
+
+**Règle de calcul.** Toutes les applications partagent la même base. Il faut, au pire moment :
+
+```text
+Σ par application ( instances max × (DB_POOL_MAX + connexions hors pool) )
+  + connexions de l'application la plus gourmande        ← déploiement
+  + 1 migration (clever_migrate.sh, une connexion utilisée)
+  + 5 de marge (psql, support, sauvegardes)
+  ≤ max_connections du plan − superuser_reserved_connections
+```
+
+- **Connexions hors pool** : 2 par instance web avec `TRANSMIT_TRANSPORT=postgres` (écoute `LISTEN` + publication, cf. `docs/entites-transverses.md`), 0 sinon et 0 pour les workers.
+- **Déploiement** : Clever Cloud démarre les nouvelles instances avant d'arrêter les anciennes ; les deux générations coexistent quelques instants. Les applications sont déployées l'une après l'autre (web, worker, worker bulk) : on compte en double la seule application qui ouvre le plus de connexions (toutes ses instances).
+- **Worker** : un job en cours tient au plus une connexion à la fois (deux s'il ouvre une transaction et lance une requête hors de celle-ci) ; le driver de queue en prend une pour réserver les jobs. `DB_POOL_MAX = QUEUE_CONCURRENCY + 2` évite qu'un job attende une connexion.
+- **Web** : 10 par instance suffit tant que `HTTP_SLOW_REQUEST_MS` (#345) ne signale pas d'attentes ; une erreur `Timeout acquiring a connection` dans les logs signale un pool trop petit (ou des requêtes trop lentes).
+
+**Valeurs recommandées** (à poser avec `clever env set --app <id> DB_POOL_MAX <n>` ; pas encore posées par `scripts/deploy/clever_provision.sh`) :
+
+| Application                      | `QUEUE_CONCURRENCY` | `DB_POOL_MIN` | `DB_POOL_MAX` | Staging (instances → connexions) | Production (instances → connexions) |
+| -------------------------------- | ------------------- | ------------- | ------------- | -------------------------------- | ----------------------------------- |
+| web                              | —                   | 2             | 10            | 1 → 10 (12 avec Transmit pg)     | 2 → 2 × (10 + 2) = 24               |
+| worker (`critical,default`)      | 10                  | 0             | 12            | 1 → 12                           | 1 → 12                              |
+| worker bulk (`bulk`)             | 3                   | 0             | 5             | 1 → 5                            | 2 max (autoscaling) → 10            |
+| Déploiement + migration + marge  | —                   | —             | —             | 12 + 1 + 5 = 18                  | 24 (web) + 1 + 5 = 30               |
+| **Total à comparer à la limite** |                     |               |               | **47** (45 sans Transmit pg)     | **76**                              |
+
+`DB_POOL_MIN=2` sur le web garde deux connexions chaudes (pas de poignée de main TLS à la première requête après un temps mort) ; les workers restent à 0 pour rendre leurs connexions entre deux rafales. Un seul worker qui sert les trois files (avant `CLEVER_APP_WORKER_BULK`) : `DB_POOL_MAX = QUEUE_CONCURRENCY + 2` aussi.
+
+> **À vérifier** : la limite `max_connections` des plans PostgreSQL Clever Cloud (`xs_sml` en staging, `s_big` en production, cf. `scripts/deploy/environments/`) n'est pas connue ici. La lire sur la base, avec les identifiants de l'add-on :
+>
+> ```sql
+> SHOW max_connections;
+> SHOW superuser_reserved_connections;
+> SELECT count(*) FROM pg_stat_activity WHERE datname = current_database();  -- connexions ouvertes
+> ```
+>
+> Si le total dépasse la limite : baisser d'abord `DB_POOL_MAX` des workers (et leur `QUEUE_CONCURRENCY` avec), puis du web ; ou monter de plan. Augmenter le nombre d'instances (web, plafond d'autoscaling du worker bulk) impose de refaire ce calcul.
+
 ## Store de session (#349)
 
 - Valeur en staging et en production : `SESSION_DRIVER=cookie`, posée par `scripts/deploy/clever_provision.sh`.
