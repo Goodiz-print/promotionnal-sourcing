@@ -19,7 +19,8 @@ import type { RequestTimingLog } from '#shared/types/request_timing'
  * chaîne, middlewares, controller et rendu Inertia/SSR compris. Le routeur
  * renseigne `ctx.route` pendant `next()`, et une erreur levée plus bas est déjà
  * transformée en réponse quand `next()` rend la main : le statut lu est le final.
- * Seule l'écriture du corps (`response.finish()`, flux SSE de Transmit) n'est pas comptée.
+ * Seule l'écriture du corps (`response.finish()` : compression, flux SSE de Transmit)
+ * n'est pas comptée.
  */
 export default class RequestTimingMiddleware {
   async handle(ctx: HttpContext, next: NextFn) {

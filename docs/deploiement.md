@@ -202,7 +202,7 @@ Le middleware `RequestTimingMiddleware` (premier de `server.use`, `start/kernel.
 - `route` est le **nom** de la route (à défaut son motif, `/__transmit/events`), jamais l'URL : les requêtes d'une même page se regroupent, sans identifiant ni querystring dans les logs. `null` pour une requête qui n'a atteint aucune route (fichier statique, 404).
 - Niveau `info` (`"level":30`) sous le seuil, `warn` (`"level":40`) à partir de **`HTTP_SLOW_REQUEST_MS`** (défaut 1000 ms). Les fichiers statiques ne sont logués que s'ils dépassent le seuil.
 - Les lignes `info` n'apparaissent qu'avec `LOG_LEVEL=info` (ou plus bavard) ; les `warn` restent visibles avec `LOG_LEVEL=warn`.
-- La durée couvre middlewares, controller et rendu Inertia/SSR ; pas l'écriture du corps de la réponse (ni le flux SSE de Transmit, qui reste ouvert).
+- La durée couvre middlewares, controller et rendu Inertia/SSR ; pas l'écriture du corps de la réponse, donc ni sa compression brotli/gzip (#332) ni le flux SSE de Transmit, qui reste ouvert.
 - **`HTTP_SERVER_TIMING=true`** ajoute l'en-tête `Server-Timing: app;desc="Application";dur=…` (onglet Réseau → Timing des DevTools). Éteint par défaut : il expose la durée de traitement à tout client. À activer sur le staging, ou ponctuellement en production.
 
 Lire ces logs (CLI Clever, application **web**) :
