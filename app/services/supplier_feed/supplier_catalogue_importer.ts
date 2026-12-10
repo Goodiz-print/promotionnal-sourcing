@@ -221,13 +221,15 @@ export default class SupplierCatalogueImporter {
   /**
    * Dépublie les fiches en **une requête** (tableau passé en un seul paramètre :
    * pas de limite de paramètres PostgreSQL), puis met en queue leur
-   * réindexation.
+   * réindexation. Mise à jour de masse, sans hook de modèle : la visibilité
+   * publique stockée (#337) est écrite ici (un produit inactif n'est jamais
+   * visible).
    */
   private async deactivate(productIds: number[]): Promise<void> {
     if (productIds.length === 0) return
     await Product.query()
       .whereRaw('id = ANY(?)', [productIds])
-      .update({ isActive: false, updatedAt: DateTime.now() })
+      .update({ isActive: false, isPubliclyVisible: false, updatedAt: DateTime.now() })
     await Promise.all(productIds.map((id) => emitter.emit(ProductChanged, new ProductChanged(id))))
   }
 

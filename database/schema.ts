@@ -2150,6 +2150,7 @@ export class ProductSchema extends BaseModel {
     'isActive',
     'isConfigurable',
     'isEco',
+    'isPubliclyVisible',
     'leadTimeDays',
     'lifecycleStatus',
     'madeInEurope',
@@ -2200,6 +2201,8 @@ export class ProductSchema extends BaseModel {
   declare isConfigurable: boolean
   @column()
   declare isEco: boolean
+  @column()
+  declare isPubliclyVisible: boolean
   @column()
   declare leadTimeDays: number | null
   @column()

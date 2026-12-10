@@ -1,5 +1,7 @@
 import db from '@adonisjs/lucid/services/db'
+import app from '@adonisjs/core/services/app'
 import limiter from '@adonisjs/limiter/services/main'
+import ReferenceDataCache from '#services/reference_data/reference_data_cache'
 import testUtils from '@adonisjs/core/services/test_utils'
 import type { Group } from '@japa/runner/core'
 import type { BaseSeeder } from '@adonisjs/lucid/seeders'
@@ -75,6 +77,12 @@ export function useDatabase(group: Group, options: UseDatabaseOptions = {}): voi
   // test partagent la même IP, ils s'accumuleraient d'une spec à l'autre — et,
   // en mémoire, le rollback de la transaction ne les remet pas à zéro.
   hooks.setup(() => limiter.clear())
+  // Cache des données de référence (#338), mémoire du process : le rollback de
+  // la transaction ou le vidage de fin de groupe ne le remettent pas à zéro.
+  hooks.setup(async () => {
+    const cache = await app.container.make(ReferenceDataCache)
+    cache.invalidate()
+  })
 
   if (perTest) {
     group.each.setup(() => testUtils.db().wrapInGlobalTransaction())

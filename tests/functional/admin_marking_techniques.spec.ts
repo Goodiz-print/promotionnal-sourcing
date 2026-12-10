@@ -12,6 +12,7 @@ import TranslationQueueService from '#services/translation_queue_service'
 import SearchSyncService from '#services/search_sync_service'
 import { createMember } from '#tests/utils/organizations'
 import { useDatabase } from '#tests/utils/setup'
+import { warmReferenceCache } from '#tests/utils/reference_data'
 import type { RoleSlug } from '#shared/types/role'
 
 /**
@@ -106,6 +107,7 @@ test.group('Administration des techniques de marquage - CRUD', (group) => {
   test("creation d'une technique avec ses traductions", async ({ client, assert }) => {
     const admin = await platformAdmin()
 
+    const cache = await warmReferenceCache(['markingTechniques'])
     const response = await client
       .post('/fr/admin/marking-techniques')
       .withInertia()
@@ -126,6 +128,7 @@ test.group('Administration des techniques de marquage - CRUD', (group) => {
       .firstOrFail()
     assert.equal(fr.name, 'Serigraphie')
     assert.isFalse(fr.isAuto)
+    assert.isFalse(cache.has('markingTechniques'), 'cache des données de référence invalidé')
   })
 
   test('le slug doit etre unique', async ({ client, assert }) => {
@@ -157,6 +160,7 @@ test.group('Administration des techniques de marquage - CRUD', (group) => {
       name: 'Original',
     }).create()
 
+    const cache = await warmReferenceCache(['markingTechniques'])
     const response = await client
       .patch(`/fr/admin/marking-techniques/${technique.id}`)
       .withInertia()
@@ -176,6 +180,7 @@ test.group('Administration des techniques de marquage - CRUD', (group) => {
       .where('locale', 'fr')
       .firstOrFail()
     assert.equal(fr.name, 'Mis a jour')
+    assert.isFalse(cache.has('markingTechniques'), 'cache des données de référence invalidé')
   })
 
   test("suppression d'une technique non utilisee", async ({ client, assert }) => {
@@ -186,6 +191,7 @@ test.group('Administration des techniques de marquage - CRUD', (group) => {
       locale: 'fr',
     }).create()
 
+    const cache = await warmReferenceCache(['markingTechniques'])
     const response = await client
       .delete(`/fr/admin/marking-techniques/${technique.id}`)
       .withInertia()
@@ -194,6 +200,7 @@ test.group('Administration des techniques de marquage - CRUD', (group) => {
 
     response.assertStatus(200)
     assert.isNull(await MarkingTechnique.find(technique.id))
+    assert.isFalse(cache.has('markingTechniques'), 'cache des données de référence invalidé')
   })
 })
 

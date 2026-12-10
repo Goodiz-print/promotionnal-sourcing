@@ -1,8 +1,10 @@
 import { DateTime } from 'luxon'
+import { inject } from '@adonisjs/core'
 import Product from '#models/product'
 import Category from '#models/category'
 import Attribute from '#models/attribute'
 import type { ModelPaginatorContract } from '@adonisjs/lucid/types/model'
+import ReferenceDataService from '#services/reference_data_service'
 import { applyProductCeilings, applyProductRangeFilters } from '#services/product_range_filters'
 import { orderCategoriesAsTree } from '#shared/helpers/category_tree'
 import { pickCeilings } from '#shared/helpers/catalogue_filters'
@@ -36,7 +38,10 @@ const BROWSE_ORDER: Record<ProductSearchSort, string | null> = {
  * fins). Ne renvoie que les produits actifs, et jamais ceux d'une
  * organisation archivée.
  */
+@inject()
 export default class ProductCatalogueService {
+  constructor(private referenceData: ReferenceDataService) {}
+
   /**
    * Liste paginée + filtrable :
    * - navigation sans terme de recherche (la recherche par terme est servie par
@@ -99,11 +104,7 @@ export default class ProductCatalogueService {
 
     return (
       Product.query()
-        .where('isActive', true)
-        .withScopes((scopes) => {
-          scopes.fromLiveOrganization()
-          scopes.notRejected()
-        })
+        .withScopes((scopes) => scopes.publiclyVisible())
         .if(categoryId, (q) => q.where('categoryId', categoryId!))
         .if(madeInEurope, (q) => q.where('madeInEurope', true))
         .if(attributeValueIds.length > 0, (q) => {
@@ -152,65 +153,45 @@ export default class ProductCatalogueService {
 
   /**
    * Fiche produit par slug : traductions + fournisseur, catégorie et facettes
-   * (attribut + valeur) préchargés/localisés. `null` si introuvable/inactif.
+   * (attribut + valeur) localisés. `null` si introuvable/inactif.
+   *
+   * Seuls les **liens** vers les données de référence sont préchargés (lignes
+   * d'attribut, certifications, techniques des positions et de la grille) :
+   * catégorie, attributs, valeurs et techniques, avec leurs traductions, sont
+   * rattachés depuis le cache (`ReferenceDataService.attachToProduct`, #338).
    */
-  findBySlug(slug: string): Promise<Product | null> {
-    return (
-      Product.query()
-        .where('slug', slug)
-        .where('isActive', true)
-        .withScopes((scopes) => {
-          scopes.fromLiveOrganization()
-          scopes.notRejected()
-        })
-        .preload('translations')
-        .preload('images', (images) => images.orderBy('position').preload('variants'))
-        .preload('variants', (variants) =>
-          variants
-            .where('isActive', true)
-            .orderBy('id')
-            .preload('attributes', (pivot) =>
-              pivot
-                .preload('attribute', (attribute) => attribute.preload('translations'))
-                .preload('attributeValue', (value) => value.preload('translations'))
-            )
-        )
-        .preload('priceTiers', (tiers) => tiers.orderBy('minQuantity'))
-        .preload('documents', (documents) =>
-          documents.whereNotNull('storageObjectId').preload('storageObject').orderBy('id')
-        )
-        .preload('supplier', (supplier) => supplier.preload('translations'))
-        .preload('category', (category) => category.preload('translations'))
-        .preload('productAttributes', (pa) =>
-          pa
-            .preload('attribute', (attribute) => attribute.preload('translations'))
-            .preload('attributeValue', (value) => value.preload('translations'))
-        )
-        // Labels de conformité (écart 4) avec leurs traductions.
-        .preload('certifications', (certifications) => certifications.preload('translations'))
-        // Conditionnement / logistique (écart 3) : relation 1:1.
-        .preload('packaging')
-        // Marquage structuré (écart 2) : positions (avec techniques localisées) +
-        // grille de prix de marquage. Donnée de fiche, jamais un filtre.
-        .preload('markingPositions', (positions) =>
-          positions
-            .orderBy('position')
-            .preload('techniques', (techniques) =>
-              techniques
-                .orderBy('id')
-                .preload('technique', (technique) => technique.preload('translations'))
-            )
-        )
-        // Grille groupée par technique, puis quantité croissante (chaque échelle
-        // dégressive reste lisible d'un bloc).
-        .preload('markingPriceTiers', (tiers) =>
-          tiers
-            .orderBy('markingTechniqueId')
-            .orderBy('minQuantity')
-            .preload('technique', (technique) => technique.preload('translations'))
-        )
-        .first()
-    )
+  async findBySlug(slug: string): Promise<Product | null> {
+    const product = await Product.query()
+      .where('slug', slug)
+      .withScopes((scopes) => scopes.publiclyVisible())
+      .preload('translations')
+      .preload('images', (images) => images.orderBy('position').preload('variants'))
+      .preload('variants', (variants) =>
+        variants.where('isActive', true).orderBy('id').preload('attributes')
+      )
+      .preload('priceTiers', (tiers) => tiers.orderBy('minQuantity'))
+      .preload('documents', (documents) =>
+        documents.whereNotNull('storageObjectId').preload('storageObject').orderBy('id')
+      )
+      .preload('supplier', (supplier) => supplier.preload('translations'))
+      .preload('productAttributes')
+      // Labels de conformité (écart 4) : traductions rattachées depuis le cache.
+      .preload('certifications')
+      // Conditionnement / logistique (écart 3) : relation 1:1.
+      .preload('packaging')
+      // Marquage structuré (écart 2) : positions (et leurs techniques) + grille de
+      // prix de marquage, groupée par technique puis quantité croissante (chaque
+      // échelle dégressive reste lisible d'un bloc). Donnée de fiche, jamais un filtre.
+      .preload('markingPositions', (positions) =>
+        positions.orderBy('position').preload('techniques', (rows) => rows.orderBy('id'))
+      )
+      .preload('markingPriceTiers', (tiers) =>
+        tiers.orderBy('markingTechniqueId').orderBy('minQuantity')
+      )
+      .first()
+
+    if (product) await this.referenceData.attachToProduct(product)
+    return product
   }
 
   /**
@@ -231,18 +212,19 @@ export default class ProductCatalogueService {
    * Produits demandables : actifs, d'une organisation vivante et non rejetés.
    */
   private visibleForRfq() {
-    return Product.query()
-      .where('isActive', true)
-      .withScopes((scopes) => {
-        scopes.fromLiveOrganization()
-        scopes.notRejected()
-      })
+    return Product.query().withScopes((scopes) => scopes.publiclyVisible())
   }
 
   /**
    * Catégories ayant au moins un produit actif (pour le filtre catégorie).
+   * Liste calculée gardée en cache le temps de sa durée de vie (#338) : un
+   * produit activé ou désactivé y apparaît au plus tard à son expiration.
    */
-  async availableCategories(): Promise<Category[]> {
+  availableCategories(): Promise<Category[]> {
+    return this.referenceData.remember('availableCategories', () => this.loadAvailableCategories())
+  }
+
+  private async loadAvailableCategories(): Promise<Category[]> {
     const categories = await Category.query()
       .whereHas('products', (products) =>
         products

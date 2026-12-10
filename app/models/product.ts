@@ -1,7 +1,17 @@
-import { beforeCreate, belongsTo, hasMany, hasOne, manyToMany, scope } from '@adonisjs/lucid/orm'
+import {
+  beforeCreate,
+  beforeSave,
+  belongsTo,
+  hasMany,
+  hasOne,
+  manyToMany,
+  scope,
+} from '@adonisjs/lucid/orm'
 import type { BelongsTo, HasMany, HasOne, ManyToMany } from '@adonisjs/lucid/types/relations'
 import type { ModelQueryBuilderContract } from '@adonisjs/lucid/types/model'
+import app from '@adonisjs/core/services/app'
 import db from '@adonisjs/lucid/services/db'
+import ProductVisibilityService from '#services/product_visibility_service'
 import { UnknownProductSupplierError } from '#exceptions/product_reference_errors'
 import { ProductSchema } from '#database/schema'
 import Supplier from '#models/supplier'
@@ -12,7 +22,6 @@ import ProductAttribute from '#models/product_attribute'
 import ProductTranslation from '#models/product_translation'
 import type { TranslationLocale } from '#shared/types/i18n'
 import type { OriginZone, ProductLifecycleStatus, ProductStockStatus } from '#shared/types/product'
-import { latestDecisionIsRejectedSql } from '#shared/helpers/moderation'
 import { buildInternalReference } from '#shared/helpers/product_reference'
 import ProductImage from '#models/product_image'
 import ProductVariant from '#models/product_variant'
@@ -72,26 +81,37 @@ export default class Product extends ProductSchema {
   declare stockStatus: ProductStockStatus | null
 
   /**
-   * Pendant de `Supplier.fromLiveOrganization` : seuls les produits d'une fiche
-   * fournisseur rattachée à une organisation ni archivée ni rejetée (#54) sont
-   * publiés. Une fiche sans organisation n'est pas publiée (#240).
+   * Visibilité publique stockée (#337), recalculée dans la transaction de
+   * l'écriture : à la création, et quand `is_active` ou la fiche fournisseur
+   * changent. Les autres événements (modération, archivage de l'organisation,
+   * rattachement de la fiche) passent par les hooks de leurs modèles. Règle :
+   * `isProductPubliclyVisible` (`shared/helpers/product_visibility.ts`).
    */
-  static fromLiveOrganization = scope((query: ModelQueryBuilderContract<typeof Product>) => {
-    query.whereHas('supplier', (supplier) =>
-      supplier.whereHas('organization', (organization) =>
-        organization
-          .whereNull('archivedAt')
-          .whereRaw(`NOT ${latestDecisionIsRejectedSql('organization', 'organizations.id')}`)
-      )
+  @beforeSave()
+  static async storePublicVisibility(product: Product) {
+    const isRelevant =
+      !product.$isPersisted || 'isActive' in product.$dirty || 'supplierId' in product.$dirty
+    if (!isRelevant) return
+    const visibility = await app.container.make(ProductVisibilityService)
+    product.isPubliclyVisible = await visibility.visibilityOf(
+      {
+        id: product.$isPersisted ? product.id : null,
+        supplierId: product.supplierId,
+        // Défaut de la colonne quand le produit est créé sans la renseigner.
+        isActive: product.isActive ?? true,
+      },
+      product.$trx
     )
-  })
+  }
 
   /**
-   * Visible du public : la dernière décision de modération n'est pas un rejet.
-   * Une cible sans décision (`pending`) reste visible (#54).
+   * Visible du public : actif, d'une fiche rattachée à une organisation ni
+   * archivée ni rejetée (#54, #240), et pas rejeté par la modération (#54). Lit
+   * la colonne stockée `is_publicly_visible` (#337) au lieu de réévaluer ces
+   * règles ligne par ligne.
    */
-  static notRejected = scope((query: ModelQueryBuilderContract<typeof Product>) => {
-    query.whereRaw(`NOT ${latestDecisionIsRejectedSql('product', 'products.id')}`)
+  static publiclyVisible = scope((query: ModelQueryBuilderContract<typeof Product>) => {
+    query.where('products.is_publicly_visible', true)
   })
 
   @hasMany(() => ProductTranslation)

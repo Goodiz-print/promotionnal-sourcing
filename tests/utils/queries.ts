@@ -42,6 +42,20 @@ export function recordQueries(): QueryRecorder {
   }
 }
 
+/**
+ * Requêtes SQL émises pendant `action`, enregistrement arrêté même en cas
+ * d'échec. Sert à verrouiller le nombre de requêtes d'un chemin chaud (#338).
+ */
+export async function queriesDuring(action: () => Promise<unknown>): Promise<string[]> {
+  const recorder = recordQueries()
+  try {
+    await action()
+  } finally {
+    recorder.stop()
+  }
+  return recorder.queries
+}
+
 /** Requêtes qui lisent l'adhésion d'un utilisateur (`organization_users`). */
 export function membershipQueries(queries: string[]): string[] {
   return queries.filter((sql) => /from "organization_users"/i.test(sql))

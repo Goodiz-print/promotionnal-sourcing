@@ -29,8 +29,9 @@ requête arrivent dans un incrément ultérieur.
   seule référence montrée aux acheteurs — voir
   `docs/changelog/2026-12-08-reference-interne-produit.md`), `price_min`/`price_max`
   (`decimal(12,2)`), `currency` (défaut `EUR`), `min_quantity`, `image_url`, `card_image_url`,
-  `origin_country` (ISO2), `made_in_europe`, `is_active`, `embedding
-vector(1024)`. Texte (`name`, `description`) dans `product_translations`.
+  `origin_country` (ISO2), `made_in_europe`, `is_active`,
+  `is_publicly_visible` (visibilité publique stockée, #337 : voir « Catalogue
+  public »), `embedding vector(1024)`. Texte (`name`, `description`) dans `product_translations`.
 - **`product_attributes`** — pivot facettes, **le mécanisme du ET fiable** :
   `(product_id, attribute_id, attribute_value_id)` unique + `value_number`/
   `value_string` pour les attributs numériques libres (ex. grammage) sans
@@ -172,6 +173,27 @@ vectorisation : `AI_EMBEDDINGS_ENABLED=false`, puis `node ace search:reindex`
   `ProductCatalogueService#list` ne sert plus que la navigation **sans terme**
   (catégories, filtres, tri par prix). Moteur indisponible : la page affiche
   « recherche indisponible » (prop `searchUnavailable`) au lieu d'un faux « aucun résultat ».
+- **Visibilité publique stockée** (#337) : un produit est public s'il est actif
+  (`is_active`), d'une fiche rattachée à une organisation ni archivée ni rejetée
+  (#54, #240), et pas rejeté lui-même par la modération. La règle
+  (`isProductPubliclyVisible`, `shared/helpers/product_visibility.ts`) est
+  évaluée à l'écriture et stockée dans `products.is_publicly_visible` : le
+  catalogue, la fiche, la recherche, les enchères sponsorisées, le panier de
+  devis et les RFQ filtrent par un simple `where` (scope `Product.publiclyVisible`)
+  au lieu de deux sous-requêtes de modération et d'une jointure d'organisation
+  par ligne. `ProductVisibilityService` recalcule la colonne dans la transaction
+  de chaque événement, par les hooks des modèles : création du produit,
+  changement de `is_active` ou de fiche (`Product`) ; décision de modération sur
+  le produit ou l'organisation (`ModerationDecisionRecord`) ; archivage,
+  restauration ou suppression de l'organisation (`Organization`) ; rattachement
+  ou détachement de la fiche (`Supplier`). La désactivation de masse des imports
+  (`SupplierCatalogueImporter`, sans hook) écrit la colonne elle-même. Index
+  partiels `(category_id, slug)` et `(slug)` `WHERE is_publicly_visible`. Filet
+  de sécurité : `node ace product:refresh-visibility` recalcule tout le
+  catalogue par lots, n'écrit que les valeurs périmées et réindexe les produits
+  corrigés (idempotent). Une écriture SQL à la main dans `products`,
+  `suppliers.organization_id`, `organizations.archived_at` ou
+  `moderation_decisions` doit être suivie de cette commande.
 - **Filtres** : catégorie (`categoryId`), made-in-Europe (`madeInEurope`), et
   **facettes attributs** (`attributeValueIds[]`) en **ET fiable** — un `whereHas`
   par valeur sélectionnée, cf. la section « ET » ci-dessus.
@@ -188,6 +210,32 @@ vectorisation : `AI_EMBEDDINGS_ENABLED=false`, puis `node ace search:reindex`
 > Hors périmètre de cette tranche : CRUD fournisseur (dépend de l'auth fournisseur),
 > recherche sémantique par embeddings, ranking `ts_rank`, tolérance typo `pg_trgm`
 > (désormais portés par Meilisearch, ADR 0002).
+
+## Cache des données de référence (#338)
+
+Catégories, attributs, valeurs d'attribut, labels de conformité (certifications) et techniques de marquage ne changent que par l'admin. Ils sont lus depuis un cache mémoire au lieu d'être rechargés à chaque page.
+
+- **Service** : `ReferenceDataService` (`app/services/reference_data_service.ts`), au-dessus de `ReferenceDataCache` (`app/services/reference_data/reference_data_cache.ts`), un singleton par process lié dans `providers/reference_data_provider.ts`. Chaque jeu (`REFERENCE_DATA_KINDS`, `shared/types/reference_data.ts`) est chargé en une fois avec ses traductions de **toutes** les langues, indexé par identifiant (`Map`, ordre d'affichage : slug pour les certifications et les techniques). La locale est résolue au rendu par les transformers, avec les mêmes replis qu'avant (locale demandée, sinon langue source).
+- **Durée de vie** : 30 secondes (`REFERENCE_DATA_CACHE_TTL_MS`). Des lectures simultanées d'une entrée froide ne lancent qu'un chargement ; un chargement en échec n'est pas gardé.
+- **Fiche produit** : `ProductCatalogueService#findBySlug` ne précharge que les liens (lignes `product_attributes`, attributs des variantes, certifications, techniques des positions et de la grille de marquage). `ReferenceDataService#attachToProduct` y rattache catégorie, attributs, valeurs, labels et techniques depuis le cache. Les transformers lisent les relations comme avant : le rendu est identique. Un identifiant absent du cache (entité créée sur une autre instance depuis le chargement) force un rechargement du jeu, **au plus une fois par 5 s et par jeu** (`REFERENCE_DATA_MIN_RELOAD_MS`) : un identifiant qui reste introuvable ne relit pas la base à chaque requête. Les lignes `certifications` du produit sont gardées (pivot compris) ; seules leurs traductions viennent du cache.
+- **Catalogue** : facettes certifications et marquages (`CatalogueCertificationFacetService`, `CatalogueMarkingFacetService`), libellés des pastilles de filtres actifs (`SearchReferenceService#labels`, via `labelsById`, `shared/helpers/reference_data.ts`) et liste calculée des catégories ayant un produit actif (`availableCategories`, jeu `availableCategories`) sont servis par le cache. Un identifiant inconnu venu d'une URL est ignoré sans recharger le cache. Les noms de fournisseurs restent lus en base.
+- **Les instances sont partagées entre requêtes** : lecture seule. Ne jamais modifier un modèle renvoyé par le cache ; leurs `$extras` (et ceux des traductions) sont figés, une écriture lève une erreur.
+
+### Invalidation
+
+Le cache est **local à chaque process** (web, worker) : une invalidation ne vide que le process qui sert l'écriture. Les autres instances voient le changement **au plus tard à l'expiration** de leur entrée (30 s).
+
+| Écriture                                                                                                                                                           | Jeux oubliés                                      |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------- |
+| Admin catégories : création, mise à jour, suppression, réordonnancement (`CategoryService`)                                                                        | `categories`, `availableCategories`               |
+| Admin attributs : création, mise à jour (`AttributeService`) ; suppression d'un attribut                                                                           | `attributes` (+ `attributeValues` en suppression) |
+| Admin valeurs d'attribut : création, mise à jour, suppression                                                                                                      | `attributeValues`                                 |
+| Admin certifications (`CertificationService`)                                                                                                                      | `certifications`                                  |
+| Admin techniques de marquage (`MarkingTechniqueService`)                                                                                                           | `markingTechniques`                               |
+| Admin IA : correction manuelle d'une traduction (`AdminAiService#correct`, table `referenceKindsOf`)                                                               | le jeu de l'entité corrigée                       |
+| Modération d'un produit ou d'une organisation, activation d'un produit, archivage d'une organisation (événements `ProductChanged`, `OrganizationCatalogueChanged`) | `availableCategories`                             |
+
+Le worker (`TranslateEntityJob`, après `TranslationService`) et l'import de flux (`SupplierReferenceService`, catégorie « Non classé ») invalident le cache **de leur propre process** ; le web, qui ne les voit pas, les affiche au plus tard à l'expiration de son entrée (30 s).
 
 ## Images produit (galerie + Cellar)
 
@@ -405,6 +453,7 @@ cf. [`storage.md`](storage.md)).
 | Validators         | `app/validators/{supplier,category,attribute,product}.ts`                                                    |
 | Types partagés     | `shared/types/{supplier,category,attribute,product}.ts`                                                      |
 | Helper traduction  | `shared/helpers/translations.ts`                                                                             |
+| Cache de référence | `app/services/reference_data_service.ts`, `shared/helpers/reference_data.ts`                                 |
 | Langues de contenu | `shared/types/i18n.ts` (`CONTENT_LOCALES`)                                                                   |
 | Règles de schéma   | `database/schema_rules.ts`                                                                                   |
 | Seeders            | `database/seeders/{supplier,category,attribute,product}_seeder.ts`                                           |

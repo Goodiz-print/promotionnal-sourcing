@@ -3,6 +3,7 @@ import db from '@adonisjs/lucid/services/db'
 import Category from '#models/category'
 import CategoryTranslation from '#models/category_translation'
 import AdminAuditService from '#services/admin_audit_service'
+import ReferenceDataService from '#services/reference_data_service'
 import TranslationQueueService from '#services/translation_queue_service'
 import TranslationBackfillService from '#services/translation_backfill_service'
 import SearchSyncService from '#services/search_sync_service'
@@ -29,7 +30,8 @@ export default class CategoryService {
     private translationQueue: TranslationQueueService,
     private audit: AdminAuditService,
     private backfill: TranslationBackfillService,
-    private searchSync: SearchSyncService
+    private searchSync: SearchSyncService,
+    private referenceData: ReferenceDataService
   ) {}
 
   /**
@@ -91,7 +93,7 @@ export default class CategoryService {
     direction: CategoryMoveDirection,
     context: AdminActionContext
   ): Promise<boolean> {
-    return db.transaction(async (trx) => {
+    const moved = await db.transaction(async (trx) => {
       const siblingsQuery = Category.query({ client: trx }).forUpdate()
       if (category.parentId === null) siblingsQuery.whereNull('parentId')
       else siblingsQuery.where('parentId', category.parentId)
@@ -125,6 +127,8 @@ export default class CategoryService {
       )
       return true
     })
+    if (moved) this.referenceData.invalidate('categories', 'availableCategories')
+    return moved
   }
 
   /**
@@ -180,6 +184,9 @@ export default class CategoryService {
       )
       return created
     })
+    // Cache des données de référence (#338) : local à ce process, les autres
+    // instances rechargent à expiration.
+    this.referenceData.invalidate('categories', 'availableCategories')
 
     await this.translationQueue.queue('category', category.id, data.sourceLocale)
     // Les noms et synonymes de categorie alimentent la map de synonymes de l'index.
@@ -234,6 +241,7 @@ export default class CategoryService {
         { ...context, client: trx }
       )
     })
+    this.referenceData.invalidate('categories', 'availableCategories')
 
     await this.translationQueue.queue('category', category.id, sourceLocale)
     // Les noms et synonymes de categorie alimentent la map de synonymes de l'index.
@@ -258,6 +266,7 @@ export default class CategoryService {
         { ...context, client: trx }
       )
     })
+    this.referenceData.invalidate('categories', 'availableCategories')
   }
 
   /**

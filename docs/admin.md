@@ -78,6 +78,8 @@ Types (`ActivityEventService`) : `product_viewed`, `supplier_viewed` (fiches pub
 
 **Décision** : `GET /admin/moderation/:type/:id` (historique et formulaire), `POST /admin/moderation/:type/:id/decision` (`status` `approved` ou `rejected`, `reason` obligatoire pour un rejet). La décision et son entrée d'audit (`moderation.approved` / `moderation.rejected`, avant/après, motif) sont écrites dans une même transaction ; la réindexation (`ProductChanged`, `OrganizationCatalogueChanged`) n'est émise qu'après validation de la transaction. Une cible inconnue ou non modérable répond 404.
 
+**Cache des données de référence** : une décision émet `ProductChanged` ou `OrganizationCatalogueChanged`, dont les listeners oublient aussi la liste calculée des catégories disponibles du catalogue (#338, voir « Cache des données de référence » dans `docs/catalogue.md`). De même, toute écriture admin sur les catégories, attributs, valeurs, certifications, techniques de marquage ou sur la traduction de l'une d'elles vide le jeu concerné du cache, sur le process qui sert l'écriture ; les autres instances suivent à l'expiration (5 min).
+
 **Visibilité** : le compteur « à modérer » (organisations + produits en attente) s'affiche sur le tableau de bord pour les rôles qui ont le droit. Le fournisseur voit le statut de son organisation et le dernier motif de rejet sur son profil (`/supplier/profile`).
 
 **Limite** : sans décision, une cible reste visible du public (la modération retire, elle ne valide pas, cf. `docs/entites-transverses.md`). La file « en attente » reprend donc tout le catalogue existant tant qu'il n'a pas été examiné.

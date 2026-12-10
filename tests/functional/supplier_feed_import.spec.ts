@@ -23,6 +23,7 @@ import {
   UnknownSupplierConnectorException,
 } from '#exceptions/supplier_feed_errors'
 import { CertificationFactory } from '#database/factories/certification_factory'
+import { OrganizationFactory } from '#database/factories/organization_factory'
 import { ProductTranslationFactory } from '#database/factories/product_translation_factory'
 import TranslationQueueService from '#services/translation_queue_service'
 import { useDatabase } from '#tests/utils/setup'
@@ -279,13 +280,23 @@ test.group('Import de catalogue fournisseur', (group) => {
   test('flux complet : les fiches absentes sont désactivées', async ({ assert }) => {
     const other = normalizedProduct({ externalId: 'EXT-OTHER' })
     await runImport(new InMemorySupplierConnector([MARKED, other]))
+    // Fiche rattachée : ses produits sont publiés (visibilité stockée, #337).
+    const imported = await Product.findByOrFail('externalId', 'EXT-OTHER')
+    const organization = await OrganizationFactory.apply('supplier').create()
+    const supplier = await Supplier.findOrFail(imported.supplierId)
+    await supplier.merge({ organizationId: organization.id }).save()
+    await imported.refresh()
+    assert.isTrue(imported.isPubliclyVisible)
 
     const summary = await runImport(new InMemorySupplierConnector([MARKED]))
     assert.equal(summary.deactivated, 1)
     const missing = await Product.findByOrFail('externalId', 'EXT-OTHER')
     const kept = await Product.findByOrFail('externalId', 'EXT-1')
     assert.isFalse(missing.isActive)
+    // Désactivation de masse, hors hook : la visibilité stockée suit (#337).
+    assert.isFalse(missing.isPubliclyVisible)
     assert.isTrue(kept.isActive)
+    assert.isTrue(kept.isPubliclyVisible)
   })
 
   test('import intégral (--full) : désactive même à volume égal ou supérieur', async ({
