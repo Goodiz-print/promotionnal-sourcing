@@ -8,8 +8,8 @@ import type Product from '#models/product'
 import type ProductAttribute from '#models/product_attribute'
 import type ProductVariantAttribute from '#models/product_variant_attribute'
 import ReferenceDataCache from '#services/reference_data/reference_data_cache'
-import { indexById, productReferenceIds } from '#shared/helpers/reference_data'
-import type { ReferenceDataKind } from '#shared/types/reference_data'
+import { freezeSharedModel, indexById, productReferenceIds } from '#shared/helpers/reference_data'
+import { REFERENCE_DATA_MIN_RELOAD_MS, type ReferenceDataKind } from '#shared/types/reference_data'
 
 /**
  * Données de référence du catalogue (#338) — catégories, attributs, valeurs
@@ -26,6 +26,13 @@ import type { ReferenceDataKind } from '#shared/types/reference_data'
  * Une écriture passe par le service admin du domaine, qui recharge le modèle
  * puis appelle `invalidate`.
  */
+/** Index par identifiant d'un jeu partagé entre requêtes, `$extras` figés. */
+function indexShared<T extends { id: number; $extras: object; translations: readonly unknown[] }>(
+  rows: readonly T[]
+): Map<number, T> {
+  return indexById(rows.map(freezeSharedModel))
+}
+
 @inject()
 export default class ReferenceDataService {
   constructor(private cache: ReferenceDataCache) {}
@@ -33,35 +40,35 @@ export default class ReferenceDataService {
   /** Catégories (tous niveaux) avec leurs traductions. `ids` : à trouver, sinon on recharge. */
   categories(ids: readonly number[] = []): Promise<Map<number, Category>> {
     return this.including('categories', ids, async () =>
-      indexById(await Category.query().preload('translations').orderBy('id'))
+      indexShared(await Category.query().preload('translations').orderBy('id'))
     )
   }
 
   /** Attributs avec leurs traductions. */
   attributes(ids: readonly number[] = []): Promise<Map<number, Attribute>> {
     return this.including('attributes', ids, async () =>
-      indexById(await Attribute.query().preload('translations').orderBy('id'))
+      indexShared(await Attribute.query().preload('translations').orderBy('id'))
     )
   }
 
   /** Valeurs d'attribut avec leurs traductions. */
   attributeValues(ids: readonly number[] = []): Promise<Map<number, AttributeValue>> {
     return this.including('attributeValues', ids, async () =>
-      indexById(await AttributeValue.query().preload('translations').orderBy('id'))
+      indexShared(await AttributeValue.query().preload('translations').orderBy('id'))
     )
   }
 
   /** Labels de conformité avec leurs traductions, par slug. */
   certifications(ids: readonly number[] = []): Promise<Map<number, Certification>> {
     return this.including('certifications', ids, async () =>
-      indexById(await Certification.query().preload('translations').orderBy('slug'))
+      indexShared(await Certification.query().preload('translations').orderBy('slug'))
     )
   }
 
   /** Techniques de marquage avec leurs traductions, par slug. */
   markingTechniques(ids: readonly number[] = []): Promise<Map<number, MarkingTechnique>> {
     return this.including('markingTechniques', ids, async () =>
-      indexById(await MarkingTechnique.query().preload('translations').orderBy('slug'))
+      indexShared(await MarkingTechnique.query().preload('translations').orderBy('slug'))
     )
   }
 
@@ -96,11 +103,12 @@ export default class ReferenceDataService {
 
     product.$setRelated('category', categories.get(product.categoryId) ?? null)
     this.attachAttributes(product, attributes, values)
-    // Mêmes certifications, dans le même ordre, mais avec leurs traductions.
-    product.$setRelated(
-      'certifications',
-      product.certifications.map((label) => certifications.get(label.id) ?? label)
-    )
+    // Les lignes du produit sont gardées (pivot `$extras` compris) : seules les
+    // traductions viennent du cache.
+    product.certifications.forEach((label) => {
+      const cached = certifications.get(label.id)
+      if (cached) label.$setRelated('translations', cached.translations)
+    })
     this.attachTechniques(product, techniques)
   }
 
@@ -141,8 +149,9 @@ export default class ReferenceDataService {
 
   /**
    * Jeu `kind` depuis le cache. Un identifiant absent (entité créée sur une
-   * autre instance depuis le chargement) force un rechargement unique : la
-   * fiche n'affiche jamais un lien vide pendant la durée de vie du cache.
+   * autre instance depuis le chargement) force un rechargement, **au plus une
+   * fois par `REFERENCE_DATA_MIN_RELOAD_MS`** : un identifiant qui reste
+   * introuvable ne relit pas la base à chaque requête.
    */
   private async including<T>(
     kind: ReferenceDataKind,
@@ -151,7 +160,7 @@ export default class ReferenceDataService {
   ): Promise<Map<number, T>> {
     const cached = await this.cache.remember(kind, load)
     if (ids.every((id) => cached.has(id))) return cached
-    this.cache.invalidate(kind)
+    if (!this.cache.invalidateIfOlderThan(kind, REFERENCE_DATA_MIN_RELOAD_MS)) return cached
     return this.cache.remember(kind, load)
   }
 }

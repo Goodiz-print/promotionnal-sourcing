@@ -1,7 +1,9 @@
 import { test } from '@japa/runner'
 import {
+  freezeSharedModel,
   indexById,
   isReferenceEntryFresh,
+  isReferenceEntryReloadable,
   labelsById,
   productReferenceIds,
   referenceKindsOf,
@@ -39,7 +41,7 @@ const untranslated: ReferenceLabelSource<Row> = {
 
 test.group('reference_data — isReferenceEntryFresh', () => {
   test('fraîche avant son expiration, périmée à partir de celle-ci', ({ assert }) => {
-    const entry = { value: Promise.resolve(null), expiresAt: 2_000 }
+    const entry = { value: Promise.resolve(null), loadedAt: 1_000, expiresAt: 2_000 }
 
     assert.isTrue(isReferenceEntryFresh(entry, 1_999))
     assert.isFalse(isReferenceEntryFresh(entry, 2_000))
@@ -150,5 +152,34 @@ test.group('reference_data — referenceKindsOf', () => {
 
   test('un produit ne touche aucun jeu du cache', ({ assert }) => {
     assert.deepEqual(referenceKindsOf('product'), [])
+  })
+})
+
+test.group('isReferenceEntryReloadable', () => {
+  const entry = { value: Promise.resolve(1), loadedAt: 1_000, expiresAt: 61_000 }
+
+  test('une entrée absente est rechargeable', ({ assert }) => {
+    assert.isTrue(isReferenceEntryReloadable(undefined, 1_000, 5_000))
+  })
+
+  test('rechargeable seulement une fois l’âge minimal atteint', ({ assert }) => {
+    assert.isFalse(isReferenceEntryReloadable(entry, 5_999, 5_000))
+    assert.isTrue(isReferenceEntryReloadable(entry, 6_000, 5_000))
+  })
+})
+
+test.group('freezeSharedModel', () => {
+  test('fige `$extras` du modèle et de ses traductions, renvoie le même modèle', ({ assert }) => {
+    const translation = { $extras: {} as Record<string, unknown> }
+    const model = { $extras: {} as Record<string, unknown>, translations: [translation] }
+
+    assert.strictEqual(freezeSharedModel(model), model)
+    assert.isTrue(Object.isFrozen(model.$extras))
+    assert.isTrue(Object.isFrozen(translation.$extras))
+    assert.isFalse(Object.isFrozen(model), 'le modèle reste utilisable par Lucid')
+  })
+
+  test('un modèle sans traductions est accepté', ({ assert }) => {
+    assert.isTrue(Object.isFrozen(freezeSharedModel({ $extras: {} }).$extras))
   })
 })

@@ -194,14 +194,14 @@ vectorisation : `AI_EMBEDDINGS_ENABLED=false`, puis `node ace search:reindex`
 Catégories, attributs, valeurs d'attribut, labels de conformité (certifications) et techniques de marquage ne changent que par l'admin. Ils sont lus depuis un cache mémoire au lieu d'être rechargés à chaque page.
 
 - **Service** : `ReferenceDataService` (`app/services/reference_data_service.ts`), au-dessus de `ReferenceDataCache` (`app/services/reference_data/reference_data_cache.ts`), un singleton par process lié dans `providers/reference_data_provider.ts`. Chaque jeu (`REFERENCE_DATA_KINDS`, `shared/types/reference_data.ts`) est chargé en une fois avec ses traductions de **toutes** les langues, indexé par identifiant (`Map`, ordre d'affichage : slug pour les certifications et les techniques). La locale est résolue au rendu par les transformers, avec les mêmes replis qu'avant (locale demandée, sinon langue source).
-- **Durée de vie** : 5 minutes (`REFERENCE_DATA_CACHE_TTL_MS`). Des lectures simultanées d'une entrée froide ne lancent qu'un chargement ; un chargement en échec n'est pas gardé.
-- **Fiche produit** : `ProductCatalogueService#findBySlug` ne précharge que les liens (lignes `product_attributes`, attributs des variantes, certifications, techniques des positions et de la grille de marquage). `ReferenceDataService#attachToProduct` y rattache catégorie, attributs, valeurs, labels et techniques depuis le cache. Les transformers lisent les relations comme avant : le rendu est identique. Un identifiant absent du cache (entité créée sur une autre instance depuis le chargement) force un rechargement du jeu, la fiche n'affiche donc jamais de lien vide.
+- **Durée de vie** : 30 secondes (`REFERENCE_DATA_CACHE_TTL_MS`). Des lectures simultanées d'une entrée froide ne lancent qu'un chargement ; un chargement en échec n'est pas gardé.
+- **Fiche produit** : `ProductCatalogueService#findBySlug` ne précharge que les liens (lignes `product_attributes`, attributs des variantes, certifications, techniques des positions et de la grille de marquage). `ReferenceDataService#attachToProduct` y rattache catégorie, attributs, valeurs, labels et techniques depuis le cache. Les transformers lisent les relations comme avant : le rendu est identique. Un identifiant absent du cache (entité créée sur une autre instance depuis le chargement) force un rechargement du jeu, **au plus une fois par 5 s et par jeu** (`REFERENCE_DATA_MIN_RELOAD_MS`) : un identifiant qui reste introuvable ne relit pas la base à chaque requête. Les lignes `certifications` du produit sont gardées (pivot compris) ; seules leurs traductions viennent du cache.
 - **Catalogue** : facettes certifications et marquages (`CatalogueCertificationFacetService`, `CatalogueMarkingFacetService`), libellés des pastilles de filtres actifs (`SearchReferenceService#labels`, via `labelsById`, `shared/helpers/reference_data.ts`) et liste calculée des catégories ayant un produit actif (`availableCategories`, jeu `availableCategories`) sont servis par le cache. Un identifiant inconnu venu d'une URL est ignoré sans recharger le cache. Les noms de fournisseurs restent lus en base.
-- **Les instances sont partagées entre requêtes** : lecture seule. Ne jamais modifier un modèle renvoyé par le cache.
+- **Les instances sont partagées entre requêtes** : lecture seule. Ne jamais modifier un modèle renvoyé par le cache ; leurs `$extras` (et ceux des traductions) sont figés, une écriture lève une erreur.
 
 ### Invalidation
 
-Le cache est **local à chaque process** (web, worker) : une invalidation ne vide que le process qui sert l'écriture. Les autres instances voient le changement **au plus tard à l'expiration** de leur entrée (5 min).
+Le cache est **local à chaque process** (web, worker) : une invalidation ne vide que le process qui sert l'écriture. Les autres instances voient le changement **au plus tard à l'expiration** de leur entrée (30 s).
 
 | Écriture                                                                                                                                                           | Jeux oubliés                                      |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------- |
@@ -213,7 +213,7 @@ Le cache est **local à chaque process** (web, worker) : une invalidation ne vid
 | Admin IA : correction manuelle d'une traduction (`AdminAiService#correct`, table `referenceKindsOf`)                                                               | le jeu de l'entité corrigée                       |
 | Modération d'un produit ou d'une organisation, activation d'un produit, archivage d'une organisation (événements `ProductChanged`, `OrganizationCatalogueChanged`) | `availableCategories`                             |
 
-Les traductions automatiques écrites par le worker (`TranslationService`) n'invalident rien côté web : elles apparaissent à l'expiration du cache.
+Le worker (`TranslateEntityJob`, après `TranslationService`) et l'import de flux (`SupplierReferenceService`, catégorie « Non classé ») invalident le cache **de leur propre process** ; le web, qui ne les voit pas, les affiche au plus tard à l'expiration de son entrée (30 s).
 
 ## Images produit (galerie + Cellar)
 

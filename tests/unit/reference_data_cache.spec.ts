@@ -102,4 +102,24 @@ test.group('ReferenceDataCache', () => {
     assert.equal(loader.calls, 2)
     assert.isFalse(cache.has('categories'))
   })
+
+  test('rechargement forcé : refusé tant que l’entrée est trop récente', async ({ assert }) => {
+    const time = clock()
+    const cache = new ReferenceDataCache({ ttlMs: 60_000, now: time.now })
+    const loader = counter()
+    await cache.remember('categories', loader.load)
+
+    time.advance(999)
+    assert.isFalse(cache.invalidateIfOlderThan('categories', 1_000))
+    assert.equal(await cache.remember('categories', loader.load), 'value-1')
+
+    time.advance(1)
+    assert.isTrue(cache.invalidateIfOlderThan('categories', 1_000))
+    assert.equal(await cache.remember('categories', loader.load), 'value-2')
+  })
+
+  test('rechargement forcé : un jeu absent est toujours rechargeable', async ({ assert }) => {
+    const cache = new ReferenceDataCache({ ttlMs: 60_000 })
+    assert.isTrue(cache.invalidateIfOlderThan('attributes', 10_000))
+  })
 })
