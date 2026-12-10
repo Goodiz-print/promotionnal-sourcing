@@ -103,7 +103,7 @@ test.group('Listes paginées — demandes acheteur (#339)', (group) => {
   test('un lot de panier n’est jamais coupé entre deux pages', async ({ client, assert }) => {
     const { org, owner } = await agency()
     const batchId = '3f2b8c1e-4a5d-4e6f-9a7b-8c9d0e1f2a3b'
-    // Le lot est le plus ancien : il se retrouve en queue de page 1, sur la frontière.
+    // Le lot est le plus ancien : 20 demandes seules le précèdent, il ouvre la page 2.
     const old = DateTime.now().minus({ years: 1 })
     await Promise.all(
       Array.from({ length: 5 }, (_, index) =>
@@ -117,16 +117,18 @@ test.group('Listes paginées — demandes acheteur (#339)', (group) => {
         }).create()
       )
     )
-    await buyerRfqs(org, LIST_PER_PAGE - 1)
+    await buyerRfqs(org, LIST_PER_PAGE)
 
     const first = await client.get('/fr/rfqs').withInertia().loginAs(owner)
     const second = await client.get('/fr/rfqs?page=2').withInertia().loginAs(owner)
 
-    const batch = first.inertiaProps.groups.find(
+    const inFirst = first.inertiaProps.groups.filter(
       (entry: { batchId: string | null }) => entry.batchId === batchId
     )
-    assert.lengthOf(batch.rfqs, 5)
-    assert.lengthOf(second.inertiaProps.groups, 0)
+    assert.lengthOf(first.inertiaProps.groups, LIST_PER_PAGE)
+    assert.lengthOf(inFirst, 0)
+    assert.lengthOf(second.inertiaProps.groups, 1)
+    assert.lengthOf(second.inertiaProps.groups[0].rfqs, 5)
   })
 
   test('une page invalide revient à la première', async ({ client, assert }) => {
