@@ -63,7 +63,8 @@ export default class TranslateEntityJob extends Job<TranslateEntityPayload> {
 
     try {
       await this.translations.translate({ entity, entityId, sourceLocale, targetLocales })
-      // Cache du process worker seulement : le web rattrape à l'expiration (30 s).
+      // Vide le cache de ce process et publie le changement : le web le voit via
+      // les compteurs de version (`ReferenceDataCache`).
       this.referenceCache.invalidate(...referenceKindsOf(entity))
     } catch (error) {
       if (!(error instanceof TranslationRefusedError)) throw error

@@ -1,5 +1,6 @@
 import { test } from '@japa/runner'
 import ReferenceDataCache from '#services/reference_data/reference_data_cache'
+import type { ReferenceDataKind, ReferenceDataVersionStore } from '#shared/types/reference_data'
 
 /** Horloge pilotée par le test. */
 function clock(start = 1_000) {
@@ -121,5 +122,145 @@ test.group('ReferenceDataCache', () => {
   test('rechargement forcé : un jeu absent est toujours rechargeable', async ({ assert }) => {
     const cache = new ReferenceDataCache({ ttlMs: 60_000 })
     assert.isTrue(cache.invalidateIfOlderThan('attributes', 10_000))
+  })
+})
+
+/** Compteurs en mémoire partagés entre plusieurs caches : simulent la base entre process. */
+function memoryStore() {
+  const versions = new Map<ReferenceDataKind, number>()
+  const state = { reads: 0, failReads: false, failBumps: false }
+  const store: ReferenceDataVersionStore = {
+    read: async () => {
+      state.reads++
+      if (state.failReads) throw new Error('db down')
+      return new Map(versions)
+    },
+    bump: async (kinds) => {
+      if (state.failBumps) throw new Error('db down')
+      kinds.forEach((kind) => versions.set(kind, (versions.get(kind) ?? 0) + 1))
+    },
+  }
+  return { store, versions, state }
+}
+
+test.group('ReferenceDataCache — invalidation entre process', () => {
+  const CHECK_MS = 2_000
+
+  function twoProcesses() {
+    const time = clock()
+    const shared = memoryStore()
+    const options = { ttlMs: 600_000, now: time.now, store: shared.store, versionCheckMs: CHECK_MS }
+    return {
+      time,
+      shared,
+      web: new ReferenceDataCache(options),
+      worker: new ReferenceDataCache(options),
+    }
+  }
+
+  test('une invalidation du worker vide le jeu du web à sa prochaine lecture des versions', async ({
+    assert,
+  }) => {
+    const { time, web, worker } = twoProcesses()
+    const loader = counter()
+    assert.equal(await web.remember('categories', loader.load), 'value-1')
+
+    worker.invalidate('categories')
+    await worker.flush()
+
+    time.advance(CHECK_MS)
+    assert.equal(await web.remember('categories', loader.load), 'value-2')
+  })
+
+  test('les autres jeux du web ne sont pas touchés', async ({ assert }) => {
+    const { time, web, worker } = twoProcesses()
+    await web.remember('categories', async () => 'c')
+    await web.remember('attributes', async () => 'a')
+
+    worker.invalidate('categories')
+    await worker.flush()
+    time.advance(CHECK_MS)
+    await web.remember('attributes', async () => 'unused')
+
+    assert.isFalse(web.has('categories'))
+    assert.isTrue(web.has('attributes'))
+  })
+
+  test('entre deux lectures des versions, le jeu reste servi (un seul appel au store)', async ({
+    assert,
+  }) => {
+    const { time, shared, web } = twoProcesses()
+    const loader = counter()
+    await web.remember('categories', loader.load)
+    time.advance(CHECK_MS - 1)
+    await web.remember('categories', loader.load)
+    await web.remember('categories', loader.load)
+
+    assert.equal(shared.state.reads, 1)
+    assert.equal(loader.calls, 1)
+  })
+
+  test('lectures concurrentes des versions : une seule lecture', async ({ assert }) => {
+    const { shared, web } = twoProcesses()
+    await Promise.all([
+      web.remember('categories', async () => 1),
+      web.remember('attributes', async () => 2),
+      web.remember('certifications', async () => 3),
+    ])
+
+    assert.equal(shared.state.reads, 1)
+  })
+
+  test('invalidation sans argument : tous les jeux sont publiés', async ({ assert }) => {
+    const { shared, worker } = twoProcesses()
+    worker.invalidate()
+    await worker.flush()
+
+    assert.equal(shared.versions.size, 6)
+    assert.isTrue([...shared.versions.values()].every((version) => version === 1))
+  })
+
+  test('store illisible : le cache sert ses entrées jusqu’à expiration, sans erreur', async ({
+    assert,
+  }) => {
+    const { time, shared, web } = twoProcesses()
+    shared.state.failReads = true
+    const loader = counter()
+    await web.remember('categories', loader.load)
+    time.advance(CHECK_MS)
+    assert.equal(await web.remember('categories', loader.load), 'value-1')
+  })
+
+  test('écriture du compteur en échec : l’invalidation locale a eu lieu, sans exception', async ({
+    assert,
+  }) => {
+    const { shared, web } = twoProcesses()
+    shared.state.failBumps = true
+    await web.remember('categories', async () => 'c')
+
+    web.invalidate('categories')
+    await web.flush()
+
+    assert.isFalse(web.has('categories'))
+  })
+
+  test('une invalidation retire un chargement en cours : il n’est plus servi', async ({
+    assert,
+  }) => {
+    const { web } = twoProcesses()
+    let release: (value: string) => void = () => undefined
+    const slow = web.remember(
+      'categories',
+      () => new Promise<string>((resolve) => (release = resolve))
+    )
+    await new Promise((resolve) => setImmediate(resolve))
+
+    web.invalidate('categories')
+    const next = await web.remember('categories', async () => 'fresh')
+    release('stale')
+
+    assert.equal(next, 'fresh')
+    assert.equal(await slow, 'stale', 'l’appelant déjà en attente garde sa promesse')
+    assert.equal(await web.remember('categories', async () => 'unused'), 'fresh')
   })
 })

@@ -82,6 +82,7 @@ export function useDatabase(group: Group, options: UseDatabaseOptions = {}): voi
   hooks.setup(async () => {
     const cache = await app.container.make(ReferenceDataCache)
     cache.invalidate()
+    await cache.flush()
   })
 
   if (perTest) {
