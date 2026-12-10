@@ -89,6 +89,19 @@ export default class ReferenceDataCache {
     return true
   }
 
+  /**
+   * Oublie tout l'état local (jeux, versions vues) **sans** incrémenter les
+   * compteurs en base, et tient les compteurs pour fraîchement lus. Pour les
+   * tests : la base vient d'être vidée, rien n'est à signaler aux autres
+   * process, et une écriture hors transaction fuirait d'un test à l'autre.
+   */
+  reset(): void {
+    this.entries.clear()
+    this.versions.clear()
+    this.syncing = undefined
+    this.lastSyncAt = this.now()
+  }
+
   /** Attend les écritures de compteurs en cours (tests, arrêt propre). */
   async flush(): Promise<void> {
     await Promise.all(this.pendingBumps)

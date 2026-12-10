@@ -220,6 +220,23 @@ test.group('ReferenceDataCache — invalidation entre process', () => {
     assert.isTrue([...shared.versions.values()].every((version) => version === 1))
   })
 
+  test('reset : oublie les jeux sans publier ni relire les versions tout de suite', async ({
+    assert,
+  }) => {
+    const { time, shared, web } = twoProcesses()
+    const loader = counter()
+    await web.remember('categories', loader.load)
+
+    web.reset()
+    await web.flush()
+    assert.isFalse(web.has('categories'))
+    assert.equal(shared.versions.size, 0)
+
+    time.advance(CHECK_MS - 1)
+    assert.equal(await web.remember('categories', loader.load), 'value-2')
+    assert.equal(shared.state.reads, 1)
+  })
+
   test('store illisible : le cache sert ses entrées jusqu’à expiration, sans erreur', async ({
     assert,
   }) => {
