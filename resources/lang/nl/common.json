@@ -111,5 +111,9 @@
   "passwordVisibility": {
     "show": "Wachtwoord tonen",
     "hide": "Wachtwoord verbergen"
+  },
+  "pagination": {
+    "previous": "Vorige",
+    "next": "Volgende"
   }
 }

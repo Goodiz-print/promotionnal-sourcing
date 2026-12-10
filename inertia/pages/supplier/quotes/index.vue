@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Head } from '@inertiajs/vue3'
+import { Head, router } from '@inertiajs/vue3'
 import { Link } from '@adonisjs/inertia/vue'
 import { FileText } from 'lucide-vue-next'
 import { useI18n } from '~/i18n'
@@ -9,13 +9,22 @@ import BaseBadge from '~/components/base/base_badge.vue'
 import BaseEmptyState from '~/components/base/base_empty_state.vue'
 import BaseLinkButton from '~/components/base/base_link_button.vue'
 import BasePageHeader from '~/components/base/base_page_header.vue'
+import BasePagination from '~/components/base/base_pagination.vue'
 import BaseTable from '~/components/base/base_table.vue'
 import { formatDay, formatMoney, QUOTE_STATUS_TONES } from '~/components/quotes/types'
+import { pageQuery } from '#shared/helpers/pagination'
+import type { Paginated } from '#shared/types/pagination'
 import type { QuoteType } from '#shared/types/quote'
 
-defineProps<{ quotes: QuoteType[] }>()
+const props = defineProps<{ quotes: Paginated<QuoteType> }>()
 
 const { t, locale } = useI18n()
+
+function goToPage(page: number) {
+  router.get(urlFor('supplier.quotes.index', { locale: locale.value }), pageQuery({}, page), {
+    preserveScroll: true,
+  })
+}
 
 const rfqsUrl = computed(() => urlFor('supplier.rfqs.index', { locale: locale.value }))
 </script>
@@ -30,7 +39,7 @@ const rfqsUrl = computed(() => urlFor('supplier.rfqs.index', { locale: locale.va
     />
 
     <BaseEmptyState
-      v-if="quotes.length === 0"
+      v-if="quotes.data.length === 0"
       :title="t('quote.supplier.index.empty')"
       :description="t('quote.supplier.index.emptyDescription')"
       :icon="FileText"
@@ -53,7 +62,7 @@ const rfqsUrl = computed(() => urlFor('supplier.rfqs.index', { locale: locale.va
         </tr>
       </template>
 
-      <tr v-for="quote in quotes" :key="quote.id">
+      <tr v-for="quote in quotes.data" :key="quote.id">
         <td>
           <Link
             route="supplier.quotes.show"
@@ -80,5 +89,7 @@ const rfqsUrl = computed(() => urlFor('supplier.rfqs.index', { locale: locale.va
         </td>
       </tr>
     </BaseTable>
+
+    <BasePagination :meta="quotes.meta" @change="goToPage" />
   </div>
 </template>

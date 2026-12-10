@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Head } from '@inertiajs/vue3'
+import { Head, router } from '@inertiajs/vue3'
 import { Link } from '@adonisjs/inertia/vue'
 import { ExternalLink, PackageSearch } from 'lucide-vue-next'
 import { useI18n } from '~/i18n'
@@ -11,15 +11,26 @@ import BaseDescriptionList from '~/components/base/base_description_list.vue'
 import BaseEmptyState from '~/components/base/base_empty_state.vue'
 import BaseLinkButton from '~/components/base/base_link_button.vue'
 import BasePageHeader from '~/components/base/base_page_header.vue'
+import BasePagination from '~/components/base/base_pagination.vue'
 import BaseSection from '~/components/base/base_section.vue'
 import ProductCard from '~/components/product_card.vue'
 import DocumentList from '~/components/documents/document_list.vue'
 import SupplierContactCards from '~/components/supplier/contacts/supplier_contact_cards.vue'
 import type { SupplierContactType, SupplierDetailType } from '#shared/types/supplier'
 import type { OrganizationDocumentType } from '#shared/types/document'
+import type { Paginated } from '#shared/types/pagination'
+import type { ProductType } from '#shared/types/product'
+import { pageQuery } from '#shared/helpers/pagination'
 
-/** `contacts` : équipe commerciale déjà filtrée par le serveur (abonnement, pays du visiteur). */
-const props = defineProps<{ supplier: SupplierDetailType; contacts: SupplierContactType[] }>()
+/**
+ * `contacts` : équipe commerciale déjà filtrée par le serveur (abonnement, pays du visiteur).
+ * `products` : une page des produits actifs du fournisseur.
+ */
+const props = defineProps<{
+  supplier: SupplierDetailType
+  contacts: SupplierContactType[]
+  products: Paginated<ProductType>
+}>()
 
 const { t, locale } = useI18n()
 const profile = props.supplier.supplierProfile
@@ -49,6 +60,15 @@ const profileItems = computed(() =>
       ]
     : []
 )
+
+/** Change de page de produits ; seule la prop `products` est rechargée. */
+function goToPage(page: number) {
+  router.get(
+    urlFor('suppliers.show', { locale: locale.value, slug: props.supplier.slug }),
+    pageQuery({}, page),
+    { preserveScroll: true, only: ['products'] }
+  )
+}
 
 function documentLabel(document: OrganizationDocumentType) {
   return t(`documents.kinds.${document.kind}`)
@@ -140,14 +160,14 @@ function documentLabel(document: OrganizationDocumentType) {
 
     <BaseSection :title="t('suppliers.show.products')">
       <BaseEmptyState
-        v-if="supplier.products.length === 0"
+        v-if="products.data.length === 0"
         compact
         :icon="PackageSearch"
         :title="t('suppliers.show.noProducts')"
       />
       <div v-else class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <Link
-          v-for="product in supplier.products"
+          v-for="product in products.data"
           :key="product.id"
           route="products.show"
           :params="{ locale, slug: product.slug }"
@@ -156,6 +176,7 @@ function documentLabel(document: OrganizationDocumentType) {
           <ProductCard :product="product" />
         </Link>
       </div>
+      <BasePagination :meta="products.meta" @change="goToPage" />
     </BaseSection>
   </div>
 </template>

@@ -47,6 +47,7 @@ import type Rfq from '#models/rfq'
 import type User from '#models/user'
 import type { Locale } from '#shared/types/i18n'
 import type { RfqBuyerFilters, RfqProductLookupType } from '#shared/types/rfq'
+import { parsePageParam, toPaginationMeta } from '#shared/helpers/pagination'
 import { groupRfqsByBatch, rfqFiltersForPage } from '#shared/helpers/rfq_list'
 import type { RfqThreadType } from '#shared/types/conversation'
 
@@ -108,12 +109,13 @@ export default class RfqsController {
 
     const filters = await this.listFilters(request)
     const [rfqs, authors] = await Promise.all([
-      this.service.listForBuyer(org.id, filters),
+      this.service.listForBuyer(org.id, filters, parsePageParam(request.qs().page)),
       this.service.authorsForBuyer(org.id),
     ])
 
     return inertia.render('rfqs/index', {
-      groups: groupRfqsByBatch(rfqs.map((rfq) => new RfqListItemTransformer(rfq).toObject())),
+      groups: groupRfqsByBatch(rfqs.all().map((rfq) => new RfqListItemTransformer(rfq).toObject())),
+      meta: toPaginationMeta(rfqs),
       filters: rfqFiltersForPage(filters),
       authors: authors.map((author) => new RfqAuthorOptionTransformer(author).toObject()),
       canSendRfq: await bouncer.allows('canSendRfq', org),
@@ -136,10 +138,12 @@ export default class RfqsController {
     const locale = i18n.locale as Locale
     const { productId, productSearch } = await this.lookupParams(request)
 
+    const prefillProduct = productId ? await this.findProduct(productId, locale) : undefined
+
     return inertia.render('rfqs/create', {
-      ...(await this.formData(locale)),
+      ...(await this.formData(locale, prefillProduct?.supplierOrganizationId)),
       ...this.productLookup(inertia, productSearch, locale, auth.getUserOrFail()),
-      prefillProduct: productId ? await this.findProduct(productId, locale) : undefined,
+      prefillProduct,
     })
   }
 
@@ -542,10 +546,10 @@ export default class RfqsController {
    * Données communes aux formulaires : catégories (pour cadrer une ligne) et
    * organisations fournisseuses éligibles (destinataires).
    */
-  private async formData(locale: Locale) {
+  private async formData(locale: Locale, preselectedSupplierId?: number | null) {
     const [categories, suppliers] = await Promise.all([
       this.categories.listForAdmin(),
-      this.service.eligibleSuppliers(),
+      this.service.eligibleSuppliers(preselectedSupplierId ? [preselectedSupplierId] : []),
     ])
 
     return {

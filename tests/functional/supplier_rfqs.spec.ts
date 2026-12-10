@@ -63,9 +63,9 @@ test.group('Écrans RFQ — fournisseur', (group) => {
 
     response.assertStatus(200)
     response.assertInertiaComponent('supplier/rfqs/index')
-    assert.lengthOf(response.inertiaProps.rfqs, 1)
-    assert.equal(response.inertiaProps.rfqs[0].buyerName, buyer.name)
-    assert.equal(response.inertiaProps.rfqs[0].myStatus, 'sent')
+    assert.lengthOf(response.inertiaProps.rfqs.data, 1)
+    assert.equal(response.inertiaProps.rfqs.data[0].buyerName, buyer.name)
+    assert.equal(response.inertiaProps.rfqs.data[0].myStatus, 'sent')
   })
 
   test('une demande préparée mais non envoyée n’existe pas pour le fournisseur', async ({
@@ -78,7 +78,7 @@ test.group('Écrans RFQ — fournisseur', (group) => {
     const rfq = await publishedRfq(buyer, supplier, 'pending')
 
     const list = await client.get('/fr/supplier/rfqs').withInertia().loginAs(owner)
-    assert.lengthOf(list.inertiaProps.rfqs, 0)
+    assert.lengthOf(list.inertiaProps.rfqs.data, 0)
 
     const detail = await client.get(`/fr/supplier/rfqs/${rfq.id}`).withInertia().loginAs(owner)
     detail.assertStatus(404)

@@ -3,6 +3,7 @@ import { inject } from '@adonisjs/core'
 import OrganizationContextService from '#services/organization_context_service'
 import QuoteService from '#services/quote_service'
 import RfqService from '#services/rfq_service'
+import { parsePageParam, toPaginated } from '#shared/helpers/pagination'
 import { acceptsResponses } from '#shared/helpers/rfq_deadline'
 import SubscriptionService from '#services/subscription_service'
 import QuoteTransformer from '#transformers/quote_transformer'
@@ -51,12 +52,12 @@ export default class SupplierQuotesController {
   /**
    * Liste des devis de l'organisation, tous statuts confondus.
    */
-  async index({ auth, bouncer, inertia }: HttpContext) {
+  async index({ auth, bouncer, inertia, request }: HttpContext) {
     const org = await this.currentOrganization({ auth, bouncer })
-    const quotes = await this.service.listForSupplier(org.id)
+    const quotes = await this.service.listForSupplier(org.id, parsePageParam(request.qs().page))
 
     return inertia.render('supplier/quotes/index', {
-      quotes: quotes.map((quote) => new QuoteTransformer(quote).toObject()),
+      quotes: toPaginated(quotes, (quote) => new QuoteTransformer(quote).toObject()),
     })
   }
 

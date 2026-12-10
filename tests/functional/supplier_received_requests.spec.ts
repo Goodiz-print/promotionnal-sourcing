@@ -28,7 +28,7 @@ import { realPdf, useFakeGhostscript } from '#tests/utils/pdf'
 import { receivedQuoteDocument } from '#tests/utils/quote_documents'
 import { useDatabase } from '#tests/utils/setup'
 import { uploadedFile, useFakeStorage } from '#tests/utils/storage'
-import type { RfqSupplierStatus } from '#shared/types/rfq'
+import type { RfqSupplierStatus, SupplierRfqFilters } from '#shared/types/rfq'
 
 /** `QuoteService` dont l'enregistrement des devis PDF échoue en pleine transaction. */
 class FailingQuoteService extends QuoteService {
@@ -61,6 +61,15 @@ async function receivedRfq({ buyer, supplier, status, lateReplyAt }: ReceivedRfq
     lateReplyAt: lateReplyAt ?? null,
   }).create()
   return { rfq, recipient }
+}
+
+async function rowsFor(
+  service: RfqService,
+  organizationId: number,
+  filters: SupplierRfqFilters = {}
+) {
+  const page = await service.listForSupplier(organizationId, filters)
+  return page.all()
 }
 
 /** Fournisseur (owner qui répond aux demandes) et agence qui le consulte. */
@@ -138,7 +147,7 @@ test.group('Demandes reçues — statuts et filtres (#230)', (group) => {
     const response = await client.get('/fr/supplier/rfqs').withInertia().loginAs(owner)
 
     response.assertStatus(200)
-    const rows = response.inertiaProps.rfqs as Array<Record<string, unknown>>
+    const rows = response.inertiaProps.rfqs.data as Array<Record<string, unknown>>
     const states = Object.fromEntries(rows.map((row) => [row.myStatus, row.myState]))
     assert.deepEqual(states, {
       sent: 'to_process',
@@ -165,7 +174,7 @@ test.group('Demandes reçues — statuts et filtres (#230)', (group) => {
       .get('/fr/supplier/rfqs?status=to_process')
       .withInertia()
       .loginAs(owner)
-    assert.lengthOf(toProcess.inertiaProps.rfqs, 2)
+    assert.lengthOf(toProcess.inertiaProps.rfqs.data, 2)
     assert.deepEqual(toProcess.inertiaProps.filters, { status: 'to_process' })
 
     const expired = await client
@@ -173,7 +182,7 @@ test.group('Demandes reçues — statuts et filtres (#230)', (group) => {
       .withInertia()
       .loginAs(owner)
     assert.deepEqual(
-      expired.inertiaProps.rfqs.map((rfq: { myState: string }) => rfq.myState),
+      expired.inertiaProps.rfqs.data.map((rfq: { myState: string }) => rfq.myState),
       ['expired']
     )
   })
@@ -189,7 +198,7 @@ test.group('Demandes reçues — statuts et filtres (#230)', (group) => {
       .loginAs(owner)
 
     response.assertStatus(200)
-    assert.lengthOf(response.inertiaProps.rfqs, 2)
+    assert.lengthOf(response.inertiaProps.rfqs.data, 2)
     assert.deepEqual(response.inertiaProps.filters, { status: null })
   })
 
@@ -205,9 +214,9 @@ test.group('Demandes reçues — statuts et filtres (#230)', (group) => {
       .withInertia()
       .loginAs(owner)
 
-    assert.lengthOf(response.inertiaProps.rfqs, 1)
-    assert.isNull(response.inertiaProps.rfqs[0].buyerName)
-    assert.notInclude(JSON.stringify(response.inertiaProps.rfqs), 'Agence Lumière')
+    assert.lengthOf(response.inertiaProps.rfqs.data, 1)
+    assert.isNull(response.inertiaProps.rfqs.data[0].buyerName)
+    assert.notInclude(JSON.stringify(response.inertiaProps.rfqs.data), 'Agence Lumière')
   })
 
   test('RfqService#listForSupplier : ni demande non envoyée, ni demande d’un autre fournisseur', async ({
@@ -220,9 +229,9 @@ test.group('Demandes reçues — statuts et filtres (#230)', (group) => {
     await receivedRfq({ buyer, supplier: other, status: 'responded' })
     const service = await app.container.make(RfqService)
 
-    const all = await service.listForSupplier(supplier.id)
-    const responded = await service.listForSupplier(supplier.id, { status: 'responded' })
-    const declined = await service.listForSupplier(supplier.id, { status: 'declined' })
+    const all = await rowsFor(service, supplier.id)
+    const responded = await rowsFor(service, supplier.id, { status: 'responded' })
+    const declined = await rowsFor(service, supplier.id, { status: 'declined' })
 
     assert.deepEqual(
       all.map((rfq) => rfq.id),
@@ -264,7 +273,7 @@ test.group('Demandes reçues — devis envoyé par mail (#230)', (group) => {
 
     const list = await client.get('/fr/supplier/rfqs?status=responded').withInertia().loginAs(owner)
     assert.deepEqual(
-      list.inertiaProps.rfqs.map((row: { id: number }) => row.id),
+      list.inertiaProps.rfqs.data.map((row: { id: number }) => row.id),
       [rfq.id]
     )
 

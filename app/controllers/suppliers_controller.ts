@@ -9,6 +9,8 @@ import SupplierContactService from '#services/supplier_contact_service'
 import SupplierContactTransformer from '#transformers/supplier_contact_transformer'
 import SupplierTransformer from '#transformers/supplier_transformer'
 import SupplierDetailTransformer from '#transformers/supplier_detail_transformer'
+import ProductTransformer from '#transformers/product_transformer'
+import { parsePageParam, toPaginated } from '#shared/helpers/pagination'
 import type { Locale } from '#shared/types/i18n'
 
 const PER_PAGE = 12
@@ -49,17 +51,9 @@ export default class SuppliersController {
     })
 
     return inertia.render('suppliers/index', {
-      suppliers: {
-        data: paginator
-          .all()
-          .map((supplier) => new SupplierTransformer(supplier, locale).toObject()),
-        meta: {
-          total: paginator.total,
-          perPage: paginator.perPage,
-          currentPage: paginator.currentPage,
-          lastPage: paginator.lastPage,
-        },
-      },
+      suppliers: toPaginated(paginator, (supplier) =>
+        new SupplierTransformer(supplier, locale).toObject()
+      ),
       filters,
       countries,
     })
@@ -69,7 +63,7 @@ export default class SuppliersController {
    * Fiche fournisseur publique : profil + catalogue produits + contacts
    * commerciaux visibles par le visiteur.
    */
-  async show({ inertia, params, i18n, auth }: HttpContext) {
+  async show({ inertia, params, i18n, auth, request }: HttpContext) {
     const locale = i18n.locale as Locale
     const supplier = await this.service.findBySlug(params.slug)
 
@@ -94,7 +88,12 @@ export default class SuppliersController {
         )
       : []
 
+    const products = await this.service.productsPage(supplier.id, parsePageParam(request.qs().page))
+
     return inertia.render('suppliers/show', {
+      products: toPaginated(products, (product) =>
+        new ProductTransformer(product, locale).toObject()
+      ),
       supplier: new SupplierDetailTransformer(supplier, locale, this.documents.urlFor).toObject(),
       contacts: contacts.map((contact) => new SupplierContactTransformer(contact).toObject()),
     })

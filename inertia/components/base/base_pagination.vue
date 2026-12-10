@@ -1,17 +1,20 @@
 <script setup lang="ts">
 import { ChevronLeft, ChevronRight } from 'lucide-vue-next'
+import { useI18n } from '~/i18n'
 import BaseButton from '~/components/base/base_button.vue'
 import type { PaginationMeta } from '#shared/types/pagination'
 
 /**
- * Pager précédent / suivant d'une liste paginée côté serveur. Masqué s'il n'y a
+ * Pager précédent / suivant d'une liste paginée côté serveur (libellés par défaut : `common.pagination.*`). Masqué s'il n'y a
  * qu'une page ; le parent décide quoi faire du numéro de page (`change`).
  */
 defineProps<{
   meta: PaginationMeta
-  previousLabel: string
-  nextLabel: string
+  previousLabel?: string
+  nextLabel?: string
 }>()
+
+const { t } = useI18n()
 
 defineEmits<{
   change: [page: number]
@@ -27,7 +30,7 @@ defineEmits<{
       @click="$emit('change', meta.currentPage - 1)"
     >
       <template #icon><ChevronLeft :size="16" aria-hidden="true" /></template>
-      {{ previousLabel }}
+      {{ previousLabel ?? t('common.pagination.previous') }}
     </BaseButton>
     <span class="text-tabular text-caption text-text-muted">
       {{ meta.currentPage }} / {{ meta.lastPage }}
@@ -38,7 +41,7 @@ defineEmits<{
       :disabled="meta.currentPage >= meta.lastPage"
       @click="$emit('change', meta.currentPage + 1)"
     >
-      {{ nextLabel }}
+      {{ nextLabel ?? t('common.pagination.next') }}
       <ChevronRight :size="16" aria-hidden="true" />
     </BaseButton>
   </nav>

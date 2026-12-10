@@ -51,7 +51,8 @@ test.group('Annuaire public fournisseurs', (group) => {
     assert.equal(supplier.supplierProfile.deliveryScope, 'europe')
     // eurogoods porte 4 fiches de démo : 2 crayons, la casquette (arbre N1>N2)
     // et la gourde rédigée en français seul.
-    assert.lengthOf(supplier.products, 4)
+    assert.lengthOf(response.inertiaProps.products.data, 4)
+    assert.equal(response.inertiaProps.products.meta.total, 4)
   })
 
   test('un fournisseur non rattaché à une organisation a un profil null', async ({

@@ -4,6 +4,7 @@ import emitter from '@adonisjs/core/services/emitter'
 import logger from '@adonisjs/core/services/logger'
 import db from '@adonisjs/lucid/services/db'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
+import type { ModelPaginatorContract } from '@adonisjs/lucid/types/model'
 import Quote from '#models/quote'
 import QuoteDocument from '#models/quote_document'
 import QuoteItem from '#models/quote_item'
@@ -27,6 +28,7 @@ import {
   QuoteNotSubmittableException,
 } from '#exceptions/quote_errors'
 import { isUniqueViolation } from '#shared/helpers/database'
+import { LIST_PER_PAGE } from '#shared/helpers/pagination'
 import { RFQ_DEADLINE_TIMEZONE } from '#shared/types/rfq'
 import {
   BUYER_VISIBLE_QUOTE_STATUSES,
@@ -34,6 +36,34 @@ import {
   LIVE_QUOTE_STATUSES,
 } from '#shared/types/quote'
 import type { QuoteData, QuoteDocumentInput, QuoteItemData } from '#shared/types/quote'
+
+/** Colonnes d'un devis de « Mes devis » (`QuoteTransformer`). */
+const SUPPLIER_QUOTE_LIST_COLUMNS = [
+  'id',
+  'rfqId',
+  'supplierOrganizationId',
+  'status',
+  'notes',
+  'currency',
+  'validUntil',
+  'totalAmount',
+  'submittedAt',
+  'decidedAt',
+  'updatedAt',
+]
+
+/** Colonnes d'une ligne de devis de « Mes devis ». */
+const SUPPLIER_QUOTE_ITEM_COLUMNS = [
+  'id',
+  'quoteId',
+  'rfqItemId',
+  'productId',
+  'unitPrice',
+  'quantity',
+  'totalPrice',
+  'leadTimeDays',
+  'customizationDetails',
+]
 
 /** Prix unitaires en 1/10 000 (`decimal(12, 4)`), totaux en centimes. */
 const UNIT_PRICE_SCALE = 10_000
@@ -78,15 +108,27 @@ export default class QuoteService {
   // ── Fournisseur ─────────────────────────────────────────────────────────
 
   /**
-   * Devis de l'organisation fournisseuse, le plus récemment modifié en tête.
+   * Devis de l'organisation fournisseuse, le plus récemment modifié en tête,
+   * une page à la fois (`LIST_PER_PAGE`). Colonnes explicites ; relations
+   * préchargées pour la seule page demandée.
    */
-  listForSupplier(organizationId: number): Promise<Quote[]> {
+  listForSupplier(
+    organizationId: number,
+    page: number = 1
+  ): Promise<ModelPaginatorContract<Quote>> {
     return Quote.query()
+      .select(SUPPLIER_QUOTE_LIST_COLUMNS)
       .where('supplierOrganizationId', organizationId)
-      .preload('rfq')
-      .preload('supplierOrganization')
-      .preload('items', (items) => items.preload('rfqItem'))
+      .preload('rfq', (rfq) => rfq.select('id', 'title'))
+      .preload('supplierOrganization', (organization) => organization.select('id', 'name'))
+      .preload('items', (items) =>
+        items
+          .select(SUPPLIER_QUOTE_ITEM_COLUMNS)
+          .preload('rfqItem', (rfqItem) => rfqItem.select('id', 'name'))
+      )
       .orderBy('updatedAt', 'desc')
+      .orderBy('id', 'desc')
+      .paginate(page, LIST_PER_PAGE)
   }
 
   /**
