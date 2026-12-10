@@ -19,6 +19,10 @@ const { locale } = useI18n()
           v-if="supplier.logoUrl"
           :src="supplier.logoUrl"
           :alt="supplier.name ?? supplier.slug"
+          width="48"
+          height="48"
+          loading="lazy"
+          decoding="async"
           class="size-12 shrink-0 rounded-md border border-hairline bg-card object-contain"
         />
         <div

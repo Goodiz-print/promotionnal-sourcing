@@ -19,6 +19,10 @@ const { t } = useI18n()
       v-if="campaign.productImageUrl"
       :src="campaign.productImageUrl"
       alt=""
+      width="40"
+      height="40"
+      loading="lazy"
+      decoding="async"
       class="size-10 shrink-0 rounded-md bg-sunken object-cover"
     />
     <span

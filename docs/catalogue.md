@@ -28,7 +28,7 @@ requête arrivent dans un incrément ultérieur.
   interne `<PRÉFIXE>-<NUMÉRO>`, ex. `PFC-000123`, unique, attribuée à la création ;
   seule référence montrée aux acheteurs — voir
   `docs/changelog/2026-12-08-reference-interne-produit.md`), `price_min`/`price_max`
-  (`decimal(12,2)`), `currency` (défaut `EUR`), `min_quantity`, `image_url`,
+  (`decimal(12,2)`), `currency` (défaut `EUR`), `min_quantity`, `image_url`, `card_image_url`,
   `origin_country` (ISO2), `made_in_europe`, `is_active`, `embedding
 vector(1024)`. Texte (`name`, `description`) dans `product_translations`.
 - **`product_attributes`** — pivot facettes, **le mécanisme du ET fiable** :
@@ -199,7 +199,15 @@ Un produit porte une **galerie** d'images ordonnées, hébergées sur Cellar (vo
   (`Product hasMany images`). URL/position **neutres** (pas de localisation) ; des
   alt/légendes localisés suivraient le précédent `product_translations` (hors v1).
 - **`products.image_url`** : conservé comme **image principale dénormalisée**
-  (repli affichage + cartes catalogue) ; la galerie complète vit dans `product_images`.
+  (original, repli d'affichage) ; la galerie complète vit dans `product_images`.
+- **`products.card_image_url`** (#334) : variante `card` (400 px) de l'image
+  principale, dénormalisée pour les cartes et vignettes (catalogue, produits
+  sponsorisés et voisins, page fournisseur, aperçu de recherche, panier de devis,
+  campagnes, « Mes produits »). Les transformers l'exposent via
+  `productCardImageUrl` (`shared/helpers/image_variant.ts`) : la variante, sinon
+  l'original, `null` sans image principale. Images de liste en
+  `loading="lazy"` / `decoding="async"` avec `width`/`height` ; l'image
+  principale de la fiche reste chargée immédiatement (`fetchpriority="high"`).
 - **Upload** : `app/services/storage/storage_service.ts` (`store`/`storeMany`/`release`),
   clé déterministe `promotionnal-sourcing/<environnement>/<sha256>.<ext>` ; validateur
   multi-fichiers réutilisable `app/validators/product_image.ts`

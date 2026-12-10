@@ -128,9 +128,13 @@ async function destroy(product: ProductType) {
         <td>
           <div class="flex items-center gap-3">
             <img
-              v-if="product.imageUrl"
-              :src="product.imageUrl"
+              v-if="product.cardImageUrl"
+              :src="product.cardImageUrl"
               alt=""
+              width="40"
+              height="40"
+              loading="lazy"
+              decoding="async"
               class="size-10 shrink-0 rounded-md bg-sunken object-cover"
             />
             <span

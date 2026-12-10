@@ -55,6 +55,7 @@ function product(id: number, name: string, slug: string) {
     currency: 'EUR',
     minQuantity: null,
     imageUrl: null,
+    cardImageUrl: null,
     originCountry: null,
     madeInEurope: true,
     isActive: true,

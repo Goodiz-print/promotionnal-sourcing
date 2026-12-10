@@ -1,11 +1,13 @@
 import { inject } from '@adonisjs/core'
 import sharp from 'sharp'
+import Product from '#models/product'
 import ProductImage from '#models/product_image'
 import ProductImageVariant from '#models/product_image_variant'
 import StorageObject from '#models/storage_object'
 import StorageDriver from '#services/storage/storage_driver'
 import StorageService from '#services/storage/storage_service'
 import { IMAGE_VARIANTS } from '#shared/types/image_variant'
+import { findVariantUrl } from '#shared/helpers/image_variant'
 
 const WEBP_QUALITY = 80
 
@@ -44,33 +46,73 @@ export default class ImageVariantService {
     const existing = await ProductImageVariant.query().where('productImageId', image.id)
     const done = new Set(existing.map((variant) => variant.name))
     const missing = IMAGE_VARIANTS.filter((variant) => !done.has(variant.name))
-    if (missing.length === 0) return
+    const created = missing.length > 0 ? await this.createVariants(image, original, missing) : []
 
+    await this.refreshCardImage(image, [...existing, ...created])
+  }
+
+  /** Redimensionne l'original et enregistre chaque variante manquante. */
+  private async createVariants(
+    image: ProductImage,
+    original: StorageObject,
+    missing: ReadonlyArray<(typeof IMAGE_VARIANTS)[number]>
+  ): Promise<ProductImageVariant[]> {
     const source = await this.driver.get(original.key)
     await this.recordDimensions(image, source)
 
-    for (const variant of missing) {
-      const { data, info } = await sharp(source)
-        .rotate()
-        .resize({ width: variant.width, withoutEnlargement: true })
-        .webp({ quality: WEBP_QUALITY })
-        .toBuffer({ resolveWithObject: true })
+    const created: ProductImageVariant[] = []
+    // Séquentiel : un sharp à la fois, pour borner la mémoire du worker.
+    for (const variant of missing) created.push(await this.createVariant(image, variant, source))
+    return created
+  }
 
-      const object = await this.storage.storeContent(data, 'webp', 'image/webp')
-      try {
-        await ProductImageVariant.create({
-          productImageId: image.id,
-          name: variant.name,
-          storageObjectId: object.id,
-          url: this.storage.urlFor(object),
-          width: info.width,
-          height: info.height,
-        })
-      } catch (error) {
-        await this.storage.discard([object.id])
-        throw error
-      }
+  /** Une variante : redimensionnée en webp, stockée, puis enregistrée. */
+  private async createVariant(
+    image: ProductImage,
+    variant: (typeof IMAGE_VARIANTS)[number],
+    source: Buffer
+  ): Promise<ProductImageVariant> {
+    const { data, info } = await sharp(source)
+      .rotate()
+      .resize({ width: variant.width, withoutEnlargement: true })
+      .webp({ quality: WEBP_QUALITY })
+      .toBuffer({ resolveWithObject: true })
+
+    const object = await this.storage.storeContent(data, 'webp', 'image/webp')
+    try {
+      return await ProductImageVariant.create({
+        productImageId: image.id,
+        name: variant.name,
+        storageObjectId: object.id,
+        url: this.storage.urlFor(object),
+        width: info.width,
+        height: info.height,
+      })
+    } catch (error) {
+      await this.storage.discard([object.id])
+      throw error
     }
+  }
+
+  /**
+   * Recale `products.card_image_url` (#334) quand l'image est l'image principale
+   * du produit (`image_url` identique) : les cartes affichent alors la variante
+   * `card` au lieu de l'original. Une image secondaire ne touche à rien, et la
+   * condition sur `image_url` évite d'écraser une image principale changée
+   * entre-temps. Pas de réindexation : le document de recherche ne porte pas
+   * d'image.
+   */
+  private async refreshCardImage(
+    image: ProductImage,
+    variants: ProductImageVariant[]
+  ): Promise<void> {
+    const cardImageUrl = findVariantUrl(variants, 'card')
+    if (!cardImageUrl) return
+
+    await Product.query()
+      .where('id', image.productId)
+      .where('imageUrl', image.secureUrl)
+      .update({ cardImageUrl })
   }
 
   /**

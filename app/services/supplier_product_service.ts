@@ -34,6 +34,7 @@ import ProductChanged from '#events/product_changed'
 import { BASELINE_CONTENT_LOCALES, CONTENT_LOCALES, type ContentLocale } from '#shared/types/i18n'
 import { MATERIAL_ATTRIBUTE_SLUG } from '#shared/types/certification'
 import { productQualityFilterSql, publishedProductSql } from '#shared/helpers/product_quality'
+import { findVariantUrl } from '#shared/helpers/image_variant'
 import type { ProductQualityFilter } from '#shared/types/product_quality'
 import type Organization from '#models/organization'
 import type { MultipartFile } from '@adonisjs/core/bodyparser'
@@ -702,11 +703,23 @@ export default class SupplierProductService {
 
   /**
    * Recale `products.image_url` (image principale dénormalisée) sur la première
-   * image de la galerie, ou `null` s'il n'en reste aucune.
+   * image de la galerie, ou `null` s'il n'en reste aucune, et `card_image_url`
+   * sur sa variante `card` si elle est déjà générée (#334 ; sinon le job de
+   * variantes la renseignera).
    */
   private async refreshPrimaryImage(product: Product): Promise<void> {
-    const first = await product.related('images').query().orderBy('position').first()
-    await product.merge({ imageUrl: first?.secureUrl ?? null }).save()
+    const first = await product
+      .related('images')
+      .query()
+      .orderBy('position')
+      .preload('variants', (variants) => variants.where('name', 'card'))
+      .first()
+    await product
+      .merge({
+        imageUrl: first?.secureUrl ?? null,
+        cardImageUrl: first ? findVariantUrl(first.variants, 'card') : null,
+      })
+      .save()
   }
 
   /**

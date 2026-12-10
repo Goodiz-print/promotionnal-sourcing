@@ -397,6 +397,7 @@ export interface SearchPreviewProductType {
   id: number
   slug: string
   name: string | null
+  /** Vignette : variante `card` de l'image principale, repli sur l'original. */
   imageUrl: string | null
   /** Prix du palier le plus bas (décimal sérialisé), ou `null`. */
   priceMin: string | null

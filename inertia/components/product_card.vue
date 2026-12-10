@@ -33,11 +33,17 @@ const hasBadges = computed(
 
 <template>
   <BaseCard as="article" hover padding="sm" class="flex h-full flex-col gap-3">
+    <!-- Variante `card` (400 px), chargée à l'approche de l'écran (#334). -->
     <img
-      v-if="product.imageUrl"
-      :src="product.imageUrl"
+      v-if="product.cardImageUrl"
+      :src="product.cardImageUrl"
       :alt="product.name ?? product.slug"
-      class="aspect-square w-full rounded-md bg-sunken object-cover"
+      width="400"
+      height="400"
+      loading="lazy"
+      decoding="async"
+      class="aspect-square h-auto w-full rounded-md bg-sunken object-cover"
+      data-testid="product-card-image"
     />
     <div
       v-else

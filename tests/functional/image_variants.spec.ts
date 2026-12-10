@@ -129,6 +129,83 @@ test.group('Variantes d’image — génération', (group) => {
   })
 })
 
+test.group('Variantes d’image — image de carte (#334)', (group) => {
+  useDatabase(group, { seed: 'full' })
+  useFakeStorage(group)
+
+  async function cardUrlOf(imageId: number): Promise<string> {
+    const card = await ProductImageVariant.query()
+      .where('productImageId', imageId)
+      .where('name', 'card')
+      .firstOrFail()
+    return card.url
+  }
+
+  test('le produit porte la variante card de son image principale', async ({ assert }) => {
+    const product = await createProduct([
+      await uploadedFile(await photo(1000, 500), 'jpg'),
+      await uploadedFile(await photo(900, 900), 'jpg'),
+    ])
+    const [first] = await ProductImage.query().where('productId', product.id).orderBy('position')
+
+    await product.refresh()
+    assert.equal(product.imageUrl, first.secureUrl)
+    assert.equal(product.cardImageUrl, await cardUrlOf(first.id))
+  })
+
+  test('rejouer la génération renseigne une image de carte manquante', async ({ assert }) => {
+    const product = await createProduct([await uploadedFile(await photo(1000, 500), 'jpg')])
+    const image = await ProductImage.query().where('productId', product.id).firstOrFail()
+    await product.merge({ cardImageUrl: null }).save()
+
+    const service = await app.container.make(ImageVariantService)
+    await service.generate(image.id)
+
+    await product.refresh()
+    assert.equal(product.cardImageUrl, await cardUrlOf(image.id))
+  })
+
+  test('une image secondaire ou une image principale changée ne touche à rien', async ({
+    assert,
+  }) => {
+    const product = await createProduct([
+      await uploadedFile(await photo(1000, 500), 'jpg'),
+      await uploadedFile(await photo(900, 900), 'jpg'),
+    ])
+    const [, second] = await ProductImage.query().where('productId', product.id).orderBy('position')
+    await product.merge({ imageUrl: 'https://cdn.test/autre.jpg', cardImageUrl: null }).save()
+
+    const service = await app.container.make(ImageVariantService)
+    await service.generate(second.id)
+
+    await product.refresh()
+    assert.isNull(product.cardImageUrl)
+  })
+
+  test('retirer l’image principale recale l’image de carte sur la suivante', async ({ assert }) => {
+    const product = await createProduct([
+      await uploadedFile(await photo(1000, 500), 'jpg'),
+      await uploadedFile(await photo(900, 900), 'jpg'),
+    ])
+    const [first, second] = await ProductImage.query()
+      .where('productId', product.id)
+      .orderBy('position')
+
+    const category = await Category.findByOrFail('slug', 'sac')
+    const service = await app.container.make(SupplierProductService)
+    await service.update(product, input(category.id), [], [first.id])
+
+    await product.refresh()
+    assert.equal(product.imageUrl, second.secureUrl)
+    assert.equal(product.cardImageUrl, await cardUrlOf(second.id))
+
+    await service.update(product, input(category.id), [], [second.id])
+    await product.refresh()
+    assert.isNull(product.imageUrl)
+    assert.isNull(product.cardImageUrl)
+  })
+})
+
 test.group('Variantes d’image — zéro orphelin', (group) => {
   useDatabase(group, { seed: 'full' })
   const storage = useFakeStorage(group)

@@ -82,6 +82,10 @@ function productUrl(product: SearchPreviewProductType): string {
             v-if="product.imageUrl"
             :src="product.imageUrl"
             alt=""
+            width="40"
+            height="40"
+            loading="lazy"
+            decoding="async"
             class="size-10 shrink-0 rounded-md bg-sunken object-cover"
           />
           <span
