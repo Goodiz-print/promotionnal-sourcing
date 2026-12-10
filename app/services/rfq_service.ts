@@ -127,7 +127,7 @@ export default class RfqService {
       page,
       LIST_PER_PAGE
     )
-    const keys = groups.all().map((group) => String(group.$extras.groupKey))
+    const keys = groups.all().map((group) => String(group.$extras.group_key))
     if (keys.length === 0) return { data: [], meta: toPaginationMeta(groups) }
 
     const rfqs = await this.buyerListQuery(organizationId, filters)
