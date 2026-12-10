@@ -1,8 +1,8 @@
 import { pickCeilings } from '#shared/helpers/catalogue_filters'
 import { inject } from '@adonisjs/core'
 import logger from '@adonisjs/core/services/logger'
-import MarkingTechnique from '#models/marking_technique'
 import SearchEngine from '#services/search/search_engine'
+import ReferenceDataService from '#services/reference_data_service'
 import { newProductThreshold } from '#services/new_product_window'
 import MarkingTechniqueTransformer from '#transformers/marking_technique_transformer'
 import { DEFAULT_LOCALE, type Locale } from '#shared/types/i18n'
@@ -32,13 +32,18 @@ import type { MarkingFacetBarType, MarkingFacetType } from '#shared/types/markin
  */
 @inject()
 export default class CatalogueMarkingFacetService {
-  constructor(private engine: SearchEngine) {}
+  constructor(
+    private engine: SearchEngine,
+    private referenceData: ReferenceDataService
+  ) {}
 
   async forCatalogue(
     filters: ProductDirectoryFilters,
     locale: Locale = DEFAULT_LOCALE
   ): Promise<MarkingFacetBarType> {
-    const techniques = await MarkingTechnique.query().preload('translations').orderBy('slug')
+    // Référentiel lu depuis le cache des données de référence (#338), trié par slug.
+    const byId = await this.referenceData.markingTechniques()
+    const techniques = [...byId.values()]
     if (techniques.length === 0) return { techniques: [], hasCounts: false }
 
     const { distribution, hasCounts } = await this.distributionFor(filters)

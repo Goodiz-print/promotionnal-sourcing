@@ -4,6 +4,7 @@ import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import MarkingTechnique from '#models/marking_technique'
 import MarkingTechniqueTranslation from '#models/marking_technique_translation'
 import AdminAuditService from '#services/admin_audit_service'
+import ReferenceDataService from '#services/reference_data_service'
 import TranslationQueueService from '#services/translation_queue_service'
 import SearchSyncService from '#services/search_sync_service'
 import { MarkingTechniqueInUseException } from '#exceptions/catalogue_errors'
@@ -30,7 +31,8 @@ export default class MarkingTechniqueService {
   constructor(
     private translationQueue: TranslationQueueService,
     private audit: AdminAuditService,
-    private searchSync: SearchSyncService
+    private searchSync: SearchSyncService,
+    private referenceData: ReferenceDataService
   ) {}
 
   /**
@@ -111,11 +113,14 @@ export default class MarkingTechniqueService {
   }
 
   /**
-   * Suites d'une écriture validée : traduction automatique des langues non
-   * saisies, et rafraîchissement des réglages de l'index (les noms et synonymes
-   * de technique alimentent ses synonymes).
+   * Suites d'une écriture validée : cache des données de référence oublié (#338,
+   * local à ce process, les autres instances rechargent à expiration),
+   * traduction automatique des langues non saisies, et rafraîchissement des
+   * réglages de l'index (les noms et synonymes de technique alimentent ses
+   * synonymes).
    */
   private async queueFollowUps(techniqueId: number, sourceLocale: ContentLocale): Promise<void> {
+    this.referenceData.invalidate('markingTechniques')
     await this.translationQueue.queue('marking_technique', techniqueId, sourceLocale)
     await this.searchSync.queueSettings()
   }
@@ -246,6 +251,7 @@ export default class MarkingTechniqueService {
         { ...context, client: trx }
       )
     })
+    this.referenceData.invalidate('markingTechniques')
   }
 
   /**

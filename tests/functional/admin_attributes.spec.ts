@@ -11,6 +11,7 @@ import AttributeValueTranslation from '#models/attribute_value_translation'
 import SearchSyncService from '#services/search_sync_service'
 import { createMember } from '#tests/utils/organizations'
 import { useDatabase } from '#tests/utils/setup'
+import { warmReferenceCache } from '#tests/utils/reference_data'
 import type { RoleSlug } from '#shared/types/role'
 
 /**
@@ -118,6 +119,7 @@ test.group('Administration des attributs — CRUD', (group) => {
   test('création d’un attribut numérique avec ses traductions', async ({ client, assert }) => {
     const admin = await platformAdmin()
 
+    const cache = await warmReferenceCache(['attributes'])
     const response = await client
       .post('/fr/admin/attributes')
       .withInertia()
@@ -141,6 +143,7 @@ test.group('Administration des attributs — CRUD', (group) => {
       .firstOrFail()
     assert.equal(fr.name, 'Grammage')
     assert.isFalse(fr.isAuto)
+    assert.isFalse(cache.has('attributes'), 'cache des données de référence invalidé')
   })
 
   test('le slug doit être unique', async ({ client, assert }) => {
@@ -182,6 +185,7 @@ test.group('Administration des attributs — CRUD', (group) => {
       .where('locale', 'en')
       .firstOrFail()
 
+    const cache = await warmReferenceCache(['attributes'])
     const response = await client
       .patch(`/fr/admin/attributes/${material.id}`)
       .withInertia()
@@ -207,6 +211,7 @@ test.group('Administration des attributs — CRUD', (group) => {
     await before.refresh()
     assert.equal(before.name.endsWith('(edited)'), true)
     assert.isFalse(before.isAuto)
+    assert.isFalse(cache.has('attributes'), 'cache des données de référence invalidé')
   })
 
   test('suppression d’un attribut inutilisé', async ({ client, assert }) => {
@@ -218,6 +223,7 @@ test.group('Administration des attributs — CRUD', (group) => {
       isFilterable: true,
     })
 
+    const cache = await warmReferenceCache(['attributes', 'attributeValues'])
     const response = await client
       .delete(`/fr/admin/attributes/${attribute.id}`)
       .redirects(0)
@@ -226,6 +232,8 @@ test.group('Administration des attributs — CRUD', (group) => {
 
     response.assertStatus(302)
     assert.isNull(await Attribute.find(attribute.id))
+    assert.isFalse(cache.has('attributes'), 'cache des données de référence invalidé')
+    assert.isFalse(cache.has('attributeValues'), 'cache des données de référence invalidé')
   })
 
   test('suppression refusée si des produits renseignent l’attribut', async ({ client, assert }) => {
@@ -294,6 +302,7 @@ test.group('Administration des valeurs d’attribut', (group) => {
     const admin = await platformAdmin()
     const color = await Attribute.findByOrFail('slug', 'color')
 
+    const cache = await warmReferenceCache(['attributeValues'])
     const response = await client
       .post(`/fr/admin/attributes/${color.id}/values`)
       .withInertia()
@@ -320,6 +329,7 @@ test.group('Administration des valeurs d’attribut', (group) => {
       .firstOrFail()
     assert.equal(label.label, 'Rouge test')
     assert.isFalse(label.isAuto)
+    assert.isFalse(cache.has('attributeValues'), 'cache des données de référence invalidé')
   })
 
   test('le slug d’une valeur est unique au sein de l’attribut', async ({ client, assert }) => {
@@ -348,6 +358,7 @@ test.group('Administration des valeurs d’attribut', (group) => {
     const admin = await platformAdmin()
     const value = await usedValue()
 
+    const cache = await warmReferenceCache(['attributeValues'])
     const response = await client
       .patch(`/fr/admin/attributes/${value.attributeId}/values/${value.id}`)
       .withInertia()
@@ -369,6 +380,7 @@ test.group('Administration des valeurs d’attribut', (group) => {
       .firstOrFail()
     assert.equal(label.label, 'Libellé modifié')
     assert.isFalse(label.isAuto)
+    assert.isFalse(cache.has('attributeValues'), 'cache des données de référence invalidé')
   })
 
   test('une valeur d’un autre attribut est introuvable (404)', async ({ client }) => {
@@ -395,6 +407,7 @@ test.group('Administration des valeurs d’attribut', (group) => {
       sourceLocale: 'fr',
     })
 
+    const cache = await warmReferenceCache(['attributeValues'])
     const response = await client
       .delete(`/fr/admin/attributes/${color.id}/values/${value.id}`)
       .redirects(0)
@@ -403,6 +416,7 @@ test.group('Administration des valeurs d’attribut', (group) => {
 
     response.assertStatus(302)
     assert.isNull(await AttributeValue.find(value.id))
+    assert.isFalse(cache.has('attributeValues'), 'cache des données de référence invalidé')
   })
 
   test('suppression refusée si des produits portent la valeur', async ({ client, assert }) => {
