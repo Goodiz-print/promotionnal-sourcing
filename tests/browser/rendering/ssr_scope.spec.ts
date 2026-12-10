@@ -1,5 +1,8 @@
 import { test } from '@japa/runner'
 import type { Page } from 'playwright'
+import { OrganizationFactory } from '#database/factories/organization_factory'
+import { SupplierFactory } from '#database/factories/supplier_factory'
+import { ProductFactory } from '#database/factories/product_factory'
 import { createOrganizationWithOwner } from '#tests/utils/organizations'
 import { useBrowserApp } from '#tests/browser/utils/browser_setup'
 
@@ -21,6 +24,23 @@ test.group('Rendu serveur limité aux pages publiques', (group) => {
     const html = await rawHtml(page, '/fr/login')
     assert.include(html, '<h1')
     assert.include(html, 'Saisissez vos identifiants')
+  })
+
+  test('la fiche produit publique est pré-rendue côté serveur', async ({ visit, assert }) => {
+    const organization = await OrganizationFactory.apply('supplier').create()
+    const supplier = await SupplierFactory.merge({ organizationId: organization.id }).create()
+    const product = await ProductFactory.merge({
+      supplierId: supplier.id,
+      slug: 'ssr-fiche-produit',
+    })
+      .with('category')
+      .create()
+
+    const page = await visit(`/fr/products/${product.slug}`)
+    const html = await rawHtml(page, `/fr/products/${product.slug}`)
+
+    // Le titre (nom, à défaut le slug) est dans le HTML brut : rendu par le serveur.
+    assert.match(html, /<h1[^>]*>[^<]*ssr-fiche-produit/)
   })
 
   test('une page connectée est rendue côté client seulement', async ({
