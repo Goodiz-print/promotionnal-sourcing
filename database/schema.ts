@@ -2138,6 +2138,7 @@ export class ProductVariantSchema extends BaseModel {
 export class ProductSchema extends BaseModel {
   static $columns = [
     'brand',
+    'cardImageUrl',
     'categoryId',
     'cautionComment',
     'createdAt',
@@ -2176,6 +2177,8 @@ export class ProductSchema extends BaseModel {
   $columns = ProductSchema.$columns
   @column()
   declare brand: string | null
+  @column()
+  declare cardImageUrl: string | null
   @column()
   declare categoryId: number
   @column()

@@ -95,6 +95,7 @@ function product(id: number, name: string, slug: string) {
     currency: 'EUR',
     minQuantity: 100,
     imageUrl: null,
+    cardImageUrl: null,
     originCountry: 'FR',
     madeInEurope: true,
     isActive: true,
@@ -312,6 +313,42 @@ describe('products/index.vue', () => {
     expect(wrapper.text()).toContain('Labels de conformité')
     expect(wrapper.find('#certification-20').exists()).toBe(true)
     expect(wrapper.find('#certification-21').exists()).toBe(false)
+  })
+
+  it('carte : variante card en différé avec dimensions, repli sur l’original (#334)', () => {
+    const wrapper = mount(Index, {
+      props: {
+        searchUnavailable: false,
+        sort: 'relevance' as const,
+        products: {
+          data: [
+            {
+              ...product(1, 'Crayon Bleu', 'crayon-bleu'),
+              imageUrl: 'https://img.example/crayon.jpg',
+              cardImageUrl: 'https://img.example/crayon-card.webp',
+            },
+            product(2, 'Stylo Noir', 'stylo-noir'),
+          ],
+          meta,
+        },
+        filters: emptyFilters,
+        categories: [],
+        facetBar,
+        certificationFacet,
+        numericFacets,
+      },
+    })
+
+    const images = wrapper.findAll('[data-testid="product-card-image"]')
+    // Le produit sans image garde son pictogramme : une seule balise image.
+    expect(images).toHaveLength(1)
+    expect(images[0].attributes()).toMatchObject({
+      src: 'https://img.example/crayon-card.webp',
+      loading: 'lazy',
+      decoding: 'async',
+      width: '400',
+      height: '400',
+    })
   })
 
   it('affiche un état vide', () => {
@@ -762,6 +799,24 @@ describe('product_gallery.vue', () => {
       'https://img.example/a-card.webp',
       'https://img.example/b.jpg',
     ])
+  })
+
+  it('charge l’image principale immédiatement et les miniatures en différé (#334)', () => {
+    const wrapper = mount(ProductGallery, {
+      props: {
+        images: [
+          image(1, 'https://img.example/a.jpg', 0),
+          image(2, 'https://img.example/b.jpg', 1),
+        ],
+        fallbackUrl: null,
+        alt: 'Produit',
+      },
+    })
+
+    const [main, ...thumbs] = wrapper.findAll('img')
+    expect(main.attributes('loading')).toBe('eager')
+    expect(main.attributes('fetchpriority')).toBe('high')
+    expect(thumbs.map((thumb) => thumb.attributes('loading'))).toEqual(['lazy', 'lazy'])
   })
 
   it('se replie sur fallbackUrl quand la galerie est vide', () => {

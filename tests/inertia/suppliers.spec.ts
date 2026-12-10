@@ -80,6 +80,7 @@ function product() {
     currency: 'EUR',
     minQuantity: null,
     imageUrl: null,
+    cardImageUrl: null,
     originCountry: null,
     madeInEurope: true,
     isActive: true,

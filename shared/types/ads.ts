@@ -116,6 +116,7 @@ export type AdCampaignType = {
   productId: number
   productName: string
   productSlug: string
+  /** Vignette : variante `card` de l'image principale, repli sur l'original. */
   productImageUrl: string | null
   /** Le produit est visible du catalogue (sinon la campagne ne diffuse pas). */
   productVisible: boolean

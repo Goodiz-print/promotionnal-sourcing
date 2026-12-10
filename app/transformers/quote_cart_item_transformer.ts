@@ -2,6 +2,7 @@ import { BaseTransformer } from '@adonisjs/core/transformers'
 import type QuoteCartItem from '#models/quote_cart_item'
 import { DEFAULT_LOCALE, type Locale } from '#shared/types/i18n'
 import { estimateLine, tiersForVariant } from '#shared/helpers/price_tiers'
+import { productCardImageUrl } from '#shared/helpers/image_variant'
 import RfqProductOptionTransformer from '#transformers/rfq_product_option_transformer'
 import { ProductDetailVariantTransformer } from '#transformers/product_variant_transformer'
 import ProductMarkingPositionTransformer from '#transformers/product_marking_position_transformer'
@@ -49,7 +50,7 @@ export default class QuoteCartItemTransformer extends BaseTransformer<QuoteCartI
       productId: item.productId,
       productSlug: product.slug,
       productName: option.name,
-      imageUrl: product.imageUrl ?? null,
+      imageUrl: productCardImageUrl(product),
       minQuantity: option.minQuantity,
       quantity: item.quantity,
       note: item.note,

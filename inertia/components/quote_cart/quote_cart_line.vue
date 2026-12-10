@@ -80,6 +80,10 @@ onBeforeUnmount(flush)
       v-if="item.imageUrl"
       :src="item.imageUrl"
       :alt="item.productName"
+      width="64"
+      height="64"
+      loading="lazy"
+      decoding="async"
       class="size-16 shrink-0 rounded-md bg-sunken object-cover"
     />
     <div

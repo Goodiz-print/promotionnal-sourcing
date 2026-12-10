@@ -122,6 +122,15 @@ RESTRICT`, ajouté à `STORAGE_REFERENCES`). La ligne variante part en cascade
   frontend sert l'original (`url`) tant qu'une variante manque.
 - Le job renseigne aussi `product_images.width`/`height` (jusque-là jamais
   remplis).
+- **Image des cartes** (#334) : `products.card_image_url` dénormalise l'URL de la
+  variante `card` de l'image principale, à côté de `products.image_url`
+  (l'original). Le job la renseigne quand l'image traitée est l'image principale
+  (`image_url` identique) ; `SupplierProductService` et l'import la recalent quand
+  la galerie change (`null` tant que la variante n'existe pas). Les transformers
+  de liste choisissent l'URL avec `productCardImageUrl`
+  (`shared/helpers/image_variant.ts`) : la variante, sinon l'original. Ce n'est
+  pas une référence de fichier (pas dans `STORAGE_REFERENCES`) : comme
+  `image_url`, elle suit la ligne qu'elle reflète.
 
 ## Reprise (`RecoverStorageUploadsJob`)
 
