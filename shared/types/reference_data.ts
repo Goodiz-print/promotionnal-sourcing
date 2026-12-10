@@ -18,12 +18,24 @@ export const REFERENCE_DATA_KINDS = [
 export type ReferenceDataKind = (typeof REFERENCE_DATA_KINDS)[number]
 
 /**
- * Durée de vie d'une entrée (30 s). Le cache est **propre à chaque process**
- * (web, worker) : une écriture admin n'invalide que le process qui la sert, les
- * autres instances (dont le web, pour les traductions écrites par le worker et
- * les imports de flux) la voient au plus tard à l'expiration de leur entrée.
+ * Durée de vie d'une entrée (5 min), filet de sécurité. Le cache est **propre à
+ * chaque process** (web, worker) ; une invalidation est propagée aux autres par
+ * les compteurs de version en base (`ReferenceDataVersionStore`), lus au plus
+ * toutes les `REFERENCE_DATA_VERSION_CHECK_MS`. Si cette lecture échoue, seule
+ * l'expiration borne l'obsolescence.
  */
-export const REFERENCE_DATA_CACHE_TTL_MS = 30_000
+export const REFERENCE_DATA_CACHE_TTL_MS = 5 * 60_000
+
+/** Intervalle minimal entre deux lectures des compteurs de version. */
+export const REFERENCE_DATA_VERSION_CHECK_MS = 2_000
+
+/** Compteurs de version des jeux, partagés entre les process. */
+export interface ReferenceDataVersionStore {
+  /** Version courante de chaque jeu (`0` si jamais invalidé : jeu absent de la table). */
+  read(): Promise<ReadonlyMap<ReferenceDataKind, number>>
+  /** Incrémente la version des jeux donnés. */
+  bump(kinds: readonly ReferenceDataKind[]): Promise<void>
+}
 
 /**
  * Âge minimal d'une entrée avant qu'un identifiant absent ne force son
@@ -46,6 +58,10 @@ export interface ReferenceDataCacheOptions {
   /** Durée de vie (ms) ; `0` désactive le cache (chaque lecture recharge). */
   ttlMs: number
   now?: () => number
+  /** Compteurs partagés entre process ; sans eux, l'invalidation reste locale. */
+  store?: ReferenceDataVersionStore
+  /** Intervalle minimal entre deux lectures des compteurs (défaut `REFERENCE_DATA_VERSION_CHECK_MS`). */
+  versionCheckMs?: number
 }
 
 /** Entité de référence dont on veut le libellé (pastilles des filtres actifs). */

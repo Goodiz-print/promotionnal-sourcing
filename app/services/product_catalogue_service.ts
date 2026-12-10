@@ -6,6 +6,7 @@ import Attribute from '#models/attribute'
 import type { ModelPaginatorContract } from '@adonisjs/lucid/types/model'
 import ReferenceDataService from '#services/reference_data_service'
 import { applyProductCeilings, applyProductRangeFilters } from '#services/product_range_filters'
+import { freezeSharedModel } from '#shared/helpers/reference_data'
 import { orderCategoriesAsTree } from '#shared/helpers/category_tree'
 import { pickCeilings } from '#shared/helpers/catalogue_filters'
 import { NEW_PRODUCT_WINDOW_DAYS, type ProductDirectoryFilters } from '#shared/types/product'
@@ -220,11 +221,11 @@ export default class ProductCatalogueService {
    * Liste calculée gardée en cache le temps de sa durée de vie (#338) : un
    * produit activé ou désactivé y apparaît au plus tard à son expiration.
    */
-  availableCategories(): Promise<Category[]> {
+  availableCategories(): Promise<readonly Category[]> {
     return this.referenceData.remember('availableCategories', () => this.loadAvailableCategories())
   }
 
-  private async loadAvailableCategories(): Promise<Category[]> {
+  private async loadAvailableCategories(): Promise<readonly Category[]> {
     const categories = await Category.query()
       .whereHas('products', (products) =>
         products
@@ -237,7 +238,10 @@ export default class ProductCatalogueService {
       )
       .preload('translations')
     // `position` est relatif aux sœurs : on suit l'arbre plutôt qu'un tri plat.
-    return orderCategoriesAsTree(categories).map((entry) => entry.category)
+    // Liste partagée entre requêtes : tableau et modèles figés.
+    return Object.freeze(
+      orderCategoriesAsTree(categories).map((entry) => freezeSharedModel(entry.category))
+    )
   }
 
   /**

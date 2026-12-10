@@ -79,9 +79,12 @@ export function useDatabase(group: Group, options: UseDatabaseOptions = {}): voi
   hooks.setup(() => limiter.clear())
   // Cache des données de référence (#338), mémoire du process : le rollback de
   // la transaction ou le vidage de fin de groupe ne le remettent pas à zéro.
+  // `reset` et non `invalidate` : ce dernier incrémenterait les compteurs en
+  // base hors de la transaction du test, qui fuiraient dans les suivants.
   hooks.setup(async () => {
     const cache = await app.container.make(ReferenceDataCache)
-    cache.invalidate()
+    await cache.flush()
+    cache.reset()
   })
 
   if (perTest) {

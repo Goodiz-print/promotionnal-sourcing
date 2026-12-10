@@ -112,6 +112,10 @@ test.group('ReferenceDataService — invalidation', (group) => {
     await reference.markingTechniques()
 
     reference.invalidate('categories')
+    // L'écriture du compteur de version part en tâche de fond : on l'attend
+    // pour ne compter que les rechargements.
+    const cache = await app.container.make(ReferenceDataCache)
+    await cache.flush()
     const queries = await queriesDuring(async () => {
       await reference.categories()
       await reference.markingTechniques()
