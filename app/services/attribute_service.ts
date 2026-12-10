@@ -6,6 +6,7 @@ import AttributeTranslation from '#models/attribute_translation'
 import AttributeValue from '#models/attribute_value'
 import AttributeValueTranslation from '#models/attribute_value_translation'
 import AdminAuditService from '#services/admin_audit_service'
+import ReferenceDataService from '#services/reference_data_service'
 import TranslationQueueService from '#services/translation_queue_service'
 import SearchSyncService from '#services/search_sync_service'
 import {
@@ -38,7 +39,8 @@ export default class AttributeService {
   constructor(
     private translationQueue: TranslationQueueService,
     private audit: AdminAuditService,
-    private searchSync: SearchSyncService
+    private searchSync: SearchSyncService,
+    private referenceData: ReferenceDataService
   ) {}
 
   /**
@@ -134,6 +136,9 @@ export default class AttributeService {
       )
       return created
     })
+    // Cache des données de référence (#338) : local à ce process, les autres
+    // instances rechargent à expiration.
+    this.referenceData.invalidate('attributes')
     await this.translationQueue.queue('attribute', attribute.id, data.sourceLocale)
     return attribute
   }
@@ -180,6 +185,7 @@ export default class AttributeService {
         { ...context, client: trx }
       )
     })
+    this.referenceData.invalidate('attributes')
     await this.translationQueue.queue('attribute', attribute.id, sourceLocale)
     return attribute
   }
@@ -207,6 +213,8 @@ export default class AttributeService {
         { ...context, client: trx }
       )
     })
+    // Les valeurs de l'attribut partent en cascade.
+    this.referenceData.invalidate('attributes', 'attributeValues')
   }
 
   async createValue(
@@ -245,6 +253,7 @@ export default class AttributeService {
       )
       return created
     })
+    this.referenceData.invalidate('attributeValues')
     await this.translationQueue.queue('attribute_value', value.id, data.sourceLocale)
     // Les noms et synonymes de valeur d'attribut alimentent la map de synonymes de l'index.
     await this.searchSync.queueSettings()
@@ -283,6 +292,7 @@ export default class AttributeService {
         { ...context, client: trx }
       )
     })
+    this.referenceData.invalidate('attributeValues')
     await this.translationQueue.queue('attribute_value', value.id, sourceLocale)
     // Les noms et synonymes de valeur d'attribut alimentent la map de synonymes de l'index.
     await this.searchSync.queueSettings()
@@ -312,6 +322,7 @@ export default class AttributeService {
         { ...context, client: trx }
       )
     })
+    this.referenceData.invalidate('attributeValues')
   }
 
   private async exists(table: string, column: string, id: number): Promise<boolean> {

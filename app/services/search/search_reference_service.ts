@@ -1,8 +1,11 @@
+import { inject } from '@adonisjs/core'
 import db from '@adonisjs/lucid/services/db'
+import ReferenceDataService from '#services/reference_data_service'
 import { ENTITY_TRANSLATION_TABLES, type TranslatableEntity } from '#shared/types/ai'
 import { ORIGIN_ZONES, type ProductDirectoryFilters } from '#shared/types/product'
 import { latestDecisionIsRejectedSql } from '#shared/helpers/moderation'
 import { buildFilterChips } from '#shared/helpers/search_chips'
+import { labelsById } from '#shared/helpers/reference_data'
 import type {
   LabelledFilters,
   SearchFilterChipType,
@@ -26,9 +29,13 @@ const COLOR_ATTRIBUTE = 'color'
  *   pastilles de la barre de recherche.
  *
  * Un libellé absent dans la langue demandée est pris dans la langue source de
- * l'entité. Lecture par `db` : aucun modèle n'est nécessaire.
+ * l'entité. `vocabulary` lit la base par `db` ; `labels`, appelé à chaque
+ * affichage du catalogue, lit le cache des données de référence (#338).
  */
+@inject()
 export default class SearchReferenceService {
+  constructor(private referenceData: ReferenceDataService) {}
+
   async vocabulary(locale: string): Promise<SearchVocabulary> {
     const [categories, materials, colors, certifications, markingTechniques] = await Promise.all([
       this.entries('category', locale),
@@ -47,22 +54,36 @@ export default class SearchReferenceService {
     }
   }
 
-  /** Libellés des entités que ces filtres référencent, par identifiant. */
+  /**
+   * Libellés des entités que ces filtres référencent, par identifiant. Les
+   * entités de référence viennent du cache (sans identifiants imposés : un
+   * identifiant inconnu d'une URL ne force pas de rechargement) ; les
+   * fournisseurs, de la base.
+   */
   async labels(
     filters: LabelledFilters,
     locale: string,
     extraCategoryIds: number[] = []
   ): Promise<SearchFilterLabels> {
     const categoryIds = [...(filters.categoryId ? [filters.categoryId] : []), ...extraCategoryIds]
-    const [categories, attributeValues, certifications, markingTechniques, suppliers] =
-      await Promise.all([
-        this.byId('category', locale, categoryIds),
-        this.byId('attribute_value', locale, filters.attributeValueIds),
-        this.byId('certification', locale, filters.certificationIds),
-        this.byId('marking_technique', locale, filters.markingTechniqueIds),
-        this.supplierNames(locale, { ids: filters.supplierIds }),
-      ])
-    return { categories, attributeValues, certifications, markingTechniques, suppliers }
+    const [categories, values, certifications, techniques, suppliers] = await Promise.all([
+      this.referenceData.categories(),
+      this.referenceData.attributeValues(),
+      this.referenceData.certifications(),
+      this.referenceData.markingTechniques(),
+      this.supplierNames(locale, { ids: filters.supplierIds }),
+    ])
+    const byName = { locale, label: (row: { name: string }) => row.name }
+    return {
+      categories: labelsById(categories, categoryIds, byName),
+      attributeValues: labelsById(values, filters.attributeValueIds, {
+        locale,
+        label: (row) => row.label,
+      }),
+      certifications: labelsById(certifications, filters.certificationIds, byName),
+      markingTechniques: labelsById(techniques, filters.markingTechniqueIds, byName),
+      suppliers,
+    }
   }
 
   /** Noms publics des fiches fournisseur visées par `scope`, par identifiant. */
@@ -108,16 +129,6 @@ export default class SearchReferenceService {
   /** Pastilles des filtres actifs, libellées dans `locale` (barre de recherche). */
   async chips(filters: ProductDirectoryFilters, locale: string): Promise<SearchFilterChipType[]> {
     return buildFilterChips(filters, await this.labels(filters, locale))
-  }
-
-  private async byId(
-    entity: TranslatableEntity,
-    locale: string,
-    ids: number[]
-  ): Promise<Record<number, string>> {
-    if (ids.length === 0) return {}
-    const entries = await this.entries(entity, locale, { ids })
-    return Object.fromEntries(entries.map((entry) => [entry.id, entry.label]))
   }
 
   /**

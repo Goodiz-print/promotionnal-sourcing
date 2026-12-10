@@ -4,6 +4,7 @@ import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import Certification from '#models/certification'
 import CertificationTranslation from '#models/certification_translation'
 import AdminAuditService from '#services/admin_audit_service'
+import ReferenceDataService from '#services/reference_data_service'
 import TranslationQueueService from '#services/translation_queue_service'
 import SearchSyncService from '#services/search_sync_service'
 import { CertificationInUseException } from '#exceptions/catalogue_errors'
@@ -30,7 +31,8 @@ export default class CertificationService {
   constructor(
     private translationQueue: TranslationQueueService,
     private audit: AdminAuditService,
-    private searchSync: SearchSyncService
+    private searchSync: SearchSyncService,
+    private referenceData: ReferenceDataService
   ) {}
 
   /**
@@ -89,6 +91,9 @@ export default class CertificationService {
       )
       return created
     })
+    // Cache des données de référence (#338) : local à ce process, les autres
+    // instances rechargent à expiration.
+    this.referenceData.invalidate('certifications')
     await this.translationQueue.queue('certification', certification.id, data.sourceLocale)
     // Les noms et synonymes de certification alimentent la map de synonymes de l'index.
     await this.searchSync.queueSettings()
@@ -177,6 +182,7 @@ export default class CertificationService {
         { ...context, client: trx }
       )
     })
+    this.referenceData.invalidate('certifications')
     await this.translationQueue.queue('certification', certification.id, sourceLocale)
     // Les noms et synonymes de certification alimentent la map de synonymes de l'index.
     await this.searchSync.queueSettings()
@@ -240,6 +246,7 @@ export default class CertificationService {
         { ...context, client: trx }
       )
     })
+    this.referenceData.invalidate('certifications')
   }
 
   /**

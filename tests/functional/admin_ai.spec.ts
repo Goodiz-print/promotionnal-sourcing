@@ -6,6 +6,7 @@ import { CategoryFactory } from '#database/factories/category_factory'
 import { UserFactory } from '#database/factories/user_factory'
 import AdminAuditLog from '#models/admin_audit_log'
 import AiCallService from '#services/ai_call_service'
+import ReferenceDataService from '#services/reference_data_service'
 import TranslationBackfillService from '#services/translation_backfill_service'
 import TranslationService from '#services/translation_service'
 import type TranslationProvider from '#services/translation/translation_provider'
@@ -346,6 +347,30 @@ test.group('IA — relecture des traductions', (group) => {
     assert.equal(log.targetId, category.id)
     assert.deepEqual(log.changes?.before, { name: 'Penns' })
     assert.deepEqual(log.changes?.after, { name: 'Pens', entity: 'category', locale: 'en' })
+  })
+
+  test('une correction est servie aussitôt par le cache des données de référence', async ({
+    client,
+    assert,
+  }) => {
+    const admin = await UserFactory.apply('platformAdmin').create()
+    const category = await categoryWithTranslations()
+    const reference = await app.container.make(ReferenceDataService)
+    const englishName = async () => {
+      const categories = await reference.categories()
+      return categories.get(category.id)?.translations.find((t) => t.locale === 'en')?.name
+    }
+
+    assert.equal(await englishName(), 'Penns', 'cache chaud avant la correction')
+    await post(
+      client,
+      admin,
+      `/fr/admin/ai/translations/category/${category.id}/en`,
+      { name: 'Pens' },
+      'patch'
+    )
+
+    assert.equal(await englishName(), 'Pens')
   })
 
   test('refuse un nom vide, la langue source et une traduction inconnue', async ({
