@@ -144,6 +144,14 @@ export const SUPPLIER_RFQ_STATE_STATUSES: Record<SupplierRfqState, readonly RfqS
 }
 
 /** Filtres de « Demandes reçues » (#230), portés par la query string (`?status=expired`). */
+/** Destinataires proposés dans le formulaire de demande (`RfqService#eligibleSuppliers`). */
+export interface EligibleSuppliersOptions {
+  /** Recherche par nom. */
+  search?: string | null
+  /** Organisations toujours proposées (pré-sélection, destinataires déjà ajoutés). */
+  include?: number[]
+}
+
 export interface SupplierRfqFilters {
   status?: SupplierRfqState
 }

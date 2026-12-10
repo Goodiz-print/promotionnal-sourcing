@@ -19,7 +19,7 @@ import type Organization from '#models/organization'
 import type QuoteDocument from '#models/quote_document'
 import type User from '#models/user'
 import type { QuoteDocumentType } from '#shared/types/quote'
-import type { RfqBatchGroupType } from '#shared/types/rfq'
+import type { RfqBatchGroupType, RfqBuyerFilters } from '#shared/types/rfq'
 import type { RfqProgress, RfqStatus, RfqSupplierStatus } from '#shared/types/rfq'
 
 const BATCH = '3f2b8c1e-4a5d-4e6f-9a7b-8c9d0e1f2a3b'
@@ -72,6 +72,11 @@ function titlesOf(groups: RfqBatchGroupType[]): string[] {
   return groups.flatMap((group) => group.rfqs.map((rfq) => rfq.title))
 }
 
+async function buyerPage(service: RfqService, orgId: number, filters: RfqBuyerFilters = {}) {
+  const paginator = await service.listForBuyer(orgId, filters)
+  return { rows: paginator.data, paginator }
+}
+
 function list(client: ApiClient, user: User, query = '') {
   return client.get(`/fr/rfqs${query}`).withInertia().loginAs(user)
 }
@@ -85,7 +90,7 @@ test.group('Mes demandes — RfqService (#228)', (group) => {
     await rfqOf(org, { title: 'De Mia', author: member })
     const service = await app.container.make(RfqService)
 
-    const rows = await service.listForBuyer(org.id, { authorId: member.id })
+    const { rows } = await buyerPage(service, org.id, { authorId: member.id })
 
     assert.deepEqual(
       rows.map(({ title }) => title),
@@ -107,7 +112,7 @@ test.group('Mes demandes — RfqService (#228)', (group) => {
     const service = await app.container.make(RfqService)
 
     const titles = async (status: RfqProgress) => {
-      const rows = await service.listForBuyer(org.id, { status })
+      const { rows } = await buyerPage(service, org.id, { status })
       return rows.map(({ title }) => title)
     }
 
@@ -117,7 +122,8 @@ test.group('Mes demandes — RfqService (#228)', (group) => {
     assert.deepEqual(await titles('responded'), ['Répondue'])
     assert.deepEqual(await titles('expired'), ['Échue'])
     assert.deepEqual(await titles('closed'), ['Clôturée'])
-    assert.lengthOf(await service.listForBuyer(org.id), 6)
+    const all = await buyerPage(service, org.id)
+    assert.lengthOf(all.rows, 6)
   })
 
   test('compte devis remis et PDF sans compter les brouillons du fournisseur', async ({
@@ -130,7 +136,8 @@ test.group('Mes demandes — RfqService (#228)', (group) => {
     await receivedQuoteDocument(rfq, recipient)
     const service = await app.container.make(RfqService)
 
-    const [row] = await service.listForBuyer(org.id)
+    const { rows } = await buyerPage(service, org.id)
+    const [row] = rows
 
     // Le brouillon de devis reste le secret du fournisseur.
     assert.equal(Number(row.$extras.receivedQuotesCount), 0)

@@ -136,7 +136,7 @@ test.group('Anonymat de l’agence — écrans fournisseur', (group) => {
     })
 
     const list = await client.get('/fr/supplier/rfqs').withInertia().loginAs(ctx.supplierOwner)
-    assert.isNull(list.inertiaProps.rfqs[0].buyerName)
+    assert.isNull(list.inertiaProps.rfqs.data[0].buyerName)
     assert.deepEqual(list.inertiaProps.upsell, { canSubscribe: true })
   })
 
@@ -166,7 +166,7 @@ test.group('Anonymat de l’agence — écrans fournisseur', (group) => {
         .get('/fr/supplier/rfqs')
         .withInertia()
         .loginAs(ctx.supplierOwner)
-      return response.inertiaProps.rfqs[0].buyerName
+      return response.inertiaProps.rfqs.data[0].buyerName
     }
 
     assert.isNull(await buyerShown())

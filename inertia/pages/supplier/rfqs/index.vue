@@ -1,16 +1,21 @@
 <script setup lang="ts">
-import { Head } from '@inertiajs/vue3'
+import { computed } from 'vue'
+import { Head, router } from '@inertiajs/vue3'
 import { Link } from '@adonisjs/inertia/vue'
 import { EyeOff, Inbox } from 'lucide-vue-next'
 import { useI18n } from '~/i18n'
+import { urlFor } from '~/client'
 import { formatShortDate } from '#shared/helpers/date'
 import BaseAvatar from '~/components/base/base_avatar.vue'
 import BaseEmptyState from '~/components/base/base_empty_state.vue'
 import BasePageHeader from '~/components/base/base_page_header.vue'
+import BasePagination from '~/components/base/base_pagination.vue'
 import BaseTable from '~/components/base/base_table.vue'
 import SubscriptionUpsell from '~/components/subscription/subscription_upsell.vue'
 import SupplierRfqFilters from '~/components/rfqs/supplier_rfq_filters.vue'
 import SupplierRfqStateBadges from '~/components/rfqs/supplier_rfq_state_badges.vue'
+import { pageQuery } from '#shared/helpers/pagination'
+import type { Paginated } from '#shared/types/pagination'
 import type { SupplierRfqFiltersType, SupplierRfqType } from '#shared/types/rfq'
 import type { SubscriptionUpsellType } from '#shared/types/subscription'
 
@@ -18,13 +23,23 @@ import type { SubscriptionUpsellType } from '#shared/types/subscription'
  * `filters` : statut lisible filtré (#230), porté par l'URL. `upsell` : encart
  * d'abonnement d'un fournisseur non abonné, qui ne voit pas l'agence (#220, #222).
  */
-defineProps<{
-  rfqs: SupplierRfqType[]
+const props = defineProps<{
+  rfqs: Paginated<SupplierRfqType>
   filters: SupplierRfqFiltersType
   upsell: SubscriptionUpsellType | null
 }>()
 
 const { t, locale } = useI18n()
+
+const items = computed(() => props.rfqs.data)
+
+/** Change de page en conservant le filtre de statut (query string). */
+function goToPage(page: number) {
+  const query: Record<string, string> = props.filters.status ? { status: props.filters.status } : {}
+  router.get(urlFor('supplier.rfqs.index', { locale: locale.value }), pageQuery(query, page), {
+    preserveScroll: true,
+  })
+}
 
 /** Date courte dans la langue de l'interface (lie `formatShortDate` à la locale courante). */
 function formatDate(value: string): string {
@@ -50,18 +65,18 @@ function initials(name: string): string {
       :description="t('rfq.supplier.index.subtitle')"
     />
 
-    <SubscriptionUpsell v-if="upsell && rfqs.length > 0" :upsell="upsell" />
+    <SubscriptionUpsell v-if="upsell && items.length > 0" :upsell="upsell" />
 
-    <SupplierRfqFilters v-if="rfqs.length > 0 || filters.status" :filters="filters" />
+    <SupplierRfqFilters v-if="items.length > 0 || filters.status" :filters="filters" />
 
     <BaseEmptyState
-      v-if="rfqs.length === 0 && filters.status"
+      v-if="items.length === 0 && filters.status"
       :title="t('rfq.supplier.index.emptyFiltered')"
       :description="t('rfq.supplier.index.emptyFilteredDescription')"
       :icon="Inbox"
     />
     <BaseEmptyState
-      v-else-if="rfqs.length === 0"
+      v-else-if="items.length === 0"
       :title="t('rfq.supplier.index.empty')"
       :description="t('rfq.supplier.index.emptyDescription')"
       :icon="Inbox"
@@ -79,7 +94,7 @@ function initials(name: string): string {
         </tr>
       </template>
 
-      <tr v-for="rfq in rfqs" :key="rfq.id">
+      <tr v-for="rfq in items" :key="rfq.id">
         <td>
           <Link
             route="supplier.rfqs.show"
@@ -121,5 +136,7 @@ function initials(name: string): string {
         </td>
       </tr>
     </BaseTable>
+
+    <BasePagination :meta="rfqs.meta" @change="goToPage" />
   </div>
 </template>

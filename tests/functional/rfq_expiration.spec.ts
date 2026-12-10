@@ -996,6 +996,6 @@ test.group('RFQ — réponse tardive (#232)', (group) => {
     const [row] = agencyView.inertiaProps.rfq.suppliers
     assert.equal(row.status, 'responded')
     assert.isTrue(row.lateReply)
-    assert.isTrue(list.inertiaProps.rfqs[0].myLateReply)
+    assert.isTrue(list.inertiaProps.rfqs.data[0].myLateReply)
   })
 })

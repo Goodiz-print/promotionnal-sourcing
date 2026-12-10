@@ -112,7 +112,10 @@
   },
   "suppliers": {
     "empty": "Todavía no hay ninguna organización proveedora registrada.",
-    "selected": "{count, plural, =0 {Ningún proveedor seleccionado} one {# proveedor seleccionado} other {# proveedores seleccionados}}"
+    "selected": "{count, plural, =0 {Ningún proveedor seleccionado} one {# proveedor seleccionado} other {# proveedores seleccionados}}",
+    "searchLabel": "Buscar un proveedor",
+    "searchPlaceholder": "Nombre del proveedor",
+    "noMatch": "Ningún proveedor coincide con esta búsqueda."
   },
   "flash": {
     "created": "Solicitud creada. Revísela y publíquela para difundirla.",

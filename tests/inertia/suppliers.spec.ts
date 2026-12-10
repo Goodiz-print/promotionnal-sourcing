@@ -141,10 +141,16 @@ describe('suppliers/index.vue', () => {
 describe('suppliers/show.vue', () => {
   const products = [product()]
 
+  /** Une seule page de produits, comme la sérialise le controller. */
+  function pageOf<T>(data: T[]) {
+    return { data, meta: { total: data.length, perPage: 24, currentPage: 1, lastPage: 1 } }
+  }
+
   it('affiche le profil quand il existe + le catalogue', () => {
     const wrapper = mount(Show, {
       props: {
         contacts: [],
+        products: pageOf(products),
         supplier: {
           ...supplier('eurogoods', 'EuroGoods'),
           supplierProfile: {
@@ -171,7 +177,6 @@ describe('suppliers/show.vue', () => {
             createdAt: '2026-07-10T00:00:00.000Z',
             updatedAt: null,
           },
-          products,
           documents: [
             {
               id: 1,
@@ -199,10 +204,10 @@ describe('suppliers/show.vue', () => {
     const wrapper = mount(Show, {
       props: {
         contacts: [],
+        products: pageOf([]),
         supplier: {
           ...supplier('nordic', 'Nordic'),
           supplierProfile: null,
-          products: [],
           documents: [],
         },
       },
@@ -242,10 +247,10 @@ describe('suppliers/show.vue', () => {
             userId: 3,
           },
         ],
+        products: pageOf([]),
         supplier: {
           ...supplier('nordic', 'Nordic'),
           supplierProfile: null,
-          products: [],
           documents: [],
         },
       },

@@ -112,7 +112,10 @@
   },
   "suppliers": {
     "empty": "No supplier organization registered yet.",
-    "selected": "{count, plural, =0 {No supplier selected} one {# supplier selected} other {# suppliers selected}}"
+    "selected": "{count, plural, =0 {No supplier selected} one {# supplier selected} other {# suppliers selected}}",
+    "searchLabel": "Search for a supplier",
+    "searchPlaceholder": "Supplier name",
+    "noMatch": "No supplier matches this search."
   },
   "flash": {
     "created": "Request created. Review it, then publish it to send it out.",

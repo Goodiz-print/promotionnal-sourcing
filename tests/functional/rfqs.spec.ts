@@ -275,14 +275,16 @@ test.group('RFQ — côté fournisseur', (group) => {
   test("n'expose pas une demande dont l'envoi n'est pas fait", async ({ assert }) => {
     const { service, supplier, rfq } = await sentRfq()
 
-    assert.lengthOf(await service.listForSupplier(supplier.id), 0)
+    const beforeSend = await service.listForSupplier(supplier.id)
+    assert.lengthOf(beforeSend.all(), 0)
     await assert.rejects(
       () => service.findForSupplier(rfq.id, supplier.id),
       RfqNotFoundException.message
     )
 
     await service.send(rfq)
-    assert.lengthOf(await service.listForSupplier(supplier.id), 1)
+    const afterSend = await service.listForSupplier(supplier.id)
+    assert.lengthOf(afterSend.all(), 1)
   })
 
   test('marque la demande comme consultée, sans régression de statut', async ({ assert }) => {
@@ -344,8 +346,10 @@ test.group('RFQ — lecture acheteur', (group) => {
       items: [{ name: 'Tote bag', quantity: 100 }],
     })
 
-    assert.lengthOf(await service.listForBuyer(acme.id), 1)
-    assert.lengthOf(await service.listForBuyer(beta.id), 0)
+    const acmeRows = await service.listForBuyer(acme.id)
+    const betaRows = await service.listForBuyer(beta.id)
+    assert.lengthOf(acmeRows.data, 1)
+    assert.lengthOf(betaRows.data, 0)
     const found = await service.findForBuyer(rfq.id, acme.id)
     assert.equal(found.id, rfq.id)
     await assert.rejects(() => service.findForBuyer(rfq.id, beta.id), RfqNotFoundException.message)

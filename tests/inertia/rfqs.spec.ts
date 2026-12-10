@@ -132,6 +132,7 @@ describe('rfqs/index.vue', () => {
   it('liste les demandes avec leur avancement', () => {
     const wrapper = mount(RfqsIndex, {
       props: {
+        meta: { total: 2, perPage: 20, currentPage: 1, lastPage: 1 },
         groups: [
           { key: 'rfq-1', batchId: null, rfqs: [listed()] },
           {
@@ -155,7 +156,14 @@ describe('rfqs/index.vue', () => {
 
   it('affiche un message quand il n’y a aucune demande', () => {
     const wrapper = mount(RfqsIndex, {
-      props: { groups: [], filters: noFilters, authors: [], canSendRfq: true, canManageRfq: true },
+      props: {
+        groups: [],
+        meta: { total: 0, perPage: 20, currentPage: 1, lastPage: 1 },
+        filters: noFilters,
+        authors: [],
+        canSendRfq: true,
+        canManageRfq: true,
+      },
     })
 
     expect(wrapper.text()).toContain('Aucune demande pour le moment.')
@@ -167,6 +175,7 @@ describe('rfqs/index.vue', () => {
   it('distingue « aucun résultat pour ces filtres » de « aucune demande »', () => {
     const wrapper = mount(RfqsIndex, {
       props: {
+        meta: { total: 0, perPage: 20, currentPage: 1, lastPage: 1 },
         groups: [],
         filters: { status: 'responded', authorId: null },
         authors: [],

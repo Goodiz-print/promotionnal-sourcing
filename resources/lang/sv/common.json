@@ -115,5 +115,9 @@
   "passwordVisibility": {
     "show": "Visa lösenordet",
     "hide": "Dölj lösenordet"
+  },
+  "pagination": {
+    "previous": "Föregående",
+    "next": "Nästa"
   }
 }

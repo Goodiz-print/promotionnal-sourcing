@@ -4,6 +4,11 @@ import { answerConfirm, confirmPart, confirmText, mountConfirmHost } from './sup
 import type { QuoteType } from '#shared/types/quote'
 import type { BuyerContactType, SupplierRfqDetailType, SupplierRfqType } from '#shared/types/rfq'
 
+/** Page de résultats unique, comme la sérialise le controller. */
+function paged<T>(data: T[]) {
+  return { data, meta: { total: data.length, perPage: 20, currentPage: 1, lastPage: 1 } }
+}
+
 const formPost = vi.hoisted(() => vi.fn())
 
 const translations = {
@@ -152,10 +157,10 @@ describe('supplier/rfqs/index.vue', () => {
   it('liste les demandes reçues avec leur acheteur et leur statut', () => {
     const wrapper = mount(SupplierRfqsIndex, {
       props: {
-        rfqs: [
+        rfqs: paged([
           rfq(),
           rfq({ id: 2, title: 'Gourdes inox', myStatus: 'declined', myState: 'declined' }),
-        ],
+        ]),
         upsell: null,
         filters: noFilter,
       },
@@ -172,7 +177,7 @@ describe('supplier/rfqs/index.vue', () => {
   it('masque l’agence et propose de s’abonner à un fournisseur non abonné', () => {
     const wrapper = mount(SupplierRfqsIndex, {
       props: {
-        rfqs: [rfq({ buyerName: null })],
+        rfqs: paged([rfq({ buyerName: null })]),
         upsell: { canSubscribe: true },
         filters: noFilter,
       },
@@ -185,7 +190,7 @@ describe('supplier/rfqs/index.vue', () => {
   it('renvoie vers un administrateur un membre qui ne peut pas souscrire', () => {
     const wrapper = mount(SupplierRfqsIndex, {
       props: {
-        rfqs: [rfq({ buyerName: null })],
+        rfqs: paged([rfq({ buyerName: null })]),
         upsell: { canSubscribe: false },
         filters: noFilter,
       },
@@ -197,7 +202,7 @@ describe('supplier/rfqs/index.vue', () => {
 
   it('affiche un message quand aucune demande n’a été reçue', () => {
     const wrapper = mount(SupplierRfqsIndex, {
-      props: { rfqs: [], upsell: null, filters: noFilter },
+      props: { rfqs: paged([]), upsell: null, filters: noFilter },
     })
 
     expect(wrapper.text()).toContain('Aucune demande reçue pour le moment.')
@@ -406,11 +411,11 @@ describe('« Demandes reçues » : statuts, filtres et devis envoyé (#230)', ()
   it('affiche le statut lisible de chaque demande, pas le statut technique', () => {
     const wrapper = mount(SupplierRfqsIndex, {
       props: {
-        rfqs: [
+        rfqs: paged([
           rfq({ myStatus: 'viewed', myState: 'to_process' }),
           rfq({ id: 2, myStatus: 'responded', myState: 'responded', myLateReply: true }),
           rfq({ id: 3, myStatus: 'expired', myState: 'expired' }),
-        ],
+        ]),
         upsell: null,
         filters: noFilter,
       },
@@ -424,7 +429,7 @@ describe('« Demandes reçues » : statuts, filtres et devis envoyé (#230)', ()
 
   it('filtre par statut par une visite Inertia qui garde l’état, filtre dans l’URL', async () => {
     const wrapper = mount(SupplierRfqsIndex, {
-      props: { rfqs: [rfq()], upsell: null, filters: noFilter },
+      props: { rfqs: paged([rfq()]), upsell: null, filters: noFilter },
     })
 
     await wrapper.find('#supplier-rfq-filter-status').setValue('expired')
@@ -439,7 +444,7 @@ describe('« Demandes reçues » : statuts, filtres et devis envoyé (#230)', ()
   it('distingue « aucun résultat pour ce filtre » d’une liste vide, et propose de réinitialiser', async () => {
     vi.mocked(router.get).mockClear()
     const wrapper = mount(SupplierRfqsIndex, {
-      props: { rfqs: [], upsell: null, filters: { status: 'declined' } },
+      props: { rfqs: paged([]), upsell: null, filters: { status: 'declined' } },
     })
 
     expect(wrapper.text()).toContain('Aucune demande pour ce statut.')

@@ -115,5 +115,9 @@
   "passwordVisibility": {
     "show": "Show password",
     "hide": "Hide password"
+  },
+  "pagination": {
+    "previous": "Previous",
+    "next": "Next"
   }
 }

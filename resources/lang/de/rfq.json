@@ -112,7 +112,10 @@
   },
   "suppliers": {
     "empty": "Noch keine Lieferantenorganisation registriert.",
-    "selected": "{count, plural, =0 {Kein Lieferant ausgewählt} one {# Lieferant ausgewählt} other {# Lieferanten ausgewählt}}"
+    "selected": "{count, plural, =0 {Kein Lieferant ausgewählt} one {# Lieferant ausgewählt} other {# Lieferanten ausgewählt}}",
+    "searchLabel": "Lieferanten suchen",
+    "searchPlaceholder": "Name des Lieferanten",
+    "noMatch": "Kein Lieferant entspricht dieser Suche."
   },
   "flash": {
     "created": "Anfrage erstellt. Prüfen Sie sie und veröffentlichen Sie sie, um sie zu verbreiten.",

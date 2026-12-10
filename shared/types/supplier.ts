@@ -1,5 +1,4 @@
 import type { ContentLocale, Locale } from './i18n.js'
-import type { ProductType } from './product.js'
 import type { SupplierProfileType } from './organization.js'
 import type { OrganizationDocumentType } from './document.js'
 
@@ -35,7 +34,6 @@ export type SupplierType = {
  */
 export type SupplierDetailType = SupplierType & {
   supplierProfile: SupplierProfileType | null
-  products: ProductType[]
   documents: OrganizationDocumentType[]
 }
 

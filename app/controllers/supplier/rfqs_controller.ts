@@ -13,6 +13,7 @@ import SupplierRfqTransformer from '#transformers/supplier_rfq_transformer'
 import SupplierQuoteDocumentTransformer from '#transformers/supplier_quote_document_transformer'
 import RfqThreadTransformer from '#transformers/rfq_thread_transformer'
 import { RfqNotEditableException } from '#exceptions/rfq_errors'
+import { parsePageParam, toPaginated } from '#shared/helpers/pagination'
 import { acceptsResponses } from '#shared/helpers/rfq_deadline'
 import { supplierRfqFiltersForPage } from '#shared/helpers/supplier_rfq'
 import { subscriptionUpsell } from '#shared/helpers/subscription'
@@ -61,12 +62,12 @@ export default class SupplierRfqsController {
     const [, query] = await supplierRfqListStatusValidator.tryValidate(request.qs())
     const filters = query ?? {}
     const [rfqs, revealBuyer] = await Promise.all([
-      this.service.listForSupplier(org.id, filters),
+      this.service.listForSupplier(org.id, filters, parsePageParam(request.qs().page)),
       this.subscriptions.isSubscribed(org.id),
     ])
 
     return inertia.render('supplier/rfqs/index', {
-      rfqs: rfqs.map((rfq) => new SupplierRfqTransformer(rfq, revealBuyer).toObject()),
+      rfqs: toPaginated(rfqs, (rfq) => new SupplierRfqTransformer(rfq, revealBuyer).toObject()),
       filters: supplierRfqFiltersForPage(filters),
       upsell: await subscriptionUpsell(revealBuyer, () =>
         bouncer.allows('canManageSubscription', org)

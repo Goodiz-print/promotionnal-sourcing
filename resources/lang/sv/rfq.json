@@ -112,7 +112,10 @@
   },
   "suppliers": {
     "empty": "Ingen leverantörsorganisation är registrerad ännu.",
-    "selected": "{count, plural, =0 {Ingen leverantör vald} one {# leverantör vald} other {# leverantörer valda}}"
+    "selected": "{count, plural, =0 {Ingen leverantör vald} one {# leverantör vald} other {# leverantörer valda}}",
+    "searchLabel": "Sök en leverantör",
+    "searchPlaceholder": "Leverantörens namn",
+    "noMatch": "Ingen leverantör matchar sökningen."
   },
   "flash": {
     "created": "Förfrågan skapad. Läs igenom den och publicera den sedan för att skicka ut den.",

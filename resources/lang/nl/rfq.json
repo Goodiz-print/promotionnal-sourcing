@@ -112,7 +112,10 @@
   },
   "suppliers": {
     "empty": "Er is nog geen leverancier als organisatie geregistreerd.",
-    "selected": "{count, plural, =0 {Geen leverancier geselecteerd} one {# leverancier geselecteerd} other {# leveranciers geselecteerd}}"
+    "selected": "{count, plural, =0 {Geen leverancier geselecteerd} one {# leverancier geselecteerd} other {# leveranciers geselecteerd}}",
+    "searchLabel": "Leverancier zoeken",
+    "searchPlaceholder": "Naam van de leverancier",
+    "noMatch": "Geen leverancier komt overeen met deze zoekopdracht."
   },
   "flash": {
     "created": "Aanvraag aangemaakt. Controleer ze en publiceer ze om ze te verspreiden.",

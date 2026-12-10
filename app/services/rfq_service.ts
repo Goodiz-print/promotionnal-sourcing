@@ -1,7 +1,7 @@
 import { inject } from '@adonisjs/core'
 import { DateTime } from 'luxon'
 import type { HasManyQueryBuilderContract } from '@adonisjs/lucid/types/relations'
-import type { ModelQueryBuilderContract } from '@adonisjs/lucid/types/model'
+import type { ModelPaginatorContract, ModelQueryBuilderContract } from '@adonisjs/lucid/types/model'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import db from '@adonisjs/lucid/services/db'
 import Organization from '#models/organization'
@@ -23,7 +23,11 @@ import {
 import { DEFAULT_RFQ_ITEM_QUANTITY, SUPPLIER_RFQ_STATE_STATUSES } from '#shared/types/rfq'
 import { BUYER_VISIBLE_QUOTE_STATUSES } from '#shared/types/quote'
 import { parseRfqDeadline } from '#shared/helpers/rfq_deadline'
+import { LIST_PER_PAGE, paginateClamped, toPaginationMeta } from '#shared/helpers/pagination'
+import { escapeLikePattern } from '#shared/helpers/slug'
+import type { Paginated } from '#shared/types/pagination'
 import type {
+  EligibleSuppliersOptions,
   NewRfqData,
   RfqBuyerFilters,
   RfqItemData,
@@ -32,6 +36,15 @@ import type {
   SupplierRfqFilters,
   UpdateRfqData,
 } from '#shared/types/rfq'
+
+/** Taille maximale de la liste de destinataires proposée dans le formulaire de demande. */
+const ELIGIBLE_SUPPLIERS_LIMIT = 100
+
+/** Clé de groupe d'une demande : son lot de panier, sinon elle-même (cf. `groupRfqsByBatch`). */
+const RFQ_GROUP_KEY_SQL = "coalesce(rfqs.batch_id::text, 'rfq-' || rfqs.id::text)"
+
+/** Colonnes d'une option de destinataire (`supplierOptions`). */
+const SUPPLIER_OPTION_COLUMNS = ['id', 'name', 'slug', 'logoUrl']
 
 /** Colonnes d'une ligne de « Mes demandes » (`RfqListItemTransformer`). */
 const RFQ_LIST_COLUMNS = [
@@ -104,10 +117,43 @@ export default class RfqService {
    * devis PDF seulement comptés en sous-requête (`$extras.receivedQuotesCount`,
    * `$extras.quoteDocumentsCount`).
    */
-  listForBuyer(organizationId: number, filters: RfqBuyerFilters = {}): Promise<Rfq[]> {
-    const query = Rfq.query()
+  async listForBuyer(
+    organizationId: number,
+    filters: RfqBuyerFilters = {},
+    page: number = 1
+  ): Promise<Paginated<Rfq>> {
+    const groups = await paginateClamped(
+      this.buyerGroupsQuery(organizationId, filters),
+      page,
+      LIST_PER_PAGE
+    )
+    const keys = groups.all().map((group) => String(group.$extras.group_key))
+    if (keys.length === 0) return { data: [], meta: toPaginationMeta(groups) }
+
+    const rfqs = await this.buyerListQuery(organizationId, filters)
+      .whereRaw(`${RFQ_GROUP_KEY_SQL} = any(?)`, [keys])
+      .orderBy('createdAt', 'desc')
+      .orderBy('id', 'desc')
+    return { data: rfqs, meta: toPaginationMeta(groups) }
+  }
+
+  /**
+   * Une page de « Mes demandes » compte des **groupes** (un lot de panier ou une
+   * demande seule), pour qu'un lot ne soit jamais coupé entre deux pages. Cette
+   * requête ne lit que la clé de chaque groupe, du plus récent au plus ancien.
+   */
+  private buyerGroupsQuery(organizationId: number, filters: RfqBuyerFilters) {
+    return this.buyerFilteredQuery(organizationId, filters)
+      .select(db.raw(`${RFQ_GROUP_KEY_SQL} as group_key`))
+      .groupByRaw(RFQ_GROUP_KEY_SQL)
+      .orderByRaw('max(rfqs.created_at) desc')
+      .orderByRaw('max(rfqs.id) desc')
+  }
+
+  /** Les demandes de la page, avec leurs relations et compteurs (sans N+1). */
+  private buyerListQuery(organizationId: number, filters: RfqBuyerFilters) {
+    return this.buyerFilteredQuery(organizationId, filters)
       .select(RFQ_LIST_COLUMNS)
-      .where('buyerOrganizationId', organizationId)
       .preload('items', (items) => items.select('id', 'rfqId'))
       .preload('suppliers', (suppliers) => suppliers.select('id', 'rfqId', 'status'))
       .preload('createdBy', (author) => author.select('id', 'firstName', 'lastName'))
@@ -115,9 +161,10 @@ export default class RfqService {
         quotes.whereIn('status', [...BUYER_VISIBLE_QUOTE_STATUSES]).as('receivedQuotesCount')
       )
       .withCount('quoteDocuments', (documents) => documents.as('quoteDocumentsCount'))
-      .orderBy('createdAt', 'desc')
-      .orderBy('id', 'desc')
+  }
 
+  private buyerFilteredQuery(organizationId: number, filters: RfqBuyerFilters) {
+    const query = Rfq.query().where('buyerOrganizationId', organizationId)
     if (filters.authorId) query.where('createdByUserId', filters.authorId)
     if (filters.status) this.whereProgress(query, filters.status)
     return query
@@ -168,11 +215,15 @@ export default class RfqService {
    * (une requête par relation, pas de N+1), les items seulement comptés en
    * sous-requête (`$extras.itemsCount`).
    */
-  listForSupplier(organizationId: number, filters: SupplierRfqFilters = {}): Promise<Rfq[]> {
+  listForSupplier(
+    organizationId: number,
+    filters: SupplierRfqFilters = {},
+    page: number = 1
+  ): Promise<ModelPaginatorContract<Rfq>> {
     const statuses = filters.status
       ? SUPPLIER_RFQ_STATE_STATUSES[filters.status]
       : RECEIVED_RFQ_SUPPLIER_STATUSES
-    return Rfq.query()
+    const query = Rfq.query()
       .select(SUPPLIER_RFQ_LIST_COLUMNS)
       .whereHas('suppliers', (suppliers) =>
         suppliers.where('supplierOrganizationId', organizationId).whereIn('status', [...statuses])
@@ -186,6 +237,7 @@ export default class RfqService {
       .withCount('items', (items) => items.as('itemsCount'))
       .orderBy('publishedAt', 'desc')
       .orderBy('id', 'desc')
+    return paginateClamped(query, page, LIST_PER_PAGE)
   }
 
   async findForSupplier(id: number, organizationId: number): Promise<Rfq> {
@@ -477,12 +529,30 @@ export default class RfqService {
    * Alimente le sélecteur de l'écran de création — la même règle que celle
    * appliquée par `addSuppliers`, pour ne pas proposer un choix qui sera
    * refusé à l'enregistrement.
+   *
+   * Colonnes explicites et au plus `ELIGIBLE_SUPPLIERS_LIMIT` lignes ; `search`
+   * (nom, sans casse) permet d'atteindre les autres, et les organisations de
+   * `include` (fournisseur pré-sélectionné, destinataires déjà ajoutés) sont
+   * ajoutées même hors recherche ou au-delà de la limite.
    */
-  eligibleSuppliers(): Promise<Organization[]> {
-    return Organization.query()
-      .whereIn('organizationType', ['supplier', 'both'])
-      .whereNull('archivedAt')
+  async eligibleSuppliers(options: EligibleSuppliersOptions = {}): Promise<Organization[]> {
+    const { search = null, include = [] } = options
+    const eligible = () =>
+      Organization.query()
+        .select(SUPPLIER_OPTION_COLUMNS)
+        .whereIn('organizationType', ['supplier', 'both'])
+        .whereNull('archivedAt')
+    const first = await eligible()
+      .if(search, (query) => query.whereILike('name', `%${escapeLikePattern(search!)}%`))
       .orderBy('name')
+      .orderBy('id')
+      .limit(ELIGIBLE_SUPPLIERS_LIMIT)
+    const known = new Set(first.map((organization) => organization.id))
+    const missing = include.filter((id) => !known.has(id))
+    if (missing.length === 0) return first
+
+    const extra = await eligible().whereIn('id', missing)
+    return [...first, ...extra].sort((a, b) => a.name.localeCompare(b.name))
   }
 
   /**

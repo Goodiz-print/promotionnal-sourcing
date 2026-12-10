@@ -1,4 +1,6 @@
+import Product from '#models/product'
 import Supplier from '#models/supplier'
+import { paginateClamped, SUPPLIER_PRODUCTS_PER_PAGE } from '#shared/helpers/pagination'
 import type { ModelPaginatorContract } from '@adonisjs/lucid/types/model'
 import type { SupplierDirectoryFilters } from '#shared/types/supplier'
 
@@ -36,12 +38,12 @@ export default class SupplierDirectoryService {
    * profil fournisseur via l'organisation liée. `null` si introuvable/inactive.
    */
   findBySlug(slug: string): Promise<Supplier | null> {
+    // Les produits ne sont pas préchargés ici : `productsPage` les pagine.
     return Supplier.query()
       .where('slug', slug)
       .where('isActive', true)
       .withScopes((scopes) => scopes.fromLiveOrganization())
       .preload('translations')
-      .preload('products', (query) => query.where('isActive', true).preload('translations'))
       .preload('organization', (query) =>
         query
           .preload('supplierProfile')
@@ -50,6 +52,19 @@ export default class SupplierDirectoryService {
           )
       )
       .first()
+  }
+
+  /**
+   * Une page des produits actifs d'une fiche fournisseur, avec leurs
+   * traductions, dans l'ordre d'insertion.
+   */
+  productsPage(supplierId: number, page: number): Promise<ModelPaginatorContract<Product>> {
+    const query = Product.query()
+      .where('supplierId', supplierId)
+      .where('isActive', true)
+      .preload('translations')
+      .orderBy('id')
+    return paginateClamped(query, page, SUPPLIER_PRODUCTS_PER_PAGE)
   }
 
   /**

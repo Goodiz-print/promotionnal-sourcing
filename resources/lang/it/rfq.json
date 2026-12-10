@@ -112,7 +112,10 @@
   },
   "suppliers": {
     "empty": "Nessuna organizzazione fornitrice è ancora registrata.",
-    "selected": "{count, plural, =0 {Nessun fornitore selezionato} one {# fornitore selezionato} other {# fornitori selezionati}}"
+    "selected": "{count, plural, =0 {Nessun fornitore selezionato} one {# fornitore selezionato} other {# fornitori selezionati}}",
+    "searchLabel": "Cerca un fornitore",
+    "searchPlaceholder": "Nome del fornitore",
+    "noMatch": "Nessun fornitore corrisponde a questa ricerca."
   },
   "flash": {
     "created": "Richiesta creata. La rilegga e poi la pubblichi per diffonderla.",
