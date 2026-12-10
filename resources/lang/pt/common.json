@@ -41,6 +41,10 @@
     "supplierContacts": "Equipa comercial",
     "loading": "A carregar a página…"
   },
+  "deferred": {
+    "loading": "A carregar os dados…",
+    "error": "Não foi possível carregar estes dados. Recarregue a página para tentar novamente."
+  },
   "language": {
     "label": "Idioma",
     "fr": "Français",

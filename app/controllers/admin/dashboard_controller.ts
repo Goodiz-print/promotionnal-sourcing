@@ -17,8 +17,10 @@ import { ADMIN_DASHBOARD_WIDGETS, type AdminDashboardWidget } from '#shared/type
  * - compteurs plateforme (tous les rôles du back-office) ;
  * - santé de la plateforme (`ops.manage`) et de la queue (`queue.manage`) ;
  * - indicateurs KPI sur une période (`monitoring.view`), masqués par défaut.
- * Seuls les widgets visibles sont calculés. L'accès au back-office est garanti
- * par le middleware `platformAdmin` du groupe de routes `/admin`.
+ * Seuls les widgets visibles sont calculés, et leurs données sont des props
+ * différées (`inertia.defer`, #348) : la page s'affiche avant leur calcul, et un
+ * bloc en erreur n'invalide pas les autres (`rescue`). L'accès au back-office est
+ * garanti par le middleware `platformAdmin` du groupe de routes `/admin`.
  */
 @inject()
 export default class DashboardController {
@@ -31,33 +33,50 @@ export default class DashboardController {
   ) {}
 
   async index({ auth, bouncer, inertia, request }: HttpContext) {
-    const widgets = await this.preferences.layoutFor(
+    const widgets = await this.layout(auth, bouncer)
+    const show = (key: AdminDashboardWidget) => isWidgetVisible(widgets, key)
+    // Alertes qualité produit : réservées aux rôles qui voient les produits.
+    const withProductQuality = await bouncer.allows('hasPlatformPermission', 'products.view')
+    // Période validée tout de suite (une erreur doit s'afficher avec la page), le reste est différé.
+    const filters = show('kpis') ? await this.kpiFilters(request) : null
+    // Blocs lourds en props différées (#348), un groupe par bloc, chargés en parallèle après
+    // le premier affichage. Les droits sont déjà résolus dans `widgets`.
+    return inertia.render('admin/dashboard', {
+      widgets,
+      filters,
+      searchDisabled: await this.searchDisabled(bouncer),
+      stats: inertia.defer(
+        () => (show('counters') ? this.service.stats({ withProductQuality }) : null),
+        { group: 'counters', rescue: true }
+      ),
+      // Santé de la queue (#175) et de la plateforme (#179, derniers états du job de surveillance, sans sonder).
+      queue: inertia.defer(() => (show('queueHealth') ? this.health.queueReport() : null), {
+        group: 'health',
+        rescue: true,
+      }),
+      platform: inertia.defer(() => (show('platformHealth') ? this.monitor.summary() : null), {
+        group: 'health',
+        rescue: true,
+      }),
+      kpis: inertia.defer(() => (filters ? this.kpis.report(filters) : null), {
+        group: 'kpis',
+        rescue: true,
+      }),
+    })
+  }
+
+  /** Disposition de l'utilisateur, limitée aux widgets que son rôle ouvre. */
+  private async layout(auth: HttpContext['auth'], bouncer: HttpContext['bouncer']) {
+    return this.preferences.layoutFor(
       auth.getUserOrFail(),
       'admin',
       await this.availableWidgets(bouncer)
     )
-    const show = (key: AdminDashboardWidget) => isWidgetVisible(widgets, key)
-    // Alertes qualité produit : réservées aux rôles qui voient les produits.
-    const withProductQuality = await bouncer.allows('hasPlatformPermission', 'products.view')
-    // Blocs indépendants : calculés en parallèle, seulement s'ils sont affichés.
-    const [stats, queue, platform, kpis, searchDisabled] = await Promise.all([
-      show('counters') ? this.service.stats({ withProductQuality }) : null,
-      // Santé de la queue (#175) et de la plateforme (#179, derniers états du job de surveillance, sans sonder).
-      show('queueHealth') ? this.health.queueReport() : null,
-      show('platformHealth') ? this.monitor.summary() : null,
-      show('kpis') ? this.kpiReport(request) : { kpis: null, filters: null },
-      // Recherche inerte (#176) : sans `MEILISEARCH_HOST`, rien n'est indexé et personne n'est prévenu.
-      !searchConfig.enabled && bouncer.allows('hasPlatformPermission', 'search.manage'),
-    ])
+  }
 
-    return inertia.render('admin/dashboard', {
-      widgets,
-      stats,
-      queue,
-      platform,
-      searchDisabled,
-      ...kpis,
-    })
+  /** Recherche inerte (#176) : sans `MEILISEARCH_HOST`, rien n'est indexé et personne n'est prévenu. */
+  private async searchDisabled(bouncer: HttpContext['bouncer']) {
+    return !searchConfig.enabled && (await bouncer.allows('hasPlatformPermission', 'search.manage'))
   }
 
   /**
@@ -71,15 +90,14 @@ export default class DashboardController {
     return ADMIN_DASHBOARD_WIDGETS.filter((_, index) => allowed[index])
   }
 
-  /** Période validée depuis la query string, puis indicateurs : étape à effets (validation, requêtes). */
-  private async kpiReport(request: HttpContext['request']) {
+  /** Période validée depuis la query string : étape à effets (validation). */
+  private async kpiFilters(request: HttpContext['request']) {
     const query = await request.validateUsing(adminPeriodValidator, { data: request.qs() })
     if (query.from && query.to && query.to < query.from) {
       throw new errors.E_VALIDATION_ERROR([
         { field: 'to', message: 'La date de fin précède la date de début', rule: 'afterOrEqual' },
       ])
     }
-    const filters = this.kpis.resolveFilters(query)
-    return { kpis: await this.kpis.report(filters), filters }
+    return this.kpis.resolveFilters(query)
   }
 }

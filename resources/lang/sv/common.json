@@ -41,6 +41,10 @@
     "supplierContacts": "Säljteam",
     "loading": "Laddar sidan…"
   },
+  "deferred": {
+    "loading": "Laddar data…",
+    "error": "Det gick inte att läsa in uppgifterna. Ladda om sidan för att försöka igen."
+  },
   "language": {
     "label": "Språk",
     "fr": "Français",

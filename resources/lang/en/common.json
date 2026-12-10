@@ -41,6 +41,10 @@
     "supplierContacts": "Sales team",
     "loading": "Loading page…"
   },
+  "deferred": {
+    "loading": "Loading data…",
+    "error": "Unable to load this data. Reload the page to try again."
+  },
   "language": {
     "label": "Language",
     "fr": "Français",
