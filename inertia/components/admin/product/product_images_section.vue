@@ -1,15 +1,13 @@
 <script setup lang="ts">
 import { useI18n } from '~/i18n'
 import BaseSection from '~/components/base/base_section.vue'
+import { imageVariantUrl } from '#shared/helpers/image_variant'
 import type { ProductImageType } from '#shared/types/product'
 
 /** Galerie en lecture seule : variante « card » si le job l'a générée, sinon l'original. */
 defineProps<{ images: ProductImageType[]; productName: string }>()
 
 const { t } = useI18n()
-
-const thumbUrl = (image: ProductImageType) =>
-  image.variants.find((variant) => variant.name === 'card')?.url ?? image.url
 </script>
 
 <template>
@@ -24,7 +22,7 @@ const thumbUrl = (image: ProductImageType) =>
         class="aspect-square overflow-hidden rounded-lg border border-hairline bg-card"
       >
         <img
-          :src="thumbUrl(image)"
+          :src="imageVariantUrl(image, 'card')"
           :alt="
             t('admin.products.detail.imageAlt', { position: image.position + 1, name: productName })
           "

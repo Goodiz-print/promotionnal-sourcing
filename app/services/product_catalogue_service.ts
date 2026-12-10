@@ -104,11 +104,7 @@ export default class ProductCatalogueService {
 
     return (
       Product.query()
-        .where('isActive', true)
-        .withScopes((scopes) => {
-          scopes.fromLiveOrganization()
-          scopes.notRejected()
-        })
+        .withScopes((scopes) => scopes.publiclyVisible())
         .if(categoryId, (q) => q.where('categoryId', categoryId!))
         .if(madeInEurope, (q) => q.where('madeInEurope', true))
         .if(attributeValueIds.length > 0, (q) => {
@@ -167,11 +163,7 @@ export default class ProductCatalogueService {
   async findBySlug(slug: string): Promise<Product | null> {
     const product = await Product.query()
       .where('slug', slug)
-      .where('isActive', true)
-      .withScopes((scopes) => {
-        scopes.fromLiveOrganization()
-        scopes.notRejected()
-      })
+      .withScopes((scopes) => scopes.publiclyVisible())
       .preload('translations')
       .preload('images', (images) => images.orderBy('position').preload('variants'))
       .preload('variants', (variants) =>
@@ -220,12 +212,7 @@ export default class ProductCatalogueService {
    * Produits demandables : actifs, d'une organisation vivante et non rejetés.
    */
   private visibleForRfq() {
-    return Product.query()
-      .where('isActive', true)
-      .withScopes((scopes) => {
-        scopes.fromLiveOrganization()
-        scopes.notRejected()
-      })
+    return Product.query().withScopes((scopes) => scopes.publiclyVisible())
   }
 
   /**

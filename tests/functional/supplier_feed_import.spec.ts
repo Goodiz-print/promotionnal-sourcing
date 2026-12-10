@@ -23,6 +23,7 @@ import {
   UnknownSupplierConnectorException,
 } from '#exceptions/supplier_feed_errors'
 import { CertificationFactory } from '#database/factories/certification_factory'
+import { OrganizationFactory } from '#database/factories/organization_factory'
 import { ProductTranslationFactory } from '#database/factories/product_translation_factory'
 import TranslationQueueService from '#services/translation_queue_service'
 import { useDatabase } from '#tests/utils/setup'
@@ -279,13 +280,23 @@ test.group('Import de catalogue fournisseur', (group) => {
   test('flux complet : les fiches absentes sont désactivées', async ({ assert }) => {
     const other = normalizedProduct({ externalId: 'EXT-OTHER' })
     await runImport(new InMemorySupplierConnector([MARKED, other]))
+    // Fiche rattachée : ses produits sont publiés (visibilité stockée, #337).
+    const imported = await Product.findByOrFail('externalId', 'EXT-OTHER')
+    const organization = await OrganizationFactory.apply('supplier').create()
+    const supplier = await Supplier.findOrFail(imported.supplierId)
+    await supplier.merge({ organizationId: organization.id }).save()
+    await imported.refresh()
+    assert.isTrue(imported.isPubliclyVisible)
 
     const summary = await runImport(new InMemorySupplierConnector([MARKED]))
     assert.equal(summary.deactivated, 1)
     const missing = await Product.findByOrFail('externalId', 'EXT-OTHER')
     const kept = await Product.findByOrFail('externalId', 'EXT-1')
     assert.isFalse(missing.isActive)
+    // Désactivation de masse, hors hook : la visibilité stockée suit (#337).
+    assert.isFalse(missing.isPubliclyVisible)
     assert.isTrue(kept.isActive)
+    assert.isTrue(kept.isPubliclyVisible)
   })
 
   test('import intégral (--full) : désactive même à volume égal ou supérieur', async ({
@@ -621,6 +632,46 @@ test.group('Import de catalogue fournisseur — images copiées dans Cellar', (g
     const [after] = await gallery()
     assert.equal(after.id, image.id)
     assert.deepEqual(await variantNames(image.id), ['card', 'detail', 'zoom'])
+  })
+
+  async function cardUrl(imageId: number) {
+    const card = await ProductImageVariant.query()
+      .where('productImageId', imageId)
+      .where('name', 'card')
+      .firstOrFail()
+    return card.url
+  }
+
+  test('image de carte : variante card de la première image (#334)', async ({ assert }) => {
+    await runImport(new InMemorySupplierConnector([withImages(URL_A, URL_B)]))
+    const [first] = await gallery()
+
+    const product = await Product.findByOrFail('externalId', 'EXT-1')
+    assert.equal(product.imageUrl, first.secureUrl)
+    assert.equal(product.cardImageUrl, await cardUrl(first.id))
+  })
+
+  test('galerie inchangée : image de carte recalée sur la variante existante', async ({
+    assert,
+  }) => {
+    await runImport(new InMemorySupplierConnector([withImages(URL_A)]))
+    await Product.query().where('externalId', 'EXT-1').update({ cardImageUrl: null })
+
+    await runImport(new InMemorySupplierConnector([withImages(URL_A)]))
+
+    const [first] = await gallery()
+    const product = await Product.findByOrFail('externalId', 'EXT-1')
+    assert.equal(product.cardImageUrl, await cardUrl(first.id))
+  })
+
+  test('galerie remplacée : image de carte de la nouvelle image principale', async ({ assert }) => {
+    await runImport(new InMemorySupplierConnector([withImages(URL_A)]))
+    await runImport(new InMemorySupplierConnector([withImages(URL_B, URL_A)]))
+
+    const [first] = await gallery()
+    assert.equal(first.sourceUrl, URL_B)
+    const product = await Product.findByOrFail('externalId', 'EXT-1')
+    assert.equal(product.cardImageUrl, await cardUrl(first.id))
   })
 
   test('téléchargement en échec : galerie existante intacte', async ({ assert }) => {

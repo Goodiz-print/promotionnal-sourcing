@@ -310,12 +310,7 @@ export default class ProductIndexService {
 
   /** Mêmes règles de visibilité que la fiche publique (`findBySlug`). */
   private visibleProducts() {
-    return Product.query()
-      .where('isActive', true)
-      .withScopes((scopes) => {
-        scopes.fromLiveOrganization()
-        scopes.notRejected()
-      })
+    return Product.query().withScopes((scopes) => scopes.publiclyVisible())
   }
 
   private toDocument(product: Product): ProductSearchDocument {

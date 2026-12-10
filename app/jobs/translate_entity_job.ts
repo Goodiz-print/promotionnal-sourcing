@@ -7,6 +7,8 @@ import aiConfig from '#config/ai'
 import { TranslationRefusedError } from '#exceptions/ai_errors'
 import { llmApiKey } from '#shared/helpers/llm'
 import TranslationService from '#services/translation_service'
+import ReferenceDataCache from '#services/reference_data/reference_data_cache'
+import { referenceKindsOf } from '#shared/helpers/reference_data'
 import type { TranslatableEntity } from '#shared/types/ai'
 
 interface TranslateEntityPayload {
@@ -25,6 +27,9 @@ interface TranslateEntityPayload {
  * (Claude, sinon Mistral) manque : la traduction est alors indisponible, sans échec
  * ni réessai. Un refus du modèle n'est pas rejoué non plus (même réponse, refacturée).
  *
+ * Les traductions écrites rendent caduc le cache des données de référence
+ * (#338) de ce process (`ReferenceDataCache` n'importe aucun modèle).
+ *
  * Pas d'import de modèle Lucid (les jobs sont chargés au boot) : le service
  * passe par `db`. Voir la règle DI de `CLAUDE.md`.
  */
@@ -37,7 +42,10 @@ export default class TranslateEntityJob extends Job<TranslateEntityPayload> {
     maxRetries: 3,
   }
 
-  constructor(private translations: TranslationService) {
+  constructor(
+    private translations: TranslationService,
+    private referenceCache: ReferenceDataCache
+  ) {
     super()
   }
 
@@ -55,6 +63,8 @@ export default class TranslateEntityJob extends Job<TranslateEntityPayload> {
 
     try {
       await this.translations.translate({ entity, entityId, sourceLocale, targetLocales })
+      // Cache du process worker seulement : le web rattrape à l'expiration (30 s).
+      this.referenceCache.invalidate(...referenceKindsOf(entity))
     } catch (error) {
       if (!(error instanceof TranslationRefusedError)) throw error
       logger.warn({ entity, entityId }, 'translation refused by the model, not retried')

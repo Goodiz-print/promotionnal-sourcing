@@ -3,6 +3,7 @@ import aiConfig from '#config/ai'
 import { TranslationProviderError, TranslationRefusedError } from '#exceptions/ai_errors'
 import TranslateEntityJob from '#jobs/translate_entity_job'
 import type TranslationService from '#services/translation_service'
+import ReferenceDataCache from '#services/reference_data/reference_data_cache'
 
 const PAYLOAD = {
   entity: 'product' as const,
@@ -12,8 +13,11 @@ const PAYLOAD = {
 }
 
 /** Job hydraté comme par le worker, avec un faux `TranslationService`. */
-function jobWith(translate: (input: typeof PAYLOAD) => Promise<unknown>) {
-  const job = new TranslateEntityJob({ translate } as unknown as TranslationService)
+function jobWith(
+  translate: (input: typeof PAYLOAD) => Promise<unknown>,
+  cache: ReferenceDataCache = new ReferenceDataCache()
+) {
+  const job = new TranslateEntityJob({ translate } as unknown as TranslationService, cache)
   job.$hydrate(PAYLOAD, {
     jobId: 'job-test',
     name: 'TranslateEntityJob',
@@ -92,5 +96,43 @@ test.group('TranslateEntityJob', (group) => {
         }).execute(),
       /invalid JSON/
     )
+  })
+
+  test('invalide les jeux de référence de l’entité traduite, pas ceux des autres', async ({
+    assert,
+  }) => {
+    const cache = new ReferenceDataCache()
+    await cache.remember('categories', async () => 'categories')
+    await cache.remember('certifications', async () => 'certifications')
+    const payload = { ...PAYLOAD, entity: 'category' as const }
+    const job = new TranslateEntityJob(
+      { translate: async () => 'ok' } as unknown as TranslationService,
+      cache
+    )
+    job.$hydrate(payload, {
+      jobId: 'job-test',
+      name: 'TranslateEntityJob',
+      attempt: 1,
+      queue: 'default',
+      priority: 5,
+      acquiredAt: new Date(),
+      stalledCount: 0,
+    })
+    await job.execute()
+
+    assert.isFalse(cache.has('categories'))
+    assert.isTrue(cache.has('certifications'))
+  })
+
+  test('une traduction en échec n’invalide rien', async ({ assert }) => {
+    const cache = new ReferenceDataCache()
+    await cache.remember('categories', async () => 'categories')
+    await jobWith(async () => {
+      throw new TranslationProviderError('boom')
+    }, cache)
+      .execute()
+      .catch(() => undefined)
+
+    assert.isTrue(cache.has('categories'))
   })
 })

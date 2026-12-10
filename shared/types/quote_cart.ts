@@ -13,6 +13,7 @@ export type QuoteCartItemType = {
   productId: number
   productSlug: string
   productName: string
+  /** Vignette : variante `card` de l'image principale, repli sur l'original. */
   imageUrl: string | null
   minQuantity: number | null
   quantity: number

@@ -161,12 +161,14 @@ email_reminded_at` sur une sélection `FOR UPDATE SKIP LOCKED`, puis le mail est
 - Table polymorphe (`target_type` / `target_id`) : pas de clé étrangère, donc une
   cible supprimée garde son historique.
 - Effet implémenté sur le **catalogue public** : un produit dont la dernière
-  décision est `rejected` disparaît de la liste et de la fiche (`Product.notRejected`).
+  décision est `rejected` disparaît de la liste et de la fiche (colonne stockée
+  `products.is_publicly_visible`, scope `Product.publiclyVisible`, recalculée à
+  chaque décision : #337).
   Il reste visible de son fournisseur, pour qu'il puisse corriger.
 - Un produit `pending` (sans décision) reste visible : les produits sont actifs à la
   création, la modération retire, elle ne valide pas.
 - Une **organisation rejetée** masque ses produits et sa fiche fournisseur, dans le
-  catalogue et l'annuaire (`Product.fromLiveOrganization`, `Supplier.fromLiveOrganization`).
+  catalogue et l'annuaire (`Product.publiclyVisible`, `Supplier.fromLiveOrganization`).
   Elle ne peut donc plus afficher ses produits au public.
 - Écrans back-office (#163) : file, historique et décision dans `/admin/moderation`
   (voir `docs/admin.md`).

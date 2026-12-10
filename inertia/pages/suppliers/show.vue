@@ -84,6 +84,9 @@ function documentLabel(document: OrganizationDocumentType) {
         v-if="supplier.logoUrl"
         :src="supplier.logoUrl"
         :alt="supplier.name ?? supplier.slug"
+        width="64"
+        height="64"
+        decoding="async"
         class="size-16 shrink-0 rounded-xl border border-hairline bg-card object-contain"
       />
       <BasePageHeader

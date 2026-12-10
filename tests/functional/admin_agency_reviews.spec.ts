@@ -438,15 +438,24 @@ test.group('Revue des agences — tableau de bord', (group) => {
     assert,
   }) => {
     const admin = await UserFactory.apply('platformAdmin').create()
-    const before = await client.get('/fr/admin').withInertia().loginAs(admin)
+    const before = await client
+      .get('/fr/admin')
+      .withInertiaPartialReload('admin/dashboard', ['stats'] as never[])
+      .loginAs(admin)
     const base = before.inertiaProps.stats.pendingAgencyReviews as number
     const { organization } = await agency()
 
-    const added = await client.get('/fr/admin').withInertia().loginAs(admin)
+    const added = await client
+      .get('/fr/admin')
+      .withInertiaPartialReload('admin/dashboard', ['stats'] as never[])
+      .loginAs(admin)
     assert.equal(added.inertiaProps.stats.pendingAgencyReviews, base + 1)
 
     await decide(client, admin, organization.id, { decision: 'approved' })
-    const after = await client.get('/fr/admin').withInertia().loginAs(admin)
+    const after = await client
+      .get('/fr/admin')
+      .withInertiaPartialReload('admin/dashboard', ['stats'] as never[])
+      .loginAs(admin)
     assert.equal(after.inertiaProps.stats.pendingAgencyReviews, base)
   })
 })

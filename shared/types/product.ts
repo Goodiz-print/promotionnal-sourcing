@@ -207,7 +207,13 @@ export type ProductType = {
   priceMax: string | null
   currency: string
   minQuantity: number | null
+  /** Image principale d'origine (pleine taille). */
   imageUrl: string | null
+  /**
+   * Image des cartes et vignettes (#334) : variante `card` (400 px) de l'image
+   * principale, repli sur l'original tant qu'elle n'est pas générée.
+   */
+  cardImageUrl: string | null
   originCountry: string | null
   madeInEurope: boolean
   isActive: boolean

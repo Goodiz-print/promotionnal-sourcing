@@ -10,6 +10,8 @@ import Product from '#models/product'
 import { CategoryFactory } from '#database/factories/category_factory'
 import { CertificationFactory } from '#database/factories/certification_factory'
 import ReferenceDataService from '#services/reference_data_service'
+import ReferenceDataCache from '#services/reference_data/reference_data_cache'
+import { REFERENCE_DATA_MIN_RELOAD_MS } from '#shared/types/reference_data'
 import SearchReferenceService from '#services/search/search_reference_service'
 import CategoryTransformer from '#transformers/category_transformer'
 import { EMPTY_CATALOGUE_FILTERS } from '#shared/helpers/catalogue_filters'
@@ -18,6 +20,13 @@ import { queriesDuring } from '#tests/utils/queries'
 import { warmReferenceCache } from '#tests/utils/reference_data'
 
 const service = () => app.container.make(ReferenceDataService)
+
+/** Service sur un cache à horloge pilotée (le rechargement forcé dépend de l'âge). */
+function serviceWithClock() {
+  let now = 1_000
+  const cache = new ReferenceDataCache({ ttlMs: 600_000, now: () => now })
+  return { reference: new ReferenceDataService(cache), advance: (ms: number) => (now += ms) }
+}
 
 /** Catégorie saisie en italien seulement (aucune autre traduction). */
 async function italianOnlyCategory(): Promise<Category> {
@@ -111,16 +120,53 @@ test.group('ReferenceDataService — invalidation', (group) => {
     assert.lengthOf(queries, 2, 'catégories rechargées seules')
   })
 
-  test('un identifiant demandé absent du cache force un rechargement', async ({ assert }) => {
-    const reference = await service()
+  test('un identifiant absent d’un jeu assez ancien force un rechargement', async ({ assert }) => {
+    const { reference, advance } = serviceWithClock()
     await reference.categories()
     const category = await italianOnlyCategory()
+    advance(REFERENCE_DATA_MIN_RELOAD_MS)
 
     const cached = await reference.categories()
     assert.isFalse(cached.has(category.id))
 
     const reloaded = await reference.categories([category.id])
     assert.isTrue(reloaded.has(category.id))
+  })
+
+  test('un identifiant introuvable ne relit pas la base à chaque requête', async ({ assert }) => {
+    const { reference, advance } = serviceWithClock()
+    await reference.categories()
+    advance(REFERENCE_DATA_MIN_RELOAD_MS)
+
+    const first = await queriesDuring(() => reference.categories([999_999]))
+    const second = await queriesDuring(() => reference.categories([999_999]))
+    advance(REFERENCE_DATA_MIN_RELOAD_MS)
+    const third = await queriesDuring(() => reference.categories([999_999]))
+
+    assert.lengthOf(first, 2, 'un rechargement')
+    assert.lengthOf(second, 0, 'limité : servi depuis le cache')
+    assert.lengthOf(third, 2, 'à nouveau possible après le délai')
+  })
+
+  test('un jeu fraîchement chargé n’est pas rechargé pour un identifiant absent', async ({
+    assert,
+  }) => {
+    const { reference } = serviceWithClock()
+    await reference.categories()
+    const category = await italianOnlyCategory()
+
+    const cached = await reference.categories([category.id])
+    assert.isFalse(cached.has(category.id))
+  })
+
+  test('les modèles partagés ont des `$extras` figés', async ({ assert }) => {
+    const reference = await service()
+    const categories = await reference.categories()
+    const [category] = [...categories.values()]
+
+    assert.isTrue(Object.isFrozen(category.$extras))
+    assert.isTrue(category.translations.every((row) => Object.isFrozen(row.$extras)))
+    assert.throws(() => Object.assign(category.$extras, { depth: 1 }))
   })
 
   test('le résultat calculé (`remember`) est gardé jusqu’à invalidation', async ({ assert }) => {
@@ -188,6 +234,40 @@ test.group('ReferenceDataService — fiche produit', (group) => {
     const techniques = product.markingPositions.flatMap((position) => position.techniques)
     assert.isTrue(techniques.every((row) => row.technique.id === row.markingTechniqueId))
     assert.isAbove(queries.length, 0, 'cache froid : chargé une fois')
+  })
+
+  test('attachToProduct garde les lignes du produit (pivot) et ne modifie pas le cache', async ({
+    assert,
+  }) => {
+    const product = await Product.query()
+      .where('slug', 'casquette-6-panneaux-marine')
+      .preload('certifications')
+      .preload('productAttributes')
+      .preload('variants', (variants) => variants.preload('attributes'))
+      .preload('markingPositions', (positions) => positions.preload('techniques'))
+      .preload('markingPriceTiers')
+      .firstOrFail()
+    const labels = [...product.certifications]
+    assert.isAbove(labels.length, 0)
+    labels.forEach((label) => (label.$extras.pivot_note = 'garde-moi'))
+
+    const reference = await service()
+    const certificationsBefore = await reference.certifications()
+    const cachedBefore = [...certificationsBefore.values()]
+    const snapshot = cachedBefore.map((row) => Object.keys(row.$preloaded).join())
+    await reference.attachToProduct(product)
+
+    assert.deepEqual(product.certifications, labels, 'mêmes lignes, même ordre')
+    assert.isTrue(product.certifications.every((row) => row.$extras.pivot_note === 'garde-moi'))
+    assert.isTrue(product.certifications.every((row) => row.translations.length > 0))
+    assert.isTrue(product.certifications.every((row) => !cachedBefore.includes(row)))
+    const certificationsAfter = await reference.certifications()
+    const cachedAfter = [...certificationsAfter.values()]
+    assert.deepEqual(
+      cachedAfter.map((row) => Object.keys(row.$preloaded).join()),
+      snapshot
+    )
+    assert.isTrue(cachedAfter.every((row) => Object.keys(row.$extras).length === 0))
   })
 })
 

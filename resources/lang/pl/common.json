@@ -41,6 +41,10 @@
     "supplierContacts": "Zespół handlowy",
     "loading": "Ładowanie strony…"
   },
+  "deferred": {
+    "loading": "Ładowanie danych…",
+    "error": "Nie udało się wczytać tych danych. Odśwież stronę, aby spróbować ponownie."
+  },
   "language": {
     "label": "Język",
     "fr": "Français",

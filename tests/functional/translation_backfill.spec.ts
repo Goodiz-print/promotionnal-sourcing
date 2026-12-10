@@ -49,11 +49,7 @@ async function runJob(payload: { entities: TranslatableEntity[]; supplierId?: nu
 async function visibleProductIds(): Promise<number[]> {
   const products = await Product.query()
     .select('id')
-    .where('isActive', true)
-    .withScopes((scopes) => {
-      scopes.fromLiveOrganization()
-      scopes.notRejected()
-    })
+    .withScopes((scopes) => scopes.publiclyVisible())
     .orderBy('id')
   return products.map((product) => product.id)
 }
@@ -97,7 +93,11 @@ test.group('Rattrapage des traductions (#97)', (group) => {
   test('écarte les produits inactifs et ceux rejetés par la modération', async ({ assert }) => {
     // `limit` est ignoré par un UPDATE PostgreSQL : on cible des ids précis.
     const [first, second] = await db.from('products').orderBy('id').limit(2)
-    await db.from('products').where('id', first.id).update({ is_active: false })
+    // Écriture SQL directe : la visibilité stockée s'écrit avec (#337).
+    await db
+      .from('products')
+      .where('id', first.id)
+      .update({ is_active: false, is_publicly_visible: false })
     const reviewer = await UserFactory.apply('platformAdmin').create()
     await new ModerationService().decide({
       targetType: 'product',
@@ -141,7 +141,8 @@ test.group('Rattrapage des traductions (#97)', (group) => {
 
   test('une fiche non rattachée n’est pas traduite, même ciblée (#240)', async ({ assert }) => {
     const supplier = await Supplier.findByOrFail('slug', 'nordic-promo')
-    await Supplier.query().where('id', supplier.id).update({ organizationId: null })
+    // Par le modèle : le détachement recalcule la visibilité stockée (#337).
+    await supplier.merge({ organizationId: null }).save()
     const { calls, queue } = fakeQueue()
 
     await new TranslationBackfillService(queue).backfill({

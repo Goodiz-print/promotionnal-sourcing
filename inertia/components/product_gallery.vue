@@ -2,7 +2,7 @@
 import { ref, computed, watch } from 'vue'
 import { useI18n } from '~/i18n'
 import type { ProductImageType } from '#shared/types/product'
-import type { ImageVariantName } from '#shared/types/image_variant'
+import { imageVariantUrl } from '#shared/helpers/image_variant'
 
 const props = defineProps<{
   images: ProductImageType[]
@@ -20,19 +20,14 @@ interface GalleryItem {
   main: string
 }
 
-// Variante demandée si le job l'a générée, sinon l'original.
-function variantUrl(image: ProductImageType, name: ImageVariantName): string {
-  return image.variants.find((variant) => variant.name === name)?.url ?? image.url
-}
-
 // Images à afficher : la galerie si elle existe, sinon repli sur l'image
 // principale dénormalisée (`products.image_url`).
 const items = computed<GalleryItem[]>(() => {
   if (props.images.length > 0) {
     return props.images.map((image) => ({
       key: String(image.id),
-      thumb: variantUrl(image, 'card'),
-      main: variantUrl(image, 'detail'),
+      thumb: imageVariantUrl(image, 'card'),
+      main: imageVariantUrl(image, 'detail'),
     }))
   }
   return props.fallbackUrl
@@ -53,10 +48,15 @@ watch(
 
 <template>
   <div v-if="items.length > 0" class="flex flex-col gap-3">
+    <!-- Image prioritaire de la fiche (#334) : chargée immédiatement, jamais en différé. -->
     <img
       :src="items[selected].main"
       :alt="alt"
-      class="aspect-square w-full rounded-lg border border-hairline bg-sunken object-cover"
+      width="800"
+      height="800"
+      loading="eager"
+      fetchpriority="high"
+      class="aspect-square h-auto w-full rounded-lg border border-hairline bg-sunken object-cover"
     />
 
     <div v-if="items.length > 1" class="grid grid-cols-4 gap-2">
@@ -74,7 +74,15 @@ watch(
         "
         @click="selected = index"
       >
-        <img :src="item.thumb" :alt="alt" class="h-full w-full object-cover" />
+        <img
+          :src="item.thumb"
+          :alt="alt"
+          width="400"
+          height="400"
+          loading="lazy"
+          decoding="async"
+          class="h-full w-full object-cover"
+        />
       </button>
     </div>
   </div>

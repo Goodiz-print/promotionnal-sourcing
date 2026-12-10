@@ -9,6 +9,7 @@ import KpiOverview from '~/components/admin/kpi_overview.vue'
 import KpiPeriodFilter from '~/components/admin/kpi_period_filter.vue'
 import HealthSummary from '~/components/admin/health/health_summary.vue'
 import QueueHealth from '~/components/admin/queue/queue_health.vue'
+import BaseDeferred from '~/components/base/base_deferred.vue'
 import BaseAlert from '~/components/base/base_alert.vue'
 import ProductQualityAlert from '~/components/products/product_quality_alert.vue'
 import DashboardHeader from '~/components/dashboard/dashboard_header.vue'
@@ -22,14 +23,15 @@ import type { QueueHealthReport } from '#shared/types/health'
 const props = defineProps<{
   /** Disposition des widgets de l'utilisateur (ordre et visibilité). */
   widgets: DashboardWidgetState[]
-  /** `null` quand le widget « compteurs » est masqué. */
-  stats: AdminDashboardStats | null
-  /** `null` sans le droit `monitoring.view` ou quand le widget KPI est masqué (défaut). */
-  kpis: AdminKpiReport | null
+  /** Différée (groupe `counters`) ; `null` quand le widget « compteurs » est masqué. */
+  stats?: AdminDashboardStats | null
+  /** Différée (groupe `kpis`) ; `null` sans le droit `monitoring.view` ou widget KPI masqué (défaut). */
+  kpis?: AdminKpiReport | null
+  /** Période des KPI, résolue tout de suite (jamais différée) ; `null` si le widget est masqué. */
   filters: AdminKpiFilters | null
-  /** Santé de la queue : `null` sans le droit `queue.manage` ou widget masqué. */
+  /** Différée (groupe `health`). Santé de la queue : `null` sans le droit `queue.manage` ou widget masqué. */
   queue?: QueueHealthReport | null
-  /** Derniers états de la surveillance : `null` sans le droit `ops.manage` ou widget masqué. */
+  /** Différée (groupe `health`). Derniers états de la surveillance : `null` sans le droit `ops.manage` ou widget masqué. */
   platform?: PlatformHealthSummary | null
   /** Recherche inerte (pas de `MEILISEARCH_HOST`) et droit `search.manage` : alerte. */
   searchDisabled?: boolean
@@ -85,12 +87,20 @@ function visit(filters: AdminKpiFilters) {
     />
 
     <template v-for="key in visible" :key="key">
-      <DashboardCounters v-if="key === 'counters' && stats" :stats="stats" />
-      <HealthSummary v-else-if="key === 'platformHealth' && platform" :summary="platform" />
-      <QueueHealth v-else-if="key === 'queueHealth' && queue" :health="queue" linked />
-      <div v-else-if="key === 'kpis' && kpis && filters" class="flex flex-col gap-8">
+      <BaseDeferred v-if="key === 'counters'" data="stats">
+        <DashboardCounters v-if="stats" :stats="stats" />
+      </BaseDeferred>
+      <BaseDeferred v-else-if="key === 'platformHealth'" data="platform">
+        <HealthSummary v-if="platform" :summary="platform" />
+      </BaseDeferred>
+      <BaseDeferred v-else-if="key === 'queueHealth'" data="queue">
+        <QueueHealth v-if="queue" :health="queue" linked />
+      </BaseDeferred>
+      <div v-else-if="key === 'kpis' && filters" class="flex flex-col gap-8">
         <KpiPeriodFilter :filters="filters" @change="visit" />
-        <KpiOverview :report="kpis" />
+        <BaseDeferred data="kpis" skeleton-class="h-80">
+          <KpiOverview v-if="kpis" :report="kpis" />
+        </BaseDeferred>
       </div>
     </template>
   </div>

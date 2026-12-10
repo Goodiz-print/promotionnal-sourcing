@@ -41,6 +41,10 @@
     "supplierContacts": "Vertriebsteam",
     "loading": "Seite wird geladen…"
   },
+  "deferred": {
+    "loading": "Daten werden geladen…",
+    "error": "Diese Daten konnten nicht geladen werden. Laden Sie die Seite neu und versuchen Sie es erneut."
+  },
   "language": {
     "label": "Sprache",
     "fr": "Français",

@@ -9,6 +9,9 @@ import { TEST_PASSWORD, UserFactory } from '#database/factories/user_factory'
 import { createMember, seededDevUser } from '#tests/utils/organizations'
 import { useDatabase } from '#tests/utils/setup'
 
+/** Props différées (`inertia.defer`, #348) : absentes au premier rendu, demandées par rechargement partiel. */
+const DEFERRED = ['dashboard', 'widgets'] as never[]
+
 test.group('Tableau de bord — accès', (group) => {
   useDatabase(group, { seed: 'roles' })
 
@@ -60,7 +63,10 @@ test.group('Tableau de bord — acheteur', (group) => {
     const other = await OrganizationFactory.create()
     await RfqFactory.merge({ buyerOrganizationId: other.id }).create()
 
-    const response = await client.get('/fr/dashboard').withInertia().loginAs(owner)
+    const response = await client
+      .get('/fr/dashboard')
+      .withInertiaPartialReload('dashboard/show', DEFERRED)
+      .loginAs(owner)
 
     response.assertStatus(200)
     response.assertInertiaComponent('dashboard/show')
@@ -91,7 +97,10 @@ test.group('Tableau de bord — acheteur', (group) => {
       .merge({ rfqId: rfq.id, supplierOrganizationId: silent.id })
       .create()
 
-    const response = await client.get('/fr/dashboard').withInertia().loginAs(owner)
+    const response = await client
+      .get('/fr/dashboard')
+      .withInertiaPartialReload('dashboard/show', DEFERRED)
+      .loginAs(owner)
 
     const { recentResponses } = response.inertiaProps.dashboard.buyer
     assert.lengthOf(recentResponses, 1)
@@ -117,7 +126,10 @@ test.group('Tableau de bord — fournisseur', (group) => {
       .merge({ rfqId: rfq.id, supplierOrganizationId: user.currentOrganizationId! })
       .create()
 
-    const response = await client.get('/fr/dashboard').withInertia().loginAs(user)
+    const response = await client
+      .get('/fr/dashboard')
+      .withInertiaPartialReload('dashboard/show', DEFERRED)
+      .loginAs(user)
 
     response.assertStatus(200)
     const { dashboard } = response.inertiaProps
@@ -139,7 +151,10 @@ test.group('Tableau de bord — fournisseur', (group) => {
         .create()
     }
 
-    const response = await client.get('/fr/dashboard').withInertia().loginAs(user)
+    const response = await client
+      .get('/fr/dashboard')
+      .withInertiaPartialReload('dashboard/show', DEFERRED)
+      .loginAs(user)
 
     assert.equal(response.inertiaProps.dashboard.supplier.unreadRfqs, 1)
   })
@@ -155,7 +170,10 @@ test.group('Tableau de bord — fournisseur', (group) => {
       .apply('unpublished')
       .create()
 
-    const response = await client.get('/fr/dashboard').withInertia().loginAs(owner)
+    const response = await client
+      .get('/fr/dashboard')
+      .withInertiaPartialReload('dashboard/show', DEFERRED)
+      .loginAs(owner)
 
     assert.deepEqual(response.inertiaProps.dashboard.supplier.productQuality, {
       missingImage: 1,
@@ -168,7 +186,10 @@ test.group('Tableau de bord — fournisseur', (group) => {
     const organization = await OrganizationFactory.apply('both').create()
     const owner = await createMember(organization, 'owner')
 
-    const response = await client.get('/fr/dashboard').withInertia().loginAs(owner)
+    const response = await client
+      .get('/fr/dashboard')
+      .withInertiaPartialReload('dashboard/show', DEFERRED)
+      .loginAs(owner)
 
     const { dashboard } = response.inertiaProps
     assert.exists(dashboard.buyer)
@@ -195,7 +216,10 @@ test.group('Tableau de bord — fournisseur', (group) => {
       ],
     }).create()
 
-    const response = await client.get('/fr/dashboard').withInertia().loginAs(owner)
+    const response = await client
+      .get('/fr/dashboard')
+      .withInertiaPartialReload('dashboard/show', DEFERRED)
+      .loginAs(owner)
 
     const { dashboard, widgets } = response.inertiaProps
     assert.deepEqual(widgets, [
@@ -218,9 +242,51 @@ test.group('Tableau de bord — fournisseur', (group) => {
       widgets: [{ key: 'supplierSummary', visible: true }],
     }).create()
 
-    const response = await client.get('/fr/dashboard').withInertia().loginAs(owner)
+    const response = await client
+      .get('/fr/dashboard')
+      .withInertiaPartialReload('dashboard/show', DEFERRED)
+      .loginAs(owner)
 
     assert.deepEqual(response.inertiaProps.widgets, [{ key: 'buyerSummary', visible: true }])
     assert.notExists(response.inertiaProps.dashboard.supplier)
+  })
+})
+
+test.group('Tableau de bord — props différées (#348)', (group) => {
+  useDatabase(group, { seed: 'roles' })
+
+  test("le premier rendu n'embarque pas la synthèse, qu'un rechargement partiel apporte", async ({
+    client,
+    assert,
+  }) => {
+    const owner = await createMember(await OrganizationFactory.create(), 'owner')
+
+    const first = await client.get('/fr/dashboard').withInertia().loginAs(owner)
+    first.assertInertiaComponent('dashboard/show')
+    assert.isUndefined(first.inertiaProps.dashboard)
+    assert.isArray(first.inertiaProps.widgets)
+    assert.deepEqual(first.body().deferredProps, { default: ['dashboard'] })
+
+    const partial = await client
+      .get('/fr/dashboard')
+      .withInertiaPartialReload('dashboard/show', DEFERRED)
+      .loginAs(owner)
+    assert.exists(partial.inertiaProps.dashboard.buyer)
+  })
+
+  test("un rechargement partiel ne rend pas la synthèse d'une autre organisation", async ({
+    client,
+    assert,
+  }) => {
+    const owner = await createMember(await OrganizationFactory.create(), 'owner')
+    const other = await OrganizationFactory.create()
+    await RfqFactory.apply('published').merge({ buyerOrganizationId: other.id }).createMany(3)
+
+    const partial = await client
+      .get('/fr/dashboard')
+      .withInertiaPartialReload('dashboard/show', DEFERRED)
+      .loginAs(owner)
+
+    assert.equal(partial.inertiaProps.dashboard.buyer.rfqCounts.published, 0)
   })
 })

@@ -33,7 +33,7 @@ import {
 import { retryOnceOnUniqueViolation, violatedConstraint } from '#shared/helpers/database'
 import TranslationQueueService from '#services/translation_queue_service'
 import GenerateImageVariantsJob from '#jobs/generate_image_variants_job'
-import { imageIdsMissingVariants } from '#shared/helpers/image_variant'
+import { findVariantUrl, imageIdsMissingVariants } from '#shared/helpers/image_variant'
 import type Supplier from '#models/supplier'
 import type SupplierConnector from '#services/supplier_feed/supplier_connector'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
@@ -221,13 +221,15 @@ export default class SupplierCatalogueImporter {
   /**
    * Dépublie les fiches en **une requête** (tableau passé en un seul paramètre :
    * pas de limite de paramètres PostgreSQL), puis met en queue leur
-   * réindexation.
+   * réindexation. Mise à jour de masse, sans hook de modèle : la visibilité
+   * publique stockée (#337) est écrite ici (un produit inactif n'est jamais
+   * visible).
    */
   private async deactivate(productIds: number[]): Promise<void> {
     if (productIds.length === 0) return
     await Product.query()
       .whereRaw('id = ANY(?)', [productIds])
-      .update({ isActive: false, updatedAt: DateTime.now() })
+      .update({ isActive: false, isPubliclyVisible: false, updatedAt: DateTime.now() })
     await Promise.all(productIds.map((id) => emitter.emit(ProductChanged, new ProductChanged(id))))
   }
 
@@ -777,8 +779,14 @@ export default class SupplierCatalogueImporter {
         if (image.role === role && image.sourceUrl === sourceUrl) continue
         await image.useTransaction(trx).merge({ role, sourceUrl }).save()
       }
+      const variants = await this.currentVariants(trx, current)
       product.imageUrl = images[0]?.url ?? null
-      return { tombstones: [], variantImageIds: await this.missingVariants(trx, current) }
+      // Variante `card` de l'image principale déjà générée (#334).
+      product.cardImageUrl = findVariantUrl(
+        variants.filter((variant) => variant.productImageId === current[0]?.id),
+        'card'
+      )
+      return { tombstones: [], variantImageIds: imageIdsMissingVariants(current, variants) }
     }
 
     const derived = current.length
@@ -808,24 +816,29 @@ export default class SupplierCatalogueImporter {
       { client: trx }
     )
     product.imageUrl = images[0]?.url ?? null
+    // Nouvelles images : leur variante `card` est à générer (le job la renseigne).
+    product.cardImageUrl = null
 
     const tombstones: Array<number | null> = []
     for (const id of released) tombstones.push(await this.storage.release(trx, id))
     return { tombstones, variantImageIds: created.map((image) => image.id) }
   }
 
-  /** Images d'une galerie inchangée dont une variante manque (job en échec, import antérieur). */
-  private async missingVariants(
+  /**
+   * Variantes déjà générées d'une galerie inchangée : celles qui manquent (job
+   * en échec, import antérieur) sont à replanifier, et la variante `card` de
+   * l'image principale alimente les cartes.
+   */
+  private async currentVariants(
     trx: TransactionClientContract,
     images: ProductImage[]
-  ): Promise<number[]> {
+  ): Promise<ProductImageVariant[]> {
     if (images.length === 0) return []
-    const variants = await ProductImageVariant.query({ client: trx })
-      .select('productImageId', 'name')
+    return ProductImageVariant.query({ client: trx })
+      .select('productImageId', 'name', 'url')
       .whereIn(
         'productImageId',
         images.map((image) => image.id)
       )
-    return imageIdsMissingVariants(images, variants)
   }
 }
