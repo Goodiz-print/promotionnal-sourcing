@@ -169,8 +169,8 @@ export default class SupplierReferenceService {
       { categoryId: category.id, locale: 'fr' },
       { name: 'Non classé', description: null }
     )
-    // L'import tourne hors du process web : seul ce process est vidé, le web
-    // voit la catégorie à l'expiration de son cache (30 s).
+    // L'import tourne hors du process web : l'invalidation est publiée par les
+    // compteurs de version, le web la voit en quelques secondes.
     this.referenceData.invalidate('categories', 'availableCategories')
     return category.id
   }
