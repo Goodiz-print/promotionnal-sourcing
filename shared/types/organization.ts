@@ -291,6 +291,17 @@ export type OrganizationSummaryType = {
   role: RoleType
 }
 
+/**
+ * Props partagées d'Inertia liées aux organisations (`InertiaMiddleware`) :
+ * sélecteur, menu applicatif et pastille du panier de devis (`undefined` si
+ * l'utilisateur ne peut pas demander de devis dans son organisation courante).
+ */
+export interface OrganizationProps {
+  organizations: OrganizationSummaryType[]
+  navigation: import('./navigation.js').NavigationItemType[]
+  quoteCartCount?: number
+}
+
 export interface InviteMemberData {
   email: string
   roleId: number

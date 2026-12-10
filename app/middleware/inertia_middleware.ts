@@ -1,5 +1,8 @@
 import { isSearchInterpretationAvailable } from '#services/search/query_interpreter/search_interpretation_availability'
 import { inject } from '@adonisjs/core'
+import { rememberedMemberships, rememberMemberships } from '#abilities/membership_cache'
+import type OrganizationUser from '#models/organization_user'
+import type User from '#models/user'
 import type { HttpContext } from '@adonisjs/core/http'
 import type { NextFn } from '@adonisjs/core/types/http'
 import i18nManager from '@adonisjs/i18n/services/main'
@@ -17,6 +20,7 @@ import { imageSearchAccess } from '#shared/helpers/image_search'
 import type { RoleSlug } from '#shared/types/role'
 import { DEFAULT_LOCALE, type Locale } from '#shared/types/i18n'
 import { NOTIFICATION_DROPDOWN_SIZE } from '#shared/types/notification'
+import type { OrganizationProps } from '#shared/types/organization'
 
 @inject()
 export default class InertiaMiddleware extends BaseInertiaMiddleware {
@@ -55,45 +59,15 @@ export default class InertiaMiddleware extends BaseInertiaMiddleware {
     const locale = (i18n?.locale ?? DEFAULT_LOCALE) as Locale
 
     /**
-     * Sélecteur d'organisation : organisations vivantes de l'utilisateur et
-     * identifiant de la courante. Une seule requête, jamais pour un visiteur
-     * anonyme ; le sélecteur ne s'affiche qu'au-delà d'une organisation.
+     * Requêtes indépendantes lancées en parallèle (#336) : organisations,
+     * menu et panier d'un côté, compteur de la cloche de l'autre.
      */
-    const memberships = auth?.user ? await this.organizations.membershipsFor(auth.user) : []
-    const organizations = memberships.map((membership) =>
-      new OrganizationSummaryTransformer(membership).toObject()
-    )
-
-    /**
-     * Menu applicatif : calculé depuis l'adhésion à l'organisation courante
-     * (type + rôle). Une organisation courante archivée ou quittée n'apparaît
-     * pas dans `memberships` → menu public.
-     */
-    const current = memberships.find(
-      (membership) => membership.organizationId === auth?.user?.currentOrganizationId
-    )
-    const navigation = this.navigation.itemsFor(
-      current
-        ? {
-            organizationType: current.organization.organizationType,
-            roleSlug: current.role.slug as RoleSlug,
-          }
-        : null,
-      auth?.user?.hasBackOffice ?? false
-    )
-
-    /**
-     * Panier de devis : pastille du bandeau, seulement pour qui peut demander
-     * un devis dans son organisation courante (`canCreateRfq`). `undefined`
-     * sinon — le bandeau masque alors l'icône, les cartes leur bouton d'ajout.
-     */
-    const quoteCartCount =
-      auth?.user &&
-      current &&
-      bouncer &&
-      (await bouncer.allows('canCreateRfq', current.organization))
-        ? await this.quoteCart.count(auth.user, current.organization)
-        : undefined
+    const user = auth?.user
+    const [{ organizations, navigation, quoteCartCount }, unreadNotificationsCount] =
+      await Promise.all([
+        this.organizationProps(user, bouncer),
+        user ? this.notifications.unreadCount(user) : undefined,
+      ])
 
     /**
      * Data shared with all Inertia pages. Make sure you are using
@@ -127,9 +101,7 @@ export default class InertiaMiddleware extends BaseInertiaMiddleware {
       // Cloche (#57) : le compteur accompagne chaque page ; la liste, plus coûteuse,
       // n'est calculée que quand le menu s'ouvre (partial reload). `undefined`
       // hors connexion, pour la même raison que `user`.
-      unreadNotificationsCount: ctx.inertia.always(
-        auth?.user ? await this.notifications.unreadCount(auth.user) : undefined
-      ),
+      unreadNotificationsCount: ctx.inertia.always(unreadNotificationsCount),
       quoteCartCount: ctx.inertia.always(quoteCartCount),
       // La barre de recherche ne demande l'interprétation d'une phrase (`interpret=1`)
       // que si la fonction est active : pas de redirection inutile sinon.
@@ -154,6 +126,76 @@ export default class InertiaMiddleware extends BaseInertiaMiddleware {
         )
       }),
     }
+  }
+
+  /**
+   * Props liées aux organisations : sélecteur (organisations vivantes), menu
+   * applicatif et pastille du panier. Rien pour un visiteur anonyme.
+   *
+   * Méthode privée plutôt que helper : étape d'orchestration à effets (lecture
+   * des adhésions, ability, compteur du panier). Le calcul du menu vit dans
+   * `NavigationService`.
+   */
+  private async organizationProps(
+    user: User | undefined,
+    bouncer: HttpContext['bouncer'] | undefined
+  ): Promise<OrganizationProps> {
+    const hasBackOffice = user?.hasBackOffice ?? false
+    if (!user)
+      return { organizations: [], navigation: this.navigation.itemsFor(null, hasBackOffice) }
+
+    const memberships = await this.membershipsOf(user)
+    // Une organisation courante archivée ou quittée n'apparaît pas dans
+    // `memberships` → menu public, pas de panier.
+    const current = memberships.find(
+      (membership) => membership.organizationId === user.currentOrganizationId
+    )
+    return {
+      organizations: memberships.map((membership) =>
+        new OrganizationSummaryTransformer(membership).toObject()
+      ),
+      navigation: this.navigation.itemsFor(
+        current
+          ? {
+              organizationType: current.organization.organizationType,
+              roleSlug: current.role.slug as RoleSlug,
+            }
+          : null,
+        hasBackOffice
+      ),
+      quoteCartCount: await this.quoteCartCountFor(user, current, bouncer),
+    }
+  }
+
+  /**
+   * Adhésions vivantes de l'utilisateur, organisation et rôle préchargés. Le
+   * middleware `onboarded` les a déjà lues sur les pages de l'application : on
+   * les reprend. Sinon (pages publiques), une lecture, retenue pour que les
+   * abilities vérifiées ensuite (`canCreateRfq`) ne relisent pas la base.
+   */
+  private async membershipsOf(user: User): Promise<OrganizationUser[]> {
+    const remembered = rememberedMemberships(user)
+    if (remembered) return remembered
+
+    const memberships = await this.organizations.membershipsFor(user)
+    rememberMemberships(user, memberships)
+    return memberships
+  }
+
+  /**
+   * Panier de devis : pastille du bandeau, seulement pour qui peut demander un
+   * devis dans son organisation courante (`canCreateRfq`, servi par le cache
+   * d'adhésions). `undefined` sinon — le bandeau masque alors l'icône, les
+   * cartes leur bouton d'ajout.
+   */
+  private async quoteCartCountFor(
+    user: User,
+    current: OrganizationUser | undefined,
+    bouncer: HttpContext['bouncer'] | undefined
+  ): Promise<number | undefined> {
+    if (!current || !bouncer) return undefined
+    if (await bouncer.denies('canCreateRfq', current.organization)) return undefined
+    return this.quoteCart.count(user, current.organization)
   }
 
   async handle(ctx: HttpContext, next: NextFn) {

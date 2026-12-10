@@ -1,19 +1,32 @@
 import { test } from '@japa/runner'
 import type { HttpContext } from '@adonisjs/core/http'
+import type OrganizationUser from '#models/organization_user'
 import type User from '#models/user'
+import { rememberedMemberships } from '#abilities/membership_cache'
 import OnboardedMiddleware from '#middleware/onboarded_middleware'
 import OrganizationContextService from '#services/organization_context_service'
+
+/** Adhésions renvoyées par le faux contexte (contenu sans importance ici). */
+const MEMBERSHIPS = [{ organizationId: 1 }] as OrganizationUser[]
 
 /** Faux contexte d'organisation : résultat piloté par le test, appels comptés. */
 class FakeOrganizationContext extends OrganizationContextService {
   calls = 0
+  membershipReads = 0
+  received: OrganizationUser[] | undefined
 
   constructor(private usable: boolean) {
     super()
   }
 
-  async ensureUsableOrganization(): Promise<boolean> {
+  async membershipsFor(): Promise<OrganizationUser[]> {
+    this.membershipReads += 1
+    return MEMBERSHIPS
+  }
+
+  async ensureUsableOrganization(_user: User, preloaded?: OrganizationUser[]): Promise<boolean> {
     this.calls += 1
+    this.received = preloaded
     return this.usable
   }
 }
@@ -103,5 +116,18 @@ test.group('OnboardedMiddleware', () => {
       route: 'admin.dashboard',
       params: { locale: 'fr' },
     })
+  })
+
+  test('lit les adhésions une fois, les transmet et les retient pour la requête (#336)', async ({
+    assert,
+  }) => {
+    const context = new FakeOrganizationContext(true)
+    const member = { id: 3 } as User
+
+    await new OnboardedMiddleware(context).handle(fakeHttpContext(member).ctx, async () => {})
+
+    assert.equal(context.membershipReads, 1)
+    assert.strictEqual(context.received, MEMBERSHIPS)
+    assert.strictEqual(rememberedMemberships(member), MEMBERSHIPS)
   })
 })

@@ -441,7 +441,18 @@ laquelle retomber :
   calcul et application de l'organisation de repli après un départ ou un retrait.
 - `switchTo(user, organizationId)` — bascule explicite ; rejette une organisation
   étrangère (`NotAMemberException`) ou archivée (`OrganizationArchivedException`).
-- `ensureUsableOrganization(user)` — utilisé par le middleware `onboarded`.
+- `ensureUsableOrganization(user, preloaded?)` — utilisé par le middleware
+  `onboarded`, qui lui passe les adhésions qu'il vient de lire (`membershipsFor`)
+  pour ne pas les relire (#336).
+
+> **Une lecture d'adhésion par requête (#336).** Les abilities lisent l'adhésion
+> via `cachedMembership` (`app/abilities/membership_cache.ts`), mémorisée par
+> organisation et par instance d'utilisateur, donc le temps d'une requête HTTP.
+> Le middleware `onboarded` amorce ce cache avec `membershipsFor`
+> (`rememberMemberships`) et `InertiaMiddleware` reprend la même liste pour les
+> props partagées. Une adhésion modifiée dans la requête n'est pas relue : un
+> écran qui change des droits redirige (nouvelle requête). Ne pas utiliser ce
+> cache hors requête HTTP (job, commande, canal temps réel).
 
 > Pourquoi un service séparé plutôt que des méthodes d'`OrganizationService` :
 > `OrganizationMembersService#removeMember` en a besoin, et `OrganizationService`

@@ -22,7 +22,7 @@ import type Organization from '#models/organization'
 import type QuoteDocument from '#models/quote_document'
 import type Rfq from '#models/rfq'
 import type RfqSupplier from '#models/rfq_supplier'
-import OrganizationUser from '#models/organization_user'
+import { cachedMembership } from '#abilities/membership_cache'
 import { RFQ_MANAGER_ROLES, RFQ_RESPONDER_ROLES } from '#shared/types/rfq'
 import { SUPPLIER_INSIGHTS_ROLES } from '#shared/types/supplier_insights'
 import type { RoleSlug } from '#shared/types/role'
@@ -58,14 +58,11 @@ export const editOwnProfile = Bouncer.ability((user: User, targetUserId: number)
 })
 
 /**
- * Helper function to get user membership in an organization
+ * Adhésion de l'utilisateur à `org`, rôle préchargé : lue une fois par
+ * organisation et par requête (`cachedMembership`, #336).
  */
-async function getMembership(user: User, org: Organization) {
-  return OrganizationUser.query()
-    .where('user_id', user.id)
-    .where('organization_id', org.id)
-    .preload('role')
-    .first()
+function getMembership(user: User, org: Organization) {
+  return cachedMembership(user, org.id)
 }
 
 /**
@@ -279,12 +276,7 @@ export const canManageRfq = Bouncer.ability(async (user: User, org: Organization
  */
 export const canDownloadQuoteDocument = Bouncer.ability(
   async (user: User, document: QuoteDocument) => {
-    const membership = await OrganizationUser.query()
-      .where('user_id', user.id)
-      .where('organization_id', document.rfq.buyerOrganizationId)
-      .select('id')
-      .first()
-    return membership !== null
+    return (await cachedMembership(user, document.rfq.buyerOrganizationId)) !== null
   }
 )
 
@@ -297,11 +289,7 @@ export const canDownloadQuoteDocument = Bouncer.ability(
  */
 export const canSelectQuoteDocument = Bouncer.ability(
   async (user: User, document: QuoteDocument) => {
-    const membership = await OrganizationUser.query()
-      .where('user_id', user.id)
-      .where('organization_id', document.rfq.buyerOrganizationId)
-      .preload('role')
-      .first()
+    const membership = await cachedMembership(user, document.rfq.buyerOrganizationId)
     return RFQ_MANAGER_ROLES.some((slug) => slug === membership?.role.slug)
   }
 )
@@ -316,39 +304,6 @@ export const canRespondToRfq = Bouncer.ability(async (user: User, org: Organizat
   const m = await getMembership(user, org)
   return m ? RFQ_RESPONDER_ROLES.includes(m.role.slug as RoleSlug) : false
 })
-
-/**
- * Membership of `user` in `organizationId`, with its role, read once per user
- * instance: the RFQ screen checks `canMessageRfqSupplier` for each of its
- * recipients, all of the same agency. The authenticated user is loaded anew
- * on every request, so the cache lives for one request.
- *
- * **HTTP requests only.** The cache lives as long as the `User` instance: a
- * job, a command or a realtime channel that keeps a user around would read a
- * stale membership. Only `canMessageRfqSupplier` / `canMessageRfqBuyer` /
- * `canUploadRfqQuoteDocument` use it, and they are only checked from HTTP
- * controllers; do not reuse it elsewhere.
- *
- * Stays here rather than in `shared/helpers/`: it is not a pure function but a
- * memoised database read, private to the abilities below (tested through them,
- * `tests/functional/rfq_message_abilities.spec.ts`).
- */
-const membershipsByUser = new WeakMap<User, Map<number, Promise<OrganizationUser | null>>>()
-
-function cachedMembership(user: User, organizationId: number): Promise<OrganizationUser | null> {
-  const memberships =
-    membershipsByUser.get(user) ?? new Map<number, Promise<OrganizationUser | null>>()
-  membershipsByUser.set(user, memberships)
-  const membership =
-    memberships.get(organizationId) ??
-    OrganizationUser.query()
-      .where('user_id', user.id)
-      .where('organization_id', organizationId)
-      .preload('role')
-      .first()
-  memberships.set(organizationId, membership)
-  return membership
-}
 
 /**
  * Is the thread open for writing? Binds the pure rule (`isRfqThreadOpen`,
