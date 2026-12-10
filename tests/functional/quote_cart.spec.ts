@@ -1,3 +1,4 @@
+import { DateTime } from 'luxon'
 import { test } from '@japa/runner'
 import app from '@adonisjs/core/services/app'
 import emitter from '@adonisjs/core/services/emitter'
@@ -469,9 +470,9 @@ test.group('Panier de devis — validation', (checkoutGroup) => {
     const [first, second] = await productsOfTwoSuppliers()
     await addToCart(client, owner, first.id)
     await addToCart(client, owner, second.id)
-    await Organization.query()
-      .where('id', second.supplier.organizationId!)
-      .update({ archivedAt: new Date() })
+    // Par le modèle : l'archivage recalcule la visibilité stockée (#337).
+    const archived = await Organization.findOrFail(second.supplier.organizationId)
+    await archived.merge({ archivedAt: DateTime.now() }).save()
 
     const response = await checkout(client, owner, { title: 'Salon 2027' })
     response.assertStatus(302)

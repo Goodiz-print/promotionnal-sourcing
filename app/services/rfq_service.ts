@@ -547,11 +547,7 @@ export default class RfqService {
     const visible = await Product.query()
       .select('id')
       .whereIn('id', ids)
-      .where('isActive', true)
-      .withScopes((scopes) => {
-        scopes.fromLiveOrganization()
-        scopes.notRejected()
-      })
+      .withScopes((scopes) => scopes.publiclyVisible())
     const allowed = new Set(visible.map((product) => product.id))
 
     return items.map((item) =>

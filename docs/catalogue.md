@@ -29,8 +29,9 @@ requête arrivent dans un incrément ultérieur.
   seule référence montrée aux acheteurs — voir
   `docs/changelog/2026-12-08-reference-interne-produit.md`), `price_min`/`price_max`
   (`decimal(12,2)`), `currency` (défaut `EUR`), `min_quantity`, `image_url`,
-  `origin_country` (ISO2), `made_in_europe`, `is_active`, `embedding
-vector(1024)`. Texte (`name`, `description`) dans `product_translations`.
+  `origin_country` (ISO2), `made_in_europe`, `is_active`,
+  `is_publicly_visible` (visibilité publique stockée, #337 : voir « Catalogue
+  public »), `embedding vector(1024)`. Texte (`name`, `description`) dans `product_translations`.
 - **`product_attributes`** — pivot facettes, **le mécanisme du ET fiable** :
   `(product_id, attribute_id, attribute_value_id)` unique + `value_number`/
   `value_string` pour les attributs numériques libres (ex. grammage) sans
@@ -172,6 +173,27 @@ vectorisation : `AI_EMBEDDINGS_ENABLED=false`, puis `node ace search:reindex`
   `ProductCatalogueService#list` ne sert plus que la navigation **sans terme**
   (catégories, filtres, tri par prix). Moteur indisponible : la page affiche
   « recherche indisponible » (prop `searchUnavailable`) au lieu d'un faux « aucun résultat ».
+- **Visibilité publique stockée** (#337) : un produit est public s'il est actif
+  (`is_active`), d'une fiche rattachée à une organisation ni archivée ni rejetée
+  (#54, #240), et pas rejeté lui-même par la modération. La règle
+  (`isProductPubliclyVisible`, `shared/helpers/product_visibility.ts`) est
+  évaluée à l'écriture et stockée dans `products.is_publicly_visible` : le
+  catalogue, la fiche, la recherche, les enchères sponsorisées, le panier de
+  devis et les RFQ filtrent par un simple `where` (scope `Product.publiclyVisible`)
+  au lieu de deux sous-requêtes de modération et d'une jointure d'organisation
+  par ligne. `ProductVisibilityService` recalcule la colonne dans la transaction
+  de chaque événement, par les hooks des modèles : création du produit,
+  changement de `is_active` ou de fiche (`Product`) ; décision de modération sur
+  le produit ou l'organisation (`ModerationDecisionRecord`) ; archivage,
+  restauration ou suppression de l'organisation (`Organization`) ; rattachement
+  ou détachement de la fiche (`Supplier`). La désactivation de masse des imports
+  (`SupplierCatalogueImporter`, sans hook) écrit la colonne elle-même. Index
+  partiels `(category_id, slug)` et `(slug)` `WHERE is_publicly_visible`. Filet
+  de sécurité : `node ace product:refresh-visibility` recalcule tout le
+  catalogue par lots, n'écrit que les valeurs périmées et réindexe les produits
+  corrigés (idempotent). Une écriture SQL à la main dans `products`,
+  `suppliers.organization_id`, `organizations.archived_at` ou
+  `moderation_decisions` doit être suivie de cette commande.
 - **Filtres** : catégorie (`categoryId`), made-in-Europe (`madeInEurope`), et
   **facettes attributs** (`attributeValueIds[]`) en **ET fiable** — un `whereHas`
   par valeur sélectionnée, cf. la section « ET » ci-dessus.

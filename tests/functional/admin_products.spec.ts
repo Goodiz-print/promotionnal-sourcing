@@ -512,7 +512,7 @@ test.group('Administration produits - filtres actifs (#164)', (group) => {
     assert.equal(response.inertiaProps.productList.meta.currentPage, 2)
   })
 
-  test('un produit masque est exclu du scope notRejected', async ({ client, assert }) => {
+  test('un produit masque est exclu du scope publiclyVisible', async ({ client, assert }) => {
     const admin = await UserFactory.apply('platformAdmin').create()
     const product = await Product.query().where('isActive', true).firstOrFail()
     emitter.fake([ProductChanged])
@@ -520,8 +520,8 @@ test.group('Administration produits - filtres actifs (#164)', (group) => {
     // Masquer le produit
     await productAction(client, admin, product.id, 'hide', { reason: 'Test scope' })
 
-    // Le scope notRejected (utilise par la recherche publique) doit exclure le produit masque
-    const visible = await Product.query().withScopes((q) => q.notRejected())
+    // Le scope publiclyVisible (utilise par le catalogue et la recherche publique) doit exclure le produit masque
+    const visible = await Product.query().withScopes((q) => q.publiclyVisible())
     const visibleIds = visible.map((p) => p.id)
     assert.notInclude(visibleIds, product.id)
   })

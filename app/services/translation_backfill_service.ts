@@ -133,11 +133,7 @@ export default class TranslationBackfillService {
   }: TranslationBackfillBatch): Promise<TranslationBackfillRow[]> {
     const products = await Product.query()
       .select('id', 'sourceLocale')
-      .where('isActive', true)
-      .withScopes((scopes) => {
-        scopes.fromLiveOrganization()
-        scopes.notRejected()
-      })
+      .withScopes((scopes) => scopes.publiclyVisible())
       .if(supplierId !== undefined, (query) => query.where('supplierId', supplierId!))
       .where('id', '>', afterId)
       .orderBy('id')

@@ -8,7 +8,8 @@
 #   2. catalogues réels des fournisseurs (supplier:import, prix nets) ;
 #   3. comptes de test (StagingAccountSeeder : admins nominatifs, agences et
 #      fournisseurs fictifs ; rattache les fiches importées) ;
-#   4. réindexation de la recherche (le rattachement ne passe pas par la queue).
+#   4. recalcul de la visibilité publique stockée des produits (#337) ;
+#   5. réindexation de la recherche (le rattachement ne passe pas par la queue).
 #
 # Usage :
 #   clever_seed.sh --app <app_id_web> --image <ref> \
@@ -34,7 +35,7 @@ while [ $# -gt 0 ]; do
     --catalogue) catalogue="$2"; shift 2 ;;
     --skip-demo) skip_demo=true; shift ;;
     --dry-run) dry_run=(--dry-run); shift ;;
-    -h | --help) sed -n '3,21p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h | --help) sed -n '3,22p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "Option inconnue : $1" >&2; exit 2 ;;
   esac
 done
@@ -68,6 +69,7 @@ if [ -n "$import" ]; then
 fi
 commands+=(
   'node ace db:seed --files=database/seeders/staging_account_seeder'
+  'node ace product:refresh-visibility'
   'node ace search:reindex'
   'node ace search:reindex-admin'
 )

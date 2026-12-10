@@ -479,12 +479,14 @@ laquelle retomber :
   autre adhésion, ou renvoie vers l'onboarding. Le middleware couvre désormais
   trois cas de plus qu'avant : organisation archivée, adhésion retirée, départ
   volontaire.
-- **Catalogue public** — scopes Lucid `Supplier.fromLiveOrganization` et
-  `Product.fromLiveOrganization`, appliqués dans `SupplierDirectoryService`
-  (liste, fiche, pays disponibles) et `ProductCatalogueService` (liste, fiche,
-  catégories disponibles). Depuis #240, une fiche **sans** organisation (import
-  non encore rattaché, cf. #21 et #231) n'est plus publiée : les scopes exigent
-  une organisation ni archivée ni rejetée (`whereHas`).
+- **Catalogue public** — scope Lucid `Supplier.fromLiveOrganization`, appliqué
+  dans `SupplierDirectoryService` (liste, fiche, pays disponibles), et colonne
+  stockée `products.is_publicly_visible` (scope `Product.publiclyVisible`, #337)
+  dans `ProductCatalogueService` (liste, fiche, catégories disponibles). Depuis
+  #240, une fiche **sans** organisation (import non encore rattaché, cf. #21 et
+  #231) n'est plus publiée : il faut une organisation ni archivée ni rejetée.
+  L'archivage et la restauration recalculent la visibilité stockée des produits
+  de l'organisation dans leur transaction (hook `Organization`).
 - **Invitations** — celles en attente passent `revoked`, et
   `InvitationAcceptanceController` refuse en plus toute invitation vers une
   organisation archivée.

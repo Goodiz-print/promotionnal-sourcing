@@ -37,11 +37,7 @@ export default class AdAuctionService {
       .if(exclude.length > 0, (query) => query.whereNotIn('productId', exclude))
       .whereHas('product', (product) =>
         product
-          .where('isActive', true)
-          .withScopes((scopes) => {
-            scopes.fromLiveOrganization()
-            scopes.notRejected()
-          })
+          .withScopes((scopes) => scopes.publiclyVisible())
           .if(options.categoryId, (query) => query.where('categoryId', options.categoryId!))
       )
       .whereRaw(
