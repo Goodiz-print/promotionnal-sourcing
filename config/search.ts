@@ -122,6 +122,12 @@ const searchConfig = {
   apiKey: env.get('MEILISEARCH_API_KEY'),
   enabled: Boolean(env.get('MEILISEARCH_HOST')),
   index: `products_${env.get('NODE_ENV')}`,
+  /**
+   * Index du back-office (#340) : tous les produits, y compris non publiés,
+   * cherchés par mots-clés seuls (pas d'embedder). Séparé de l'index public
+   * pour qu'aucun produit non publié ne puisse jamais remonter au catalogue.
+   */
+  adminIndex: `admin_products_${env.get('NODE_ENV')}`,
   /** Variables de distribution incomplètes ou invalides : ignorées, avec un avertissement au démarrage. */
   scoreDistributionMisconfigured: isScoreDistributionMisconfigured({
     mean: env.get('SEARCH_EMBEDDER_SCORE_MEAN'),

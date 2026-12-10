@@ -3,12 +3,17 @@ import searchConfig from '#config/search'
 import SearchEngine from '#services/search/search_engine'
 import MeilisearchEngine from '#services/search/meilisearch_engine'
 import NullSearchEngine from '#services/search/null_search_engine'
+import AdminProductSearchEngine from '#services/search/admin_product_search_engine'
+import MeilisearchAdminProductEngine from '#services/search/meilisearch_admin_product_engine'
+import NullAdminProductSearchEngine from '#services/search/null_admin_product_search_engine'
 
 /**
- * Lie l'abstraction `SearchEngine` : Meilisearch quand `MEILISEARCH_HOST` est
- * défini, moteur inerte sinon (dev, test, CI). Singleton : le client HTTP et la
- * garantie de l'index ne sont initialisés qu'une fois ; le client n'est créé qu'à
- * la première écriture, donc sans effet quand la recherche est désactivée.
+ * Lie les abstractions `SearchEngine` (index public) et
+ * `AdminProductSearchEngine` (index du back-office, #340) : Meilisearch quand
+ * `MEILISEARCH_HOST` est défini, moteur inerte sinon (dev, test, CI).
+ * Singletons : le client HTTP et la garantie de l'index ne sont initialisés
+ * qu'une fois ; le client n'est créé qu'au premier appel, donc sans effet quand
+ * la recherche est désactivée.
  */
 export default class SearchProvider {
   constructor(protected app: ApplicationService) {}
@@ -16,6 +21,11 @@ export default class SearchProvider {
   register() {
     this.app.container.singleton(SearchEngine, async (resolver) => {
       return resolver.make(searchConfig.enabled ? MeilisearchEngine : NullSearchEngine)
+    })
+    this.app.container.singleton(AdminProductSearchEngine, async (resolver) => {
+      return resolver.make(
+        searchConfig.enabled ? MeilisearchAdminProductEngine : NullAdminProductSearchEngine
+      )
     })
   }
 
