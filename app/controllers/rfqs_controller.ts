@@ -47,7 +47,7 @@ import type Rfq from '#models/rfq'
 import type User from '#models/user'
 import type { Locale } from '#shared/types/i18n'
 import type { RfqBuyerFilters, RfqProductLookupType } from '#shared/types/rfq'
-import { parsePageParam, toPaginationMeta } from '#shared/helpers/pagination'
+import { parsePageParam, parseSearchParam } from '#shared/helpers/pagination'
 import { groupRfqsByBatch, rfqFiltersForPage } from '#shared/helpers/rfq_list'
 import type { RfqThreadType } from '#shared/types/conversation'
 
@@ -114,8 +114,8 @@ export default class RfqsController {
     ])
 
     return inertia.render('rfqs/index', {
-      groups: groupRfqsByBatch(rfqs.all().map((rfq) => new RfqListItemTransformer(rfq).toObject())),
-      meta: toPaginationMeta(rfqs),
+      groups: groupRfqsByBatch(rfqs.data.map((rfq) => new RfqListItemTransformer(rfq).toObject())),
+      meta: rfqs.meta,
       filters: rfqFiltersForPage(filters),
       authors: authors.map((author) => new RfqAuthorOptionTransformer(author).toObject()),
       canSendRfq: await bouncer.allows('canSendRfq', org),
@@ -141,7 +141,7 @@ export default class RfqsController {
     const prefillProduct = productId ? await this.findProduct(productId, locale) : undefined
 
     return inertia.render('rfqs/create', {
-      ...(await this.formData(locale, prefillProduct?.supplierOrganizationId)),
+      ...(await this.formData(locale, request, [prefillProduct?.supplierOrganizationId])),
       ...this.productLookup(inertia, productSearch, locale, auth.getUserOrFail()),
       prefillProduct,
     })
@@ -207,7 +207,11 @@ export default class RfqsController {
       threads: await this.threadsFor(rfq, bouncer),
       canSendRfq: await bouncer.allows('canSendRfq', org),
       canManageRfq: await bouncer.allows('canManageRfq', org),
-      ...(await this.formData(locale)),
+      ...(await this.formData(
+        locale,
+        request,
+        rfq.suppliers.map((row) => row.supplierOrganizationId)
+      )),
       ...this.productLookup(inertia, productSearch, locale, auth.getUserOrFail()),
     })
   }
@@ -546,10 +550,17 @@ export default class RfqsController {
    * Données communes aux formulaires : catégories (pour cadrer une ligne) et
    * organisations fournisseuses éligibles (destinataires).
    */
-  private async formData(locale: Locale, preselectedSupplierId?: number | null) {
+  private async formData(
+    locale: Locale,
+    request: HttpContext['request'],
+    include: Array<number | null | undefined>
+  ) {
     const [categories, suppliers] = await Promise.all([
       this.categories.listForAdmin(),
-      this.service.eligibleSuppliers(preselectedSupplierId ? [preselectedSupplierId] : []),
+      this.service.eligibleSuppliers({
+        search: parseSearchParam(request.qs().supplierSearch),
+        include: include.filter((id): id is number => typeof id === 'number'),
+      }),
     ])
 
     return {

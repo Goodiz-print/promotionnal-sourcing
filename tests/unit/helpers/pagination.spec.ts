@@ -1,10 +1,21 @@
 import { test } from '@japa/runner'
-import { pageQuery, parsePageParam, toPaginated } from '#shared/helpers/pagination'
+import {
+  MAX_PAGE,
+  pageQuery,
+  paginateClamped,
+  parsePageParam,
+  parseSearchParam,
+  toPaginated,
+} from '#shared/helpers/pagination'
 
 test.group('parsePageParam', () => {
   test('lit un entier positif', ({ assert }) => {
     assert.equal(parsePageParam('3'), 3)
     assert.equal(parsePageParam(2), 2)
+  })
+
+  test('plafonne un numéro démesuré', ({ assert }) => {
+    assert.equal(parsePageParam('99999999999999999999'), MAX_PAGE)
   })
 
   test('retombe sur la première page pour toute valeur invalide', ({ assert }) => {
@@ -45,5 +56,59 @@ test.group('toPaginated', () => {
     const empty = { all: () => [], total: 0, perPage: 20, currentPage: 1, lastPage: 0 }
 
     assert.equal(toPaginated(empty, String).meta.lastPage, 1)
+  })
+})
+
+test.group('parseSearchParam', () => {
+  test('rogne et ignore le vide ou les valeurs non textuelles', ({ assert }) => {
+    assert.equal(parseSearchParam('  nord '), 'nord')
+    assert.isNull(parseSearchParam('   '))
+    assert.isNull(parseSearchParam(['a']))
+    assert.isNull(parseSearchParam(undefined))
+  })
+
+  test('limite la longueur', ({ assert }) => {
+    assert.lengthOf(parseSearchParam('x'.repeat(500))!, 100)
+  })
+})
+
+test.group('paginateClamped', () => {
+  /** Requête factice : 25 lignes, pages de 20. */
+  function fakeQuery(total: number) {
+    const calls: number[] = []
+    const lastPage = Math.max(1, Math.ceil(total / 20))
+    const query = {
+      clone: () => query,
+      paginate: async (page: number) => {
+        calls.push(page)
+        return { total, lastPage, currentPage: page }
+      },
+    }
+    return { query, calls }
+  }
+
+  test('renvoie la page demandée quand elle existe', async ({ assert }) => {
+    const { query } = fakeQuery(25)
+
+    const page = await paginateClamped(query, 2, 20)
+
+    assert.equal(page.currentPage, 2)
+  })
+
+  test('ramène une page trop haute à la dernière', async ({ assert }) => {
+    const { query, calls } = fakeQuery(25)
+
+    const page = await paginateClamped(query, 9, 20)
+
+    assert.equal(page.currentPage, 2)
+    assert.deepEqual(calls, [9, 2])
+  })
+
+  test('une liste vide ne relance pas de requête', async ({ assert }) => {
+    const { query, calls } = fakeQuery(0)
+
+    await paginateClamped(query, 4, 20)
+
+    assert.deepEqual(calls, [4])
   })
 })

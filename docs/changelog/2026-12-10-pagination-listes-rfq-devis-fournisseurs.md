@@ -4,7 +4,8 @@
 
 Issue #339. Les listes qui chargeaient toutes leurs lignes sont désormais
 paginées côté serveur (`?page=N`, page 1 par défaut ; une valeur invalide ramène à
-la page 1) et n'exposent plus qu'une page à la fois.
+la page 1, une valeur démesurée est plafonnée à 100 000, une page au-delà de la
+dernière affiche la dernière) et n'exposent plus qu'une page à la fois.
 
 - **Mes demandes** (`GET /:locale/rfqs`) : 20 demandes par page (`LIST_PER_PAGE`).
   Les filtres `status` et `authorId` sont conservés d'une page à l'autre ; changer
@@ -19,8 +20,11 @@ la page 1) et n'exposent plus qu'une page à la fois.
   servis par pages de 24 dans une prop `products` (`{ data, meta }`) ; ils ne font
   plus partie de `supplier`. Le changement de page ne recharge que `products`.
 - **Destinataires d'une demande** : `RfqService#eligibleSuppliers` lit
-  uniquement `id`, `name`, `slug`, `logoUrl` et au plus 100 organisations ; le
-  fournisseur d'un produit pré-sélectionné (`?productId=`) est toujours proposé.
+  uniquement `id`, `name`, `slug`, `logoUrl` et au plus 100 organisations. Le
+  sélecteur a une recherche par nom (`?supplierSearch=`, rechargement partiel de
+  `supplierOptions`) pour atteindre les autres ; le fournisseur d'un produit
+  pré-sélectionné (`?productId=`) et les destinataires déjà ajoutés sont toujours
+  proposés, et les fournisseurs cochés restent affichés d'une recherche à l'autre.
 - `BasePagination` : libellés par défaut `common.pagination.previous|next`
   (9 langues).
 - Helpers : `parsePageParam`, `pageQuery`, `toPaginated` dans

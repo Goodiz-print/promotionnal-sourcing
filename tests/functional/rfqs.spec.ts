@@ -348,8 +348,8 @@ test.group('RFQ — lecture acheteur', (group) => {
 
     const acmeRows = await service.listForBuyer(acme.id)
     const betaRows = await service.listForBuyer(beta.id)
-    assert.lengthOf(acmeRows.all(), 1)
-    assert.lengthOf(betaRows.all(), 0)
+    assert.lengthOf(acmeRows.data, 1)
+    assert.lengthOf(betaRows.data, 0)
     const found = await service.findForBuyer(rfq.id, acme.id)
     assert.equal(found.id, rfq.id)
     await assert.rejects(() => service.findForBuyer(rfq.id, beta.id), RfqNotFoundException.message)

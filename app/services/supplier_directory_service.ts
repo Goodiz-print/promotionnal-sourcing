@@ -1,6 +1,6 @@
 import Product from '#models/product'
 import Supplier from '#models/supplier'
-import { SUPPLIER_PRODUCTS_PER_PAGE } from '#shared/helpers/pagination'
+import { paginateClamped, SUPPLIER_PRODUCTS_PER_PAGE } from '#shared/helpers/pagination'
 import type { ModelPaginatorContract } from '@adonisjs/lucid/types/model'
 import type { SupplierDirectoryFilters } from '#shared/types/supplier'
 
@@ -59,12 +59,12 @@ export default class SupplierDirectoryService {
    * traductions, dans l'ordre d'insertion.
    */
   productsPage(supplierId: number, page: number): Promise<ModelPaginatorContract<Product>> {
-    return Product.query()
+    const query = Product.query()
       .where('supplierId', supplierId)
       .where('isActive', true)
       .preload('translations')
       .orderBy('id')
-      .paginate(page, SUPPLIER_PRODUCTS_PER_PAGE)
+    return paginateClamped(query, page, SUPPLIER_PRODUCTS_PER_PAGE)
   }
 
   /**

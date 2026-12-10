@@ -74,7 +74,7 @@ function titlesOf(groups: RfqBatchGroupType[]): string[] {
 
 async function buyerPage(service: RfqService, orgId: number, filters: RfqBuyerFilters = {}) {
   const paginator = await service.listForBuyer(orgId, filters)
-  return { rows: paginator.all(), paginator }
+  return { rows: paginator.data, paginator }
 }
 
 function list(client: ApiClient, user: User, query = '') {

@@ -28,7 +28,7 @@ import {
   QuoteNotSubmittableException,
 } from '#exceptions/quote_errors'
 import { isUniqueViolation } from '#shared/helpers/database'
-import { LIST_PER_PAGE } from '#shared/helpers/pagination'
+import { LIST_PER_PAGE, paginateClamped } from '#shared/helpers/pagination'
 import { RFQ_DEADLINE_TIMEZONE } from '#shared/types/rfq'
 import {
   BUYER_VISIBLE_QUOTE_STATUSES,
@@ -116,7 +116,7 @@ export default class QuoteService {
     organizationId: number,
     page: number = 1
   ): Promise<ModelPaginatorContract<Quote>> {
-    return Quote.query()
+    const query = Quote.query()
       .select(SUPPLIER_QUOTE_LIST_COLUMNS)
       .where('supplierOrganizationId', organizationId)
       .preload('rfq', (rfq) => rfq.select('id', 'title'))
@@ -128,7 +128,7 @@ export default class QuoteService {
       )
       .orderBy('updatedAt', 'desc')
       .orderBy('id', 'desc')
-      .paginate(page, LIST_PER_PAGE)
+    return paginateClamped(query, page, LIST_PER_PAGE)
   }
 
   /**

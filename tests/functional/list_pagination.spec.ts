@@ -76,14 +76,57 @@ test.group('Listes paginées — demandes acheteur (#339)', (group) => {
     assert.lengthOf(response.inertiaProps.groups, 1)
   })
 
-  test('une page au-delà de la dernière est vide, sans erreur', async ({ client, assert }) => {
+  test('une page au-delà de la dernière affiche la dernière page', async ({ client, assert }) => {
     const { org, owner } = await agency()
-    await buyerRfqs(org, 3)
+    await buyerRfqs(org, TOTAL)
 
     const response = await client.get('/fr/rfqs?page=9').withInertia().loginAs(owner)
 
     response.assertStatus(200)
-    assert.lengthOf(response.inertiaProps.groups, 0)
+    assert.equal(response.inertiaProps.meta.currentPage, 2)
+    assert.lengthOf(response.inertiaProps.groups, 5)
+  })
+
+  test('un numéro de page démesuré ne provoque pas d’erreur', async ({ client, assert }) => {
+    const { org, owner } = await agency()
+    await buyerRfqs(org, 3)
+
+    const response = await client
+      .get('/fr/rfqs?page=99999999999999999999')
+      .withInertia()
+      .loginAs(owner)
+
+    response.assertStatus(200)
+    assert.equal(response.inertiaProps.meta.currentPage, 1)
+  })
+
+  test('un lot de panier n’est jamais coupé entre deux pages', async ({ client, assert }) => {
+    const { org, owner } = await agency()
+    const batchId = '3f2b8c1e-4a5d-4e6f-9a7b-8c9d0e1f2a3b'
+    // Le lot est le plus ancien : il se retrouve en queue de page 1, sur la frontière.
+    const old = DateTime.now().minus({ years: 1 })
+    await Promise.all(
+      Array.from({ length: 5 }, (_, index) =>
+        RfqFactory.merge({
+          buyerOrganizationId: org.id,
+          title: `Lot ${index}`,
+          status: 'published',
+          batchId,
+          publishedAt: old,
+          createdAt: old.plus({ minutes: index }),
+        }).create()
+      )
+    )
+    await buyerRfqs(org, LIST_PER_PAGE - 1)
+
+    const first = await client.get('/fr/rfqs').withInertia().loginAs(owner)
+    const second = await client.get('/fr/rfqs?page=2').withInertia().loginAs(owner)
+
+    const batch = first.inertiaProps.groups.find(
+      (entry: { batchId: string | null }) => entry.batchId === batchId
+    )
+    assert.lengthOf(batch.rfqs, 5)
+    assert.lengthOf(second.inertiaProps.groups, 0)
   })
 
   test('une page invalide revient à la première', async ({ client, assert }) => {
@@ -138,6 +181,15 @@ test.group('Listes paginées — demandes reçues (#339)', (group) => {
     assert.equal(first.inertiaProps.rfqs.data[0].title, `Demande ${TOTAL - 1}`)
     assert.equal(second.inertiaProps.rfqs.data[4].title, 'Demande 00')
     assert.equal(first.inertiaProps.rfqs.meta.total, TOTAL)
+  })
+
+  test('une page au-delà de la dernière affiche la dernière', async ({ client, assert }) => {
+    const { owner } = await supplierWithRfqs(TOTAL)
+
+    const response = await client.get('/fr/supplier/rfqs?page=50').withInertia().loginAs(owner)
+
+    assert.equal(response.inertiaProps.rfqs.meta.currentPage, 2)
+    assert.lengthOf(response.inertiaProps.rfqs.data, 5)
   })
 
   test('une organisation sans demande reçue : page vide', async ({ client, assert }) => {
@@ -276,11 +328,33 @@ test.group('Destinataires proposés dans une demande (#339)', (group) => {
     )
   })
 
+  test('la recherche par nom atteint les fournisseurs hors plafond', async ({ assert }) => {
+    await OrganizationFactory.apply('supplier').merge({ name: 'Textiles du Nord' }).create()
+    const target = await OrganizationFactory.apply('supplier')
+      .merge({ name: 'Zeta Goodies' })
+      .create()
+    const service = await app.container.make(RfqService)
+
+    const options = await service.eligibleSuppliers({ search: 'zeta' })
+
+    assert.deepEqual(
+      options.map((option) => option.id),
+      [target.id]
+    )
+  })
+
+  test('la recherche neutralise les jokers LIKE', async ({ assert }) => {
+    await OrganizationFactory.apply('supplier').merge({ name: 'Textiles du Nord' }).create()
+    const service = await app.container.make(RfqService)
+
+    assert.lengthOf(await service.eligibleSuppliers({ search: '%' }), 0)
+  })
+
   test('ajoute un fournisseur présélectionné absent de la liste', async ({ assert }) => {
     const first = await OrganizationFactory.apply('supplier').merge({ name: 'A' }).create()
     const service = await app.container.make(RfqService)
 
-    const options = await service.eligibleSuppliers([first.id, 999_999])
+    const options = await service.eligibleSuppliers({ include: [first.id, 999_999] })
 
     assert.deepEqual(
       options.map((option) => option.id),
