@@ -12,6 +12,7 @@
 import { Env } from '@adonisjs/core/env'
 import { TRANSMIT_TRANSPORTS } from '#shared/types/realtime'
 import { parseQueueConcurrency, parseQueueNames } from '#shared/helpers/queue'
+import { parseDbPoolEnv } from '#shared/helpers/database_pool'
 
 export default await Env.create(new URL('../', import.meta.url), {
   // Node
@@ -32,6 +33,15 @@ export default await Env.create(new URL('../', import.meta.url), {
   DB_USER: Env.schema.string(),
   DB_PASSWORD: Env.schema.string(),
   DB_DATABASE: Env.schema.string(),
+  /*
+  | Pool de connexions du processus (#346), tous optionnels. Défauts : min 0,
+  | max 10, attente d'une connexion 10 000 ms, fermeture au repos 30 000 ms.
+  | Valeurs par application et règle de calcul : docs/deploiement.md.
+  */
+  DB_POOL_MIN: parseDbPoolEnv,
+  DB_POOL_MAX: parseDbPoolEnv,
+  DB_POOL_ACQUIRE_TIMEOUT_MS: parseDbPoolEnv,
+  DB_POOL_IDLE_TIMEOUT_MS: parseDbPoolEnv,
 
   /*
   |----------------------------------------------------------
