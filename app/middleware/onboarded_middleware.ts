@@ -2,6 +2,7 @@ import { inject } from '@adonisjs/core'
 import type { HttpContext } from '@adonisjs/core/http'
 import type { NextFn } from '@adonisjs/core/types/http'
 import OrganizationContextService from '#services/organization_context_service'
+import { rememberMemberships } from '#abilities/membership_cache'
 import { landingRouteFor } from '#shared/helpers/landing'
 
 /**
@@ -24,7 +25,11 @@ export default class OnboardedMiddleware {
     const user = ctx.auth.user
     if (!user) return next()
 
-    const hasUsableOrganization = await this.context.ensureUsableOrganization(user)
+    // Adhésions lues une fois pour toute la requête (#336) : les abilities du
+    // controller et les props partagées d'Inertia s'en servent sans relire.
+    const memberships = await this.context.membershipsFor(user)
+    rememberMemberships(user, memberships)
+    const hasUsableOrganization = await this.context.ensureUsableOrganization(user, memberships)
     if (!hasUsableOrganization) {
       const route = landingRouteFor({ hasOrganization: false, hasBackOffice: user.hasBackOffice })
       return ctx.response.redirect().toRoute(route, { locale: ctx.i18n.locale })

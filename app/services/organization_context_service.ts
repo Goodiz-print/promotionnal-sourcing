@@ -119,9 +119,12 @@ export default class OrganizationContextService {
    * une autre adhésion le cas échéant. Retourne `false` quand il n'en reste
    * aucune : l'appelant (middleware `onboarded`) renvoie alors vers
    * l'onboarding.
+   *
+   * `preloaded` : adhésions déjà lues par l'appelant (`membershipsFor`), pour
+   * ne pas les relire (#336) ; lues ici sinon.
    */
-  async ensureUsableOrganization(user: User): Promise<boolean> {
-    const memberships = await this.membershipsFor(user)
+  async ensureUsableOrganization(user: User, preloaded?: OrganizationUser[]): Promise<boolean> {
+    const memberships = preloaded ?? (await this.membershipsFor(user))
     const isCurrentUsable = memberships.some(
       (membership) => membership.organizationId === user.currentOrganizationId
     )
