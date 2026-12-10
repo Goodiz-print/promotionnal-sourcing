@@ -20,6 +20,32 @@ export async function createIndexConcurrently(
   await client.rawQuery(createIndexConcurrentlySql(index))
 }
 
+/**
+ * Construit les index `CONCURRENTLY`, **l'un après l'autre** : deux
+ * constructions concurrentes sur une même table s'attendent mutuellement, et
+ * une migration ne doit pas occuper plusieurs connexions du pool.
+ */
+export async function createIndexesConcurrently(
+  client: QueryClientContract,
+  indexes: readonly ConcurrentIndex[]
+): Promise<void> {
+  await indexes.reduce<Promise<void>>(
+    (previous, index) => previous.then(() => createIndexConcurrently(client, index)),
+    Promise.resolve()
+  )
+}
+
+/** Retire les index nommés `CONCURRENTLY`, l'un après l'autre ; un index absent est ignoré. */
+export async function dropIndexesConcurrently(
+  client: QueryClientContract,
+  names: readonly string[]
+): Promise<void> {
+  await names.reduce<Promise<void>>(
+    (previous, name) => previous.then(() => client.rawQuery(dropIndexConcurrentlySql(name))),
+    Promise.resolve()
+  )
+}
+
 /** L'index existe-t-il à l'état invalide (construction interrompue) ? */
 export async function isInvalidIndex(client: QueryClientContract, name: string): Promise<boolean> {
   const result = await client.rawQuery(
