@@ -35,6 +35,31 @@ export function isReferenceEntryFresh(
   return entry !== undefined && entry.expiresAt > now
 }
 
+/** Une entrée chargée depuis au moins `minAgeMs` peut être rechargée de force. */
+export function isReferenceEntryReloadable(
+  entry: ReferenceDataCacheEntry | undefined,
+  now: number,
+  minAgeMs: number
+): boolean {
+  return entry === undefined || now - entry.loadedAt >= minAgeMs
+}
+
+/**
+ * Fige les données d'un modèle partagé entre requêtes : `$extras` (et ceux de
+ * ses traductions) devient immuable, toute écriture lève en mode strict au lieu
+ * de fuiter vers la requête suivante.
+ */
+export function freezeSharedModel<T extends { $extras: object; translations?: readonly unknown[] }>(
+  model: T
+): T {
+  Object.freeze(model.$extras)
+  ;(model.translations ?? []).forEach((row) => {
+    const extras = (row as { $extras?: object }).$extras
+    if (extras) Object.freeze(extras)
+  })
+  return model
+}
+
 /** Index d'une liste par identifiant (recherche en O(1) depuis le cache). */
 export function indexById<T extends { id: number }>(rows: readonly T[]): Map<number, T> {
   return new Map(rows.map((row) => [row.id, row]))

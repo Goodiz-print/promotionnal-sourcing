@@ -6,6 +6,7 @@ import MarkingTechnique from '#models/marking_technique'
 import Supplier from '#models/supplier'
 import SupplierTranslation from '#models/supplier_translation'
 import SupplierReferencePrefixService from '#services/supplier_reference_prefix_service'
+import ReferenceDataService from '#services/reference_data_service'
 import ReferenceMatcher from '#shared/helpers/reference_matcher'
 import { MATERIAL_ATTRIBUTE_SLUG } from '#shared/types/certification'
 import type {
@@ -33,7 +34,10 @@ function slugLabel(slug: string): string {
  */
 @inject()
 export default class SupplierReferenceService {
-  constructor(private referencePrefixes: SupplierReferencePrefixService) {}
+  constructor(
+    private referencePrefixes: SupplierReferencePrefixService,
+    private referenceData: ReferenceDataService
+  ) {}
 
   /**
    * Crée ou met à jour la fiche du flux. Le préfixe de référence interne n'est
@@ -165,6 +169,9 @@ export default class SupplierReferenceService {
       { categoryId: category.id, locale: 'fr' },
       { name: 'Non classé', description: null }
     )
+    // L'import tourne hors du process web : seul ce process est vidé, le web
+    // voit la catégorie à l'expiration de son cache (30 s).
+    this.referenceData.invalidate('categories', 'availableCategories')
     return category.id
   }
 }

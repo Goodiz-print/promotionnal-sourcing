@@ -1,4 +1,4 @@
-import { isReferenceEntryFresh } from '#shared/helpers/reference_data'
+import { isReferenceEntryFresh, isReferenceEntryReloadable } from '#shared/helpers/reference_data'
 import {
   REFERENCE_DATA_CACHE_TTL_MS,
   type ReferenceDataCacheEntry,
@@ -39,7 +39,8 @@ export default class ReferenceDataCache {
     const value = loader()
     if (this.ttlMs <= 0) return value
 
-    const entry = { value, expiresAt: this.now() + this.ttlMs }
+    const loadedAt = this.now()
+    const entry = { value, loadedAt, expiresAt: loadedAt + this.ttlMs }
     this.entries.set(kind, entry)
     // Échec : l'entrée est retirée (si elle n'a pas déjà été remplacée), la
     // lecture suivante retente. L'erreur reste propagée par `value`.
@@ -56,6 +57,17 @@ export default class ReferenceDataCache {
       return
     }
     kinds.forEach((kind) => this.entries.delete(kind))
+  }
+
+  /**
+   * Oublie le jeu `kind` seulement s'il est chargé depuis au moins `minAgeMs`
+   * (ou absent) ; renvoie `true` si la prochaine lecture rechargera. Évite
+   * qu'un identifiant introuvable ne relance le chargement à chaque requête.
+   */
+  invalidateIfOlderThan(kind: ReferenceDataKind, minAgeMs: number): boolean {
+    if (!isReferenceEntryReloadable(this.entries.get(kind), this.now(), minAgeMs)) return false
+    this.entries.delete(kind)
+    return true
   }
 
   /** Jeux actuellement en cache (frais ou non) — diagnostic et tests. */
