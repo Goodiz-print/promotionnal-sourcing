@@ -9,7 +9,7 @@ import { organizationDashboardWidgets, visibleWidgetKeys } from '#shared/helpers
  * Tableau de bord affiché après la connexion : synthèse de l'organisation
  * courante, côté acheteur et/ou fournisseur. Gardé par `auth` + `onboarded`.
  * Les widgets suivent la disposition choisie par l'utilisateur : seuls les
- * visibles sont calculés.
+ * visibles sont calculés, et leurs données sont des props différées (`inertia.defer`).
  */
 @inject()
 export default class DashboardController {
@@ -27,9 +27,14 @@ export default class DashboardController {
       'organization',
       organizationDashboardWidgets(organization.organizationType)
     )
+    // Disposition immédiate ; synthèses (plusieurs requêtes) différées : la page s'affiche
+    // avant leur calcul et un `Deferred` côté Vue affiche un squelette (#348).
     return inertia.render('dashboard/show', {
-      dashboard: await this.service.forOrganization(organization, visibleWidgetKeys(widgets)),
       widgets,
+      dashboard: inertia.defer(
+        () => this.service.forOrganization(organization, visibleWidgetKeys(widgets)),
+        { rescue: true }
+      ),
     })
   }
 }

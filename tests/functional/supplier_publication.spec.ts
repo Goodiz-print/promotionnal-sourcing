@@ -255,7 +255,10 @@ test.group('Back-office — fiches à rattacher (#240)', (group) => {
     const admin = await UserFactory.apply('platformAdmin').create()
     await SupplierFactory.createMany(3)
 
-    const response = await client.get('/fr/admin').withInertia().loginAs(admin)
+    const response = await client
+      .get('/fr/admin')
+      .withInertiaPartialReload('admin/dashboard', ['stats'] as never[])
+      .loginAs(admin)
 
     response.assertStatus(200)
     assert.equal(response.inertiaProps.stats.pendingSupplierLinks, 3)

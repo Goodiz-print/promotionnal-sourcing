@@ -1,4 +1,5 @@
 import { test } from '@japa/runner'
+import AdminDashboardService from '#services/admin_dashboard_service'
 import { DateTime } from 'luxon'
 import db from '@adonisjs/lucid/services/db'
 import { UserFactory } from '#database/factories/user_factory'
@@ -18,6 +19,17 @@ import { withAdminKpis } from '#tests/utils/dashboard'
 import { createOrganizationWithOwner } from '#tests/utils/organizations'
 import { useDatabase } from '#tests/utils/setup'
 
+/** Toutes les props de la page : les blocs lourds sont différés (`inertia.defer`, #348), donc demandés par rechargement partiel. */
+const ALL_PROPS = [
+  'widgets',
+  'filters',
+  'searchDisabled',
+  'stats',
+  'queue',
+  'platform',
+  'kpis',
+] as never[]
+
 test.group('Back-office — tableau de bord', (group) => {
   useDatabase(group, { seed: 'full' })
 
@@ -27,7 +39,10 @@ test.group('Back-office — tableau de bord', (group) => {
     const { organization } = await createOrganizationWithOwner()
     await RfqFactory.merge({ buyerOrganizationId: organization.id }).create()
 
-    const response = await client.get('/fr/admin').withInertia().loginAs(admin)
+    const response = await client
+      .get('/fr/admin')
+      .withInertiaPartialReload('admin/dashboard', ALL_PROPS)
+      .loginAs(admin)
 
     response.assertStatus(200)
     response.assertInertiaComponent('admin/dashboard')
@@ -62,8 +77,14 @@ test.group('Back-office — tableau de bord', (group) => {
     const support = await UserFactory.apply('platformSupport').create()
     const analyst = await UserFactory.apply('platformAnalyst').create()
 
-    const forSupport = await client.get('/fr/admin').withInertia().loginAs(support)
-    const forAnalyst = await client.get('/fr/admin').withInertia().loginAs(analyst)
+    const forSupport = await client
+      .get('/fr/admin')
+      .withInertiaPartialReload('admin/dashboard', ALL_PROPS)
+      .loginAs(support)
+    const forAnalyst = await client
+      .get('/fr/admin')
+      .withInertiaPartialReload('admin/dashboard', ALL_PROPS)
+      .loginAs(analyst)
 
     assert.isNumber(forSupport.inertiaProps.stats.productsMissingImage)
     assert.isNumber(forSupport.inertiaProps.stats.productsWithQualityIssues)
@@ -75,7 +96,10 @@ test.group('Back-office — tableau de bord', (group) => {
   test('par défaut, les KPI sont masqués et ne sont pas calculés', async ({ client, assert }) => {
     const admin = await UserFactory.apply('platformAdmin').create()
 
-    const response = await client.get('/fr/admin').withInertia().loginAs(admin)
+    const response = await client
+      .get('/fr/admin')
+      .withInertiaPartialReload('admin/dashboard', ALL_PROPS)
+      .loginAs(admin)
 
     response.assertStatus(200)
     assert.deepEqual(response.inertiaProps.widgets, [
@@ -92,7 +116,10 @@ test.group('Back-office — tableau de bord', (group) => {
   test('KPI masqués : une période invalide est ignorée', async ({ client }) => {
     const admin = await UserFactory.apply('platformAdmin').create()
 
-    const response = await client.get('/fr/admin?from=nope').withInertia().loginAs(admin)
+    const response = await client
+      .get('/fr/admin?from=nope')
+      .withInertiaPartialReload('admin/dashboard', ALL_PROPS)
+      .loginAs(admin)
 
     response.assertStatus(200)
   })
@@ -111,7 +138,10 @@ test.group('Back-office — tableau de bord', (group) => {
       ],
     }).create()
 
-    const response = await client.get('/fr/admin').withInertia().loginAs(admin)
+    const response = await client
+      .get('/fr/admin')
+      .withInertiaPartialReload('admin/dashboard', ALL_PROPS)
+      .loginAs(admin)
 
     const props = response.inertiaProps
     assert.deepEqual(props.widgets, [
@@ -129,7 +159,10 @@ test.group('Back-office — tableau de bord', (group) => {
   test('ne propose que les widgets ouverts par les droits du rôle', async ({ client, assert }) => {
     const support = await UserFactory.apply('platformSupport').create()
 
-    const response = await client.get('/fr/admin').withInertia().loginAs(support)
+    const response = await client
+      .get('/fr/admin')
+      .withInertiaPartialReload('admin/dashboard', ALL_PROPS)
+      .loginAs(support)
 
     const keys = response.inertiaProps.widgets.map((widget: { key: string }) => widget.key)
     assert.notInclude(keys, 'kpis')
@@ -257,7 +290,10 @@ test.group('Back-office — indicateurs KPI', (group) => {
     const admin = await withAdminKpis(await UserFactory.apply('platformAdmin').create())
     await scenario()
 
-    const response = await client.get(`/fr/admin?${query}`).withInertia().loginAs(admin)
+    const response = await client
+      .get(`/fr/admin?${query}`)
+      .withInertiaPartialReload('admin/dashboard', ALL_PROPS)
+      .loginAs(admin)
     response.assertStatus(200)
     const { kpis, filters } = response.inertiaProps
     assert.equal(filters.from, end.minus({ days: 9 }).toISODate())
@@ -306,7 +342,7 @@ test.group('Back-office — indicateurs KPI', (group) => {
     const empty = DateTime.now().minus({ years: 3 })
     const response = await client
       .get(`/fr/admin?from=${empty.minus({ days: 4 }).toISODate()}&to=${empty.toISODate()}`)
-      .withInertia()
+      .withInertiaPartialReload('admin/dashboard', ALL_PROPS)
       .loginAs(admin)
 
     response.assertStatus(200)
@@ -320,7 +356,10 @@ test.group('Back-office — indicateurs KPI', (group) => {
 
   test('décrit le catalogue : statuts et couverture de traduction', async ({ client, assert }) => {
     const admin = await withAdminKpis(await UserFactory.apply('platformAdmin').create())
-    const response = await client.get('/fr/admin').withInertia().loginAs(admin)
+    const response = await client
+      .get('/fr/admin')
+      .withInertiaPartialReload('admin/dashboard', ALL_PROPS)
+      .loginAs(admin)
 
     const { catalogue } = response.inertiaProps.kpis
     const products = await Product.query().count('* as total').firstOrFail()
@@ -338,7 +377,10 @@ test.group('Back-office — indicateurs KPI', (group) => {
 
   test('la période par défaut couvre les 30 derniers jours', async ({ client, assert }) => {
     const admin = await withAdminKpis(await UserFactory.apply('platformAdmin').create())
-    const response = await client.get('/fr/admin').withInertia().loginAs(admin)
+    const response = await client
+      .get('/fr/admin')
+      .withInertiaPartialReload('admin/dashboard', ALL_PROPS)
+      .loginAs(admin)
 
     const { filters, kpis } = response.inertiaProps
     assert.equal(filters.to, DateTime.now().toISODate())
@@ -353,7 +395,7 @@ test.group('Back-office — indicateurs KPI', (group) => {
     const admin = await withAdminKpis(await UserFactory.apply('platformAdmin').create())
     const response = await client
       .get(`/fr/admin?from=2001-01-01&to=${end.toISODate()}`)
-      .withInertia()
+      .withInertiaPartialReload('admin/dashboard', ALL_PROPS)
       .loginAs(admin)
 
     const { filters, kpis } = response.inertiaProps
@@ -365,7 +407,11 @@ test.group('Back-office — indicateurs KPI', (group) => {
   test('refuse une date invalide et une fin avant le début', async ({ client, assert }) => {
     const admin = await withAdminKpis(await UserFactory.apply('platformAdmin').create())
     for (const qs of ['from=2026-13-45', 'from=2026-10-10&to=2026-10-01']) {
-      const response = await client.get(`/fr/admin?${qs}`).withInertia().redirects(0).loginAs(admin)
+      const response = await client
+        .get(`/fr/admin?${qs}`)
+        .withInertiaPartialReload('admin/dashboard', ALL_PROPS)
+        .redirects(0)
+        .loginAs(admin)
       assert.equal(response.status(), 302, qs)
     }
   })
@@ -375,7 +421,10 @@ test.group('Back-office — indicateurs KPI', (group) => {
     const moderator = await withAdminKpis(await UserFactory.apply('platformModerator').create())
 
     for (const user of [support, moderator]) {
-      const response = await client.get('/fr/admin').withInertia().loginAs(user)
+      const response = await client
+        .get('/fr/admin')
+        .withInertiaPartialReload('admin/dashboard', ALL_PROPS)
+        .loginAs(user)
       response.assertStatus(200)
       assert.isNull(response.inertiaProps.kpis)
       assert.isNull(response.inertiaProps.filters)
@@ -385,9 +434,96 @@ test.group('Back-office — indicateurs KPI', (group) => {
 
   test('un analyste voit les indicateurs', async ({ client, assert }) => {
     const analyst = await withAdminKpis(await UserFactory.apply('platformAnalyst').create())
-    const response = await client.get('/fr/admin').withInertia().loginAs(analyst)
+    const response = await client
+      .get('/fr/admin')
+      .withInertiaPartialReload('admin/dashboard', ALL_PROPS)
+      .loginAs(analyst)
 
     response.assertStatus(200)
     assert.isNotNull(response.inertiaProps.kpis)
+  })
+})
+
+test.group('Back-office — props différées (#348)', (group) => {
+  useDatabase(group, { seed: 'full' })
+
+  test("le premier rendu n'embarque aucun bloc lourd et les annonce par groupe", async ({
+    client,
+    assert,
+  }) => {
+    const admin = await UserFactory.apply('platformAdmin').create()
+
+    const first = await client.get('/fr/admin').withInertia().loginAs(admin)
+
+    first.assertInertiaComponent('admin/dashboard')
+    assert.isArray(first.inertiaProps.widgets)
+    ;['stats', 'queue', 'platform', 'kpis'].forEach((prop) =>
+      assert.isUndefined(first.inertiaProps[prop], prop)
+    )
+    assert.deepEqual(first.body().deferredProps, {
+      counters: ['stats'],
+      health: ['queue', 'platform'],
+      kpis: ['kpis'],
+    })
+  })
+
+  test('un rechargement partiel apporte un bloc isolé, sans recalculer les autres', async ({
+    client,
+    assert,
+  }) => {
+    const admin = await UserFactory.apply('platformAdmin').create()
+
+    const partial = await client
+      .get('/fr/admin')
+      .withInertiaPartialReload('admin/dashboard', ['stats'] as never[])
+      .loginAs(admin)
+
+    assert.isNotNull(partial.inertiaProps.stats)
+    assert.isUndefined(partial.inertiaProps.queue)
+    assert.isUndefined(partial.inertiaProps.platform)
+  })
+
+  test('un rôle sans droit KPI ne reçoit jamais les KPI, même demandés par rechargement partiel', async ({
+    client,
+    assert,
+  }) => {
+    const support = await UserFactory.apply('platformSupport').create()
+
+    const partial = await client
+      .get('/fr/admin?from=2026-01-01')
+      .withInertiaPartialReload('admin/dashboard', ['kpis', 'filters'] as never[])
+      .loginAs(support)
+
+    assert.isNull(partial.inertiaProps.kpis)
+    assert.isNull(partial.inertiaProps.filters)
+  })
+
+  test("un bloc différé en erreur est signalé sans empêcher les autres d'arriver", async ({
+    client,
+    assert,
+  }) => {
+    const admin = await UserFactory.apply('platformAdmin').create()
+    app.container.swap(AdminDashboardService, async () => {
+      const failing = {
+        stats: async () => {
+          throw new Error('compteurs indisponibles')
+        },
+      }
+      return failing as unknown as AdminDashboardService
+    })
+
+    try {
+      const partial = await client
+        .get('/fr/admin')
+        .withInertiaPartialReload('admin/dashboard', ['stats', 'platform'] as never[])
+        .loginAs(admin)
+
+      partial.assertStatus(200)
+      assert.isUndefined(partial.inertiaProps.stats)
+      assert.isNotNull(partial.inertiaProps.platform)
+      assert.deepEqual(partial.body().rescuedProps, ['stats'])
+    } finally {
+      app.container.restore(AdminDashboardService)
+    }
   })
 })

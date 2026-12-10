@@ -323,8 +323,14 @@ test.group('Queue — administration', (group) => {
     const admin = await UserFactory.apply('platformAdmin').create()
     const analyst = await UserFactory.apply('platformAnalyst').create()
 
-    const asAdmin = await client.get('/fr/admin').withInertia().loginAs(admin)
-    const asAnalyst = await client.get('/fr/admin').withInertia().loginAs(analyst)
+    const asAdmin = await client
+      .get('/fr/admin')
+      .withInertiaPartialReload('admin/dashboard', ['queue'] as never[])
+      .loginAs(admin)
+    const asAnalyst = await client
+      .get('/fr/admin')
+      .withInertiaPartialReload('admin/dashboard', ['queue'] as never[])
+      .loginAs(analyst)
 
     assert.isTrue((asAdmin.inertiaProps.queue as { ok: boolean }).ok)
     assert.isNull(asAnalyst.inertiaProps.queue)

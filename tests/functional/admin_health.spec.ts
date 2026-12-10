@@ -252,8 +252,14 @@ test.group('Santé — écran d’administration', (group) => {
     const admin = await UserFactory.apply('platformAdmin').create()
     const support = await UserFactory.apply('platformSupport').create()
 
-    const asAdmin = await client.get('/fr/admin').withInertia().loginAs(admin)
-    const asSupport = await client.get('/fr/admin').withInertia().loginAs(support)
+    const asAdmin = await client
+      .get('/fr/admin')
+      .withInertiaPartialReload('admin/dashboard', ['platform'] as never[])
+      .loginAs(admin)
+    const asSupport = await client
+      .get('/fr/admin')
+      .withInertiaPartialReload('admin/dashboard', ['platform'] as never[])
+      .loginAs(support)
 
     assert.isNotNull(asAdmin.inertiaProps.platform)
     assert.isNull(asSupport.inertiaProps.platform)

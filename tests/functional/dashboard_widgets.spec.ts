@@ -124,7 +124,11 @@ test.group('Widgets — accueil du back-office', (group) => {
     response.assertStatus(302)
     assert.deepEqual(await savedWidgets(admin, 'admin'), widgets)
 
-    const page = await client.get('/fr/admin').withInertia().loginAs(admin)
+    // Blocs lourds différés (#348) : demandés par rechargement partiel.
+    const page = await client
+      .get('/fr/admin')
+      .withInertiaPartialReload('admin/dashboard', ['widgets', 'kpis', 'platform'] as never[])
+      .loginAs(admin)
     assert.deepEqual(page.inertiaProps.widgets, widgets)
     assert.isNotNull(page.inertiaProps.kpis)
     assert.isNull(page.inertiaProps.platform)

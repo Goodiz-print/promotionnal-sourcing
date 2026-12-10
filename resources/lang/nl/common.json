@@ -41,6 +41,10 @@
     "supplierContacts": "Verkoopteam",
     "loading": "Pagina wordt geladen…"
   },
+  "deferred": {
+    "loading": "Gegevens worden geladen…",
+    "error": "Deze gegevens konden niet worden geladen. Laad de pagina opnieuw om het nog eens te proberen."
+  },
   "language": {
     "label": "Taal",
     "fr": "Français",
