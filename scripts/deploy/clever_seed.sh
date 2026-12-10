@@ -69,6 +69,7 @@ fi
 commands+=(
   'node ace db:seed --files=database/seeders/staging_account_seeder'
   'node ace search:reindex'
+  'node ace search:reindex-admin'
 )
 
 exec "$(dirname "$0")/clever_exec.sh" --app "$app" --image "$image" --require-url staging --keep-going \

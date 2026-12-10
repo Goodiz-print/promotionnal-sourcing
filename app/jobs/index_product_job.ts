@@ -1,8 +1,10 @@
+import { inject } from '@adonisjs/core'
 import { Job } from '@adonisjs/queue'
 import type { JobOptions } from '@adonisjs/queue/types'
 import { QUEUES } from '#shared/types/queue'
 import logger from '@adonisjs/core/services/logger'
 import app from '@adonisjs/core/services/app'
+import AdminProductIndexService from '#services/admin_product_index_service'
 
 interface IndexProductPayload {
   productId: number
@@ -22,7 +24,12 @@ interface IndexProductPayload {
  * boot** (`loadJobs`) — évaluer un modèle Lucid à ce stade casse le service
  * `hash`. Le service est donc importé et résolu dans `execute()`, comme
  * `ExpireRfqsJob`. Voir la règle DI de `CLAUDE.md`.
+ *
+ * Le même passage aligne l'index du back-office (#340, `AdminProductIndexService`,
+ * qui n'importe aucun modèle : injecté par le constructeur), qui garde aussi les
+ * produits non publiés.
  */
+@inject()
 export default class IndexProductJob extends Job<IndexProductPayload> {
   static options: JobOptions = {
     queue: QUEUES.default,
@@ -31,13 +38,20 @@ export default class IndexProductJob extends Job<IndexProductPayload> {
     maxRetries: 5,
   }
 
+  constructor(private admin: AdminProductIndexService) {
+    super()
+  }
+
   async execute() {
+    // Index admin d'abord : sans embedder, il ne dépend d'aucune API d'embeddings.
+    const admin = this.admin.enabled ? await this.admin.sync([this.payload.productId]) : null
+
     const { default: ProductIndexService } = await import('#services/product_index_service')
     const index = await app.container.make(ProductIndexService)
     if (!index.enabled) return
 
     const result = await index.sync([this.payload.productId])
-    logger.info({ productId: this.payload.productId, ...result }, 'product indexed')
+    logger.info({ productId: this.payload.productId, ...result, admin }, 'product indexed')
   }
 
   async failed(error: Error) {

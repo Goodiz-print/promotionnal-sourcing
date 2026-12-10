@@ -34,7 +34,10 @@ export type AdminProductQualityFilter = (typeof ADMIN_PRODUCT_QUALITY_FILTERS)[n
 
 /** Filtres de la liste des produits (query string, tous optionnels). */
 export type AdminProductIndexFilters = {
-  /** Recherche partielle sur nom traduit, slug, SKU de variante ou nom d'organisation. `null` = aucune. */
+  /**
+   * Recherche sur nom traduit, slug, références, SKU de variante (index admin
+   * Meilisearch, repli `ILIKE`) ou nom d'organisation (PostgreSQL). `null` = aucune.
+   */
   search: string | null
   /** ID du fournisseur (organisation). `null` = tous. */
   supplierId: number | null
@@ -164,3 +167,51 @@ export const ADMIN_PRODUCT_ACTIONS = [
 ] as const
 
 export type AdminProductAction = (typeof ADMIN_PRODUCT_ACTIONS)[number]
+
+/**
+ * Nombre maximal d'identifiants qu'une recherche du back-office demande à
+ * l'index admin (#340). La liste est ensuite filtrée, triée par date et paginée
+ * par PostgreSQL : au-delà de ce plafond, les correspondances les moins
+ * pertinentes sont ignorées. Sert aussi de `pagination.maxTotalHits` de l'index.
+ */
+export const ADMIN_PRODUCT_SEARCH_MAX_HITS = 5000
+
+/**
+ * Document de l'index de recherche du back-office (#340) : **tous** les
+ * produits (inactifs, rejetés, archivés, fiche sans organisation ou
+ * organisation archivée compris), réduits aux champs propres au produit. Le nom
+ * d'organisation n'y figure pas : il est cherché dans PostgreSQL (table
+ * `organizations`, petite), si bien qu'un renommage ne demande aucune
+ * réindexation. Pas de vecteur : la recherche admin est par mots-clés seuls.
+ */
+export interface AdminProductSearchDocument {
+  id: number
+  slug: string
+  reference: string
+  supplierReference: string
+  /** Noms traduits, toutes langues confondues, dédoublonnés. */
+  names: string[]
+  /** Références (SKU) de toutes les variantes, actives ou non. */
+  skus: string[]
+}
+
+/** Ligne `products` lue pour l'index admin. */
+export interface AdminProductSearchRow {
+  id: number
+  slug: string
+  reference: string
+  supplier_reference: string
+}
+
+/** Ligne fille d'un produit (`product_translations.name`, `product_variants.sku`). */
+export interface AdminProductSearchChildRow {
+  product_id: number
+  value: string | null
+}
+
+/** Lignes lues en base pour construire les documents admin d'un lot de produits. */
+export interface AdminProductSearchRows {
+  products: readonly AdminProductSearchRow[]
+  names: readonly AdminProductSearchChildRow[]
+  skus: readonly AdminProductSearchChildRow[]
+}

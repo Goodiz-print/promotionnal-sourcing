@@ -136,6 +136,7 @@ Moteur de recherche hybride, distinct de l'application web. Hébergement : **Mei
 - Sonde : `GET /health` sur le port du moteur.
 - **Modèle d'embeddings (défaut `huggingface`)** : Meilisearch télécharge le modèle (~1 Go pour `multilingual-e5-base`) depuis Hugging Face au premier usage, puis le garde sur son volume — l'instance doit pouvoir joindre Hugging Face en sortie et garder ses données entre redéploiements, sinon le modèle est retéléchargé. Il calcule aussi les vecteurs sur son CPU : prévoir plus que l'instance Docker M (4 Go), à dimensionner par la mesure (`node ace search:reindex`, puis `search:evaluate`). Un provider API (`AI_PROVIDER=mistral`) évite ce dimensionnement, au prix d'une clé et d'un coût par token.
 - Source de vérité : PostgreSQL. Un index corrompu ou perdu se reconstruit par réindexation complète (commande dédiée, rejouable), sans perte de données.
+- Deux index par environnement : `products_<NODE_ENV>` (catalogue public, `search:reindex`) et `admin_products_<NODE_ENV>` (recherche produit du back-office, #340, `search:reindex-admin`, sans vecteurs : quelques secondes). Tant que l'index admin n'existe pas, la recherche du back-office reste servie par PostgreSQL.
 - Les mises à jour de version Meilisearch passent par une réindexation si la release l'exige : la noter dans le changelog.
 
 #### Dimensionnement de l'instance Meilisearch
@@ -309,7 +310,7 @@ Le référentiel (rôles, catégories…) arrive déjà avec chaque déploiement
 1. `node ace db:seed --files=database/seeders/main_seeder` : référentiel, catalogue fictif, comptes de démo (sauf si l'input `demo` est décoché). Sans `--files`, `db:seed` exécuterait chaque seeder isolément, dans le désordre ;
 2. `node ace supplier:import all --full --force` : catalogues réels (input `catalogue` : `full`, `limit:200` ou `none`) ;
 3. `node ace db:seed --files=database/seeders/staging_account_seeder` : comptes de test ;
-4. `node ace search:reindex` : sans effet si `MEILISEARCH_HOST` est absent.
+4. `node ace search:reindex` puis `node ace search:reindex-admin` (index de recherche du back-office, #340) : sans effet si `MEILISEARCH_HOST` est absent.
 
 Un import en échec n'arrête pas les étapes suivantes, mais le run finit en échec. Tout est relançable, sans doublon. Le script refuse une application dont l'`APP_URL` ne contient pas `staging`.
 

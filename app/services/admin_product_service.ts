@@ -1,15 +1,18 @@
+import { inject } from '@adonisjs/core'
 import db from '@adonisjs/lucid/services/db'
 import Product from '#models/product'
 import Category from '#models/category'
 import ModerationDecisionRecord from '#models/moderation_decision'
 import ProductImageTransformer from '#transformers/product_image_transformer'
+import AdminProductIndexService from '#services/admin_product_index_service'
 import { AdminProductNotFoundException } from '#exceptions/admin_product_errors'
 import { currentStatusSql, latestDecisionIsRejectedSql } from '#shared/helpers/moderation'
 import { orderCategoriesAsTree } from '#shared/helpers/category_tree'
 import { productQualityFilterSql } from '#shared/helpers/product_quality'
 import { resolveTranslation } from '#shared/helpers/translations'
+import { escapeLikePattern } from '#shared/helpers/slug'
 import { CONTENT_LOCALES } from '#shared/types/i18n'
-import type { ModelPaginatorContract } from '@adonisjs/lucid/types/model'
+import type { ModelPaginatorContract, ModelQueryBuilderContract } from '@adonisjs/lucid/types/model'
 import type {
   AdminProductIndexFilters,
   AdminProductCategoryOption,
@@ -58,11 +61,14 @@ const FALLBACK_LOCALE = 'fr'
  * Consultation des produits par l'équipe plateforme : tous les produits,
  * y compris inactifs, archivés ou masqués.
  */
+@inject()
 export default class AdminProductService {
+  constructor(private searchIndex: AdminProductIndexService) {}
+
   /**
    * Liste paginée, filtrable par fournisseur, catégorie, visibilité, qualité,
    * avec recherche sur nom traduit, slug, référence interne ou fournisseur, SKU
-   * de variante ou nom d'organisation.
+   * de variante ou nom d'organisation (voir `applySearch`).
    * Les plus récents d'abord.
    */
   async list(
@@ -76,21 +82,7 @@ export default class AdminProductService {
       .withCount('variants', (q) => q.as('variants_count'))
       .withCount('images', (q) => q.as('images_count'))
 
-    // Recherche sur nom traduit, slug, références, SKU de variante ou nom d'organisation
-    if (search) {
-      const pattern = `%${escapeLike(search)}%`
-      query = query.where((sub) =>
-        sub
-          .whereILike('slug', pattern)
-          .orWhereILike('reference', pattern)
-          .orWhereILike('supplierReference', pattern)
-          .orWhereHas('translations', (t) => t.whereILike('name', pattern))
-          .orWhereHas('variants', (v) => v.whereILike('sku', pattern))
-          .orWhereHas('supplier', (s) =>
-            s.whereHas('organization', (o) => o.whereILike('name', pattern))
-          )
-      )
-    }
+    if (search) await this.applySearch(query, search)
 
     // Filtre par fournisseur (organisation)
     if (supplierId) {
@@ -162,6 +154,47 @@ export default class AdminProductService {
     const names = await this.productNames(productIds, locale)
 
     return { paginator, names }
+  }
+
+  /**
+   * Restreint la liste aux produits qui correspondent à `search` (#340) :
+   *
+   * - **champs du produit** (slug, références, noms traduits, SKU) : index
+   *   admin Meilisearch, qui renvoie des identifiants ; filtres, tri par date et
+   *   pagination restent faits par PostgreSQL, sur ces identifiants ;
+   * - **nom d'organisation** : `ILIKE` sur `organizations` (petite table), puis
+   *   les produits de leurs fiches par `products.supplier_id` (indexé) — un
+   *   renommage ne demande ainsi aucune réindexation.
+   *
+   * Index indisponible (recherche désactivée, moteur injoignable, index pas
+   * encore construit) : repli sur les `ILIKE` d'origine, plus lents mais
+   * équivalents.
+   */
+  private async applySearch(query: ModelQueryBuilderContract<typeof Product>, search: string) {
+    const pattern = `%${escapeLikePattern(search)}%`
+    const organizationSuppliers = db
+      .from('suppliers')
+      .join('organizations', 'organizations.id', 'suppliers.organization_id')
+      .whereILike('organizations.name', pattern)
+      .select('suppliers.id')
+
+    const ids = await this.searchIndex.matchingIds(search)
+    if (ids === null) {
+      query.where((sub) =>
+        sub
+          .whereILike('slug', pattern)
+          .orWhereILike('reference', pattern)
+          .orWhereILike('supplierReference', pattern)
+          .orWhereHas('translations', (t) => t.whereILike('name', pattern))
+          .orWhereHas('variants', (v) => v.whereILike('sku', pattern))
+          .orWhereIn('supplierId', organizationSuppliers)
+      )
+      return
+    }
+
+    query.where((sub) =>
+      sub.whereIn('products.id', ids).orWhereIn('supplierId', organizationSuppliers)
+    )
   }
 
   /**
@@ -486,12 +519,4 @@ export default class AdminProductService {
     }
     return names
   }
-}
-
-/**
- * Neutralise les jokers `%` et `_` (et l'échappement) d'une saisie utilisateur
- * avant de l'insérer dans un motif `ILIKE`.
- */
-function escapeLike(value: string): string {
-  return value.replace(/[\\%_]/g, (char) => `\\${char}`)
 }

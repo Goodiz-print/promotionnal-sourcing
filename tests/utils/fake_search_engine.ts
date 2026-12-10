@@ -1,6 +1,8 @@
 import app from '@adonisjs/core/services/app'
 import searchConfig from '#config/search'
 import SearchEngine from '#services/search/search_engine'
+import AdminProductSearchEngine from '#services/search/admin_product_search_engine'
+import FakeAdminProductSearchEngine from '#tests/utils/fake_admin_product_search_engine'
 import type { SearchEngineInfo } from '#shared/types/admin_search'
 import type {
   FacetDistribution,
@@ -103,6 +105,8 @@ export default class FakeSearchEngine extends SearchEngine {
 /** État à restaurer après un test qui bascule le moteur. */
 export interface FakeEngineHandle {
   engine: FakeSearchEngine
+  /** Index du back-office (#340), basculé avec l'index public. */
+  admin: FakeAdminProductSearchEngine
   restore(): void
 }
 
@@ -113,16 +117,21 @@ export interface FakeEngineHandle {
 export function installFakeEngine(enabled = true): FakeEngineHandle {
   const engine = new FakeSearchEngine()
   engine.enabled = enabled
+  const admin = new FakeAdminProductSearchEngine()
+  admin.enabled = enabled
   const previous = { enabled: searchConfig.enabled, batchSize: searchConfig.batchSize }
   searchConfig.enabled = enabled
   app.container.swap(SearchEngine, () => engine)
+  app.container.swap(AdminProductSearchEngine, () => admin)
 
   return {
     engine,
+    admin,
     restore() {
       searchConfig.enabled = previous.enabled
       searchConfig.batchSize = previous.batchSize
       app.container.restore(SearchEngine)
+      app.container.restore(AdminProductSearchEngine)
     },
   }
 }

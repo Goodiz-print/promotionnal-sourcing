@@ -16,7 +16,7 @@ Moteur de recherche hybride (mots-clés + vecteurs) des produits, décidé par l
 | `MEILISEARCH_HOST`    | URL de l'instance (ex. `http://localhost:7700`). Absente = indexation désactivée.       |
 | `MEILISEARCH_API_KEY` | Clé autorisant l'écriture dans l'index (clé master ou clé dédiée). Jamais dans l'image. |
 
-`config/search.ts` : `index` = `products_<NODE_ENV>` (un Meilisearch partagé entre environnements ne mélange pas leurs fiches), `batchSize` (500), `taskTimeoutMs`. Instance locale : `docker compose up -d` (voir `docs/deploiement.md`).
+`config/search.ts` : `index` = `products_<NODE_ENV>` (un Meilisearch partagé entre environnements ne mélange pas leurs fiches), `adminIndex` = `admin_products_<NODE_ENV>` (recherche du back-office, voir « Recherche produit du back-office »), `batchSize` (500), `taskTimeoutMs`. Instance locale : `docker compose up -d` (voir `docs/deploiement.md`).
 
 ## Document d'index (`ProductSearchDocument`)
 
@@ -273,6 +273,8 @@ multi-devises : hors périmètre.
 | Archivage d'une organisation (`OrganizationService#archive`)               | `OrganizationCatalogueChanged` | `IndexOrganizationProductsJob` |
 | Rattachement / détachement d'une fiche (`AdminSupplierLinkService`, #231)  | — (appel direct après commit)  | `IndexSupplierProductsJob`     |
 
+`IndexProductJob` aligne aussi l'index du back-office (#340) : c'est le seul déclencheur dont il a besoin, ses documents ne portant que des champs du produit (voir « Recherche produit du back-office »).
+
 Les services émetteurs ne connaissent pas le moteur : ils émettent l'événement, `OnProductChanged` / `OnOrganizationCatalogueChanged` appellent `SearchSyncService`, qui met le job en queue (un échec de mise en queue est loggué sans être propagé : la base est à jour, la prochaine synchronisation ou `search:reindex` rattrape l'index). Les jobs importent `ProductIndexService` **dans `execute()`** (il charge le modèle `Product`) — voir la règle DI de `CLAUDE.md`.
 
 ## Réindexation complète
@@ -282,6 +284,20 @@ node ace search:reindex
 ```
 
 Parcourt tous les produits par identifiant croissant, par lots (mémoire bornée), écrit dans un index temporaire `<index>_next` puis l'**échange atomiquement** avec l'index actif (`swap-indexes`) et supprime l'ancien. Les recherches ne voient jamais un index à moitié rempli ; un échec en route laisse l'ancien index en place et la commande peut être relancée. À lancer au premier déploiement de Meilisearch, après une perte de l'index, ou après une montée de version qui l'exige.
+
+## Recherche produit du back-office (#340)
+
+La recherche de `/admin/products` (`AdminProductService#list`, paramètre `search`) ne fait plus de `ILIKE '%…%'` en `OR` sur `products`, `product_translations` et `product_variants` (parcours complet des trois tables, deux fois avec le `COUNT` de la pagination). Elle interroge un **index Meilisearch dédié**, séparé de l'index public pour qu'un produit non publié ne puisse jamais remonter au catalogue.
+
+- **Index** `admin_products_<NODE_ENV>` : **tous** les produits (inactifs, masqués, archivés, fiche sans organisation compris) ; seul un produit supprimé en sort. Document `AdminProductSearchDocument` : `id`, `slug`, `reference`, `supplierReference`, `names` (noms traduits, toutes langues, dédoublonnés), `skus` (toutes les variantes). Construit par `toAdminProductSearchDocuments` (`shared/helpers/admin_product_search.ts`) à partir de requêtes SQL directes (`AdminProductIndexService`, sans modèle Lucid : il est injecté dans `IndexProductJob`).
+- **Réglages** (`ADMIN_PRODUCT_INDEX_SETTINGS`) : cherchables `reference`, `supplierReference`, `skus`, `slug`, `names` (dans cet ordre de pertinence) ; **pas de tolérance aux fautes sur les identifiants** (`PS-0012` ne ramène pas `PS-0013`), tolérance conservée sur les noms ; **aucun embedder** ; `pagination.maxTotalHits` = `ADMIN_PRODUCT_SEARCH_MAX_HITS` (5000).
+- **Lecture** : `AdminProductIndexService#matchingIds` demande au moteur jusqu'à 5000 identifiants (`matchingStrategy: 'all'` : tous les mots exigés, comme le motif `ILIKE` d'une seule chaîne). La liste reste construite par PostgreSQL : `products.id IN (…)` combiné aux autres filtres (fournisseur, catégorie, visibilité, qualité), tri par date de création, pagination et `COUNT`. Au-delà de 5000 correspondances, les moins pertinentes sont ignorées.
+- **Nom d'organisation** : cherché dans PostgreSQL (`ILIKE` sur `organizations`, petite table), puis `products.supplier_id IN (fiches de ces organisations)`, en `OR` avec les identifiants du moteur. Il n'est donc pas dans le document : un renommage, un rattachement ou un détachement de fiche ne demandent aucune réindexation admin.
+- **Repli** : recherche désactivée (pas de `MEILISEARCH_HOST`, `NullAdminProductSearchEngine` — dev, test, CI), moteur injoignable, ou index pas encore construit → `matchingIds` renvoie `null` (panne loggée en `warn`) et la liste refait les `ILIKE` d'origine (jokers échappés). Contrairement au catalogue public, la recherche admin ne tombe jamais.
+- **Écart de comportement** avec les `ILIKE` : la recherche est par mots (préfixe sur le dernier mot) et non par sous-chaîne ; un fragment pris au milieu d'un mot (`0012` dans `PS0012`) ne trouve plus rien. Les noms tolèrent les fautes de frappe. Les valeurs entières (référence, référence fournisseur, SKU, slug, nom, organisation) donnent au moins les résultats d'avant (vérifié contre un vrai Meilisearch, `tests/functional/search_reference.spec.ts`).
+- **Écritures** : `IndexProductJob` (`ProductChanged`, réindexation demandée depuis la fiche admin) réécrit le document puis aligne l'index public. **Tant que l'index admin n'existe pas, les écritures ciblées sont ignorées** : le premier produit modifié créerait sinon un index presque vide, que la recherche croirait complet.
+- **Construction** : `node ace search:reindex-admin` (`AdminProductIndexService#reindexAll`), par lots de `SEARCH_BATCH_SIZE`, dans `admin_products_<env>_next` réglé puis échangé avec l'index actif ; au premier passage, l'index temporaire est **renommé** (`swap-indexes` avec `rename`) : l'index actif n'existe jamais vide. Rapide (aucun vecteur), sûr à relancer. À lancer au déploiement de #340, après une perte de l'index ou un changement de ses réglages. Le seed du staging (`scripts/deploy/clever_seed.sh`) l'enchaîne après `search:reindex`.
+- **Interface** : inchangée. La recherche part à la validation du formulaire de filtres (bouton « Filtrer » ou Entrée), pas à chaque frappe : aucun `debounce` nécessaire.
 
 ## Fiches non rattachées (#240)
 
@@ -313,6 +329,7 @@ L'écran `/:locale/admin/search` (droit `search.manage`, admin seul) remplace le
 ## Architecture
 
 - `SearchEngine` (classe abstraite, jeton d'injection) → `MeilisearchEngine` ou `NullSearchEngine`, liés par `providers/search_provider.ts`.
+- `AdminProductSearchEngine` (index du back-office, #340) → `MeilisearchAdminProductEngine` ou `NullAdminProductSearchEngine`, liés par le même provider ; `AdminProductIndexService` (synchronisation, reconstruction, recherche).
 - `ProductIndexService` : construit les documents, `sync`, `syncOrganization`, `reindexAll`.
 - `SearchSyncService` : met les jobs en queue (no-op si désactivé).
 - L'index et ses réglages sont garantis une fois par processus, au premier envoi (`createIndex` si absent, `updateSettings` sinon — idempotent).
@@ -644,6 +661,7 @@ Une recherche attachée à une photo est journalisée avec la source `catalogue_
 - `tests/unit/product_origin_service.spec.ts` : dérivation `origin_zone` (France, Europe UE/EEE ou `madeInEurope`, autre, inconnue → `null`).
 - `tests/functional/product_identity_commercial.spec.ts` : persistance des champs d'identité/commercial/médias, dérivation et recalcul d'`origin_zone`, filtres provenance (OU) et « Nouveautés » du catalogue.
 - `tests/functional/search_events.spec.ts` : journal des recherches (#171) — catalogue (terme normalisé, modes sémantique / mots-clés / repli / indisponible, zéro résultat, filtres seuls, pagination et ouverture nue ignorées), annuaire, sélecteur RFQ, file indisponible sans effet sur la recherche, dédoublonnage, pseudonymisation et purge.
+- Recherche du back-office (#340) : `tests/unit/{admin_product_search,meilisearch_admin_product_engine,search_engine_errors}.spec.ts` (documents, pilote contre un `fetch` simulé — `tests/utils/meilisearch_stub.ts`, partagé avec `meilisearch_engine.spec.ts` —, réglages, renommage au premier passage) ; `tests/functional/admin_product_search.spec.ts` (synchronisation, job, commande, liste par les identifiants du moteur, filtres, organisation, repli `ILIKE`, route) avec `FakeAdminProductSearchEngine`, installé par `installFakeEngine` avec le moteur public ; groupe « Recherche admin » de `tests/functional/search_reference.spec.ts` contre un vrai Meilisearch (au moins les résultats `ILIKE`, pas de faute tolérée sur une référence).
 - `tests/unit/search_evaluation.spec.ts` : verdict, rappel, percentiles.
 - `tests/functional/search_reference.spec.ts` : le jeu de référence contre un vrai Meilisearch (job CI `test-search`).
 
