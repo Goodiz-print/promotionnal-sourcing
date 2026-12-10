@@ -126,8 +126,9 @@ organisation, validé par un admin, vaut cet accord.
   ou à ses responsables (#217).
 - **Publication** (#240) : une fiche sans organisation et ses produits ne sont
   pas publiés (catalogue, recherche, fiches publiques, index) —
-  `Supplier.fromLiveOrganization` / `Product.fromLiveOrganization` exigent une
-  organisation vivante. Rattacher publie (réindexation et traduction des
+  `Supplier.fromLiveOrganization` et la visibilité stockée des produits
+  (`products.is_publicly_visible`, #337, recalculée au rattachement et au
+  détachement) exigent une organisation vivante. Rattacher publie (réindexation et traduction des
   produits de la fiche), détacher retire. Le tableau de bord
   admin compte les « Fiches à rattacher » (`AdminSupplierLinkService#pendingCount`,
   même droit `organizations.manage`) et l'écran rappelle qu'elles ne sont pas

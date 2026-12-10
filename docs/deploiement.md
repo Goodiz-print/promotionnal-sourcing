@@ -121,6 +121,19 @@ curl -s -o /dev/null -D - -H 'Accept-Encoding: gzip, br' https://ps-staging.clev
 
 Les logs de build Clever ne sont pas recopiés dans GitHub Actions (`clever deploy --quiet`) : Clever passe les variables de l'application au build, et il n'est pas établi que ses logs ne les affichent pas. En cas d'échec, les lire dans la console Clever ou avec `clever logs --app <id>`.
 
+### Commandes à lancer une fois après un déploiement
+
+Certaines releases demandent une commande ponctuelle, **après** le redémarrage des applications (dans l'image déployée, avec les variables de l'application web) :
+
+```bash
+scripts/deploy/clever_exec.sh --app <app_id_web> --image <ref> -- '<commande>'
+```
+
+- **Visibilité publique stockée** (#337, migration `1794000000055`) : `node ace product:refresh-visibility`. La migration calcule `products.is_publicly_visible` avant le redémarrage, mais l'ancien code, qui tourne encore quelques minutes, ne maintient pas la colonne : un produit créé, modéré ou dépublié pendant cette fenêtre garderait une valeur périmée. La commande recalcule tout le catalogue par lots, n'écrit que les valeurs périmées et réindexe les produits corrigés. Idempotente : la relancer ne change rien. Elle sert aussi de filet de sécurité après une écriture SQL à la main dans `products`, `suppliers`, `organizations` ou `moderation_decisions`.
+- **Recherche produit admin** (#340) : `node ace search:reindex-admin`. Construit l'index Meilisearch du back-office ; d'ici là, la recherche reste servie par PostgreSQL.
+
+Sur le staging, `clever_seed.sh` les enchaîne aussi (voir « Données du staging »).
+
 ### Dictionnaires hunspell (#84)
 
 Installés dans `/usr/share/hunspell` : bg, bs, cs, hr, is, lv, pl, sk, sl, uk (`hunspell-xx`) et et (`myspell-et`). **Non disponibles dans Debian bookworm : mk, mt, sq** (repli `simple`).
@@ -312,7 +325,8 @@ Le référentiel (rôles, catégories…) arrive déjà avec chaque déploiement
 1. `node ace db:seed --files=database/seeders/main_seeder` : référentiel, catalogue fictif, comptes de démo (sauf si l'input `demo` est décoché). Sans `--files`, `db:seed` exécuterait chaque seeder isolément, dans le désordre ;
 2. `node ace supplier:import all --full --force` : catalogues réels (input `catalogue` : `full`, `limit:200` ou `none`) ;
 3. `node ace db:seed --files=database/seeders/staging_account_seeder` : comptes de test ;
-4. `node ace search:reindex` puis `node ace search:reindex-admin` (index de recherche du back-office, #340) : sans effet si `MEILISEARCH_HOST` est absent.
+4. `node ace product:refresh-visibility` : recalcul de la visibilité publique stockée des produits (#337), filet de sécurité avant la réindexation ;
+5. `node ace search:reindex` puis `node ace search:reindex-admin` (index de recherche du back-office, #340) : sans effet si `MEILISEARCH_HOST` est absent.
 
 Un import en échec n'arrête pas les étapes suivantes, mais le run finit en échec. Tout est relançable, sans doublon. Le script refuse une application dont l'`APP_URL` ne contient pas `staging`.
 

@@ -140,7 +140,9 @@ test.group('Recherche — zéro résultat (ProductSearchService)', (group) => {
     assert,
   }) => {
     const [bleu, rouge, sac] = await ids('crayon-hb-bleu', 'crayon-hb-rouge', 'sac-coton-bleu')
-    await Product.query().where('id', rouge).update({ isActive: false })
+    // Par le modèle : la visibilité publique stockée suit (#337).
+    const retired = await Product.findOrFail(rouge)
+    await retired.merge({ isActive: false }).save()
     handle.engine.hits = { ids: [bleu, rouge, sac], total: 3 }
     const search = await service()
 

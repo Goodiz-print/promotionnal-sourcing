@@ -442,11 +442,6 @@ export default class ProductSearchService {
 
   /** Mêmes règles de visibilité que la fiche publique (`findBySlug`). */
   private visible() {
-    return Product.query()
-      .where('isActive', true)
-      .withScopes((scopes) => {
-        scopes.fromLiveOrganization()
-        scopes.notRejected()
-      })
+    return Product.query().withScopes((scopes) => scopes.publiclyVisible())
   }
 }

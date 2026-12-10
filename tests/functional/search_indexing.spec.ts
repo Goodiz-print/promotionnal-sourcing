@@ -376,12 +376,7 @@ test.group('Recherche — documents d’index', (group) => {
       status: 'rejected',
       decidedBy: reviewer,
     })
-    const visible = await Product.query()
-      .where('isActive', true)
-      .withScopes((scopes) => {
-        scopes.fromLiveOrganization()
-        scopes.notRejected()
-      })
+    const visible = await Product.query().withScopes((scopes) => scopes.publiclyVisible())
 
     const index = await service()
     const count = await index.reindexAll()

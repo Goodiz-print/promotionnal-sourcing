@@ -1,15 +1,40 @@
-import { belongsTo, hasMany, scope } from '@adonisjs/lucid/orm'
+import { afterUpdate, beforeUpdate, belongsTo, hasMany, scope } from '@adonisjs/lucid/orm'
 import type { BelongsTo, HasMany } from '@adonisjs/lucid/types/relations'
+import app from '@adonisjs/core/services/app'
 import { SupplierSchema } from '#database/schema'
 import { latestDecisionIsRejectedSql } from '#shared/helpers/moderation'
 import Organization from '#models/organization'
 import Product from '#models/product'
 import SupplierTranslation from '#models/supplier_translation'
 import User from '#models/user'
+import ProductVisibilityService from '#services/product_visibility_service'
 import type { ModelQueryBuilderContract } from '@adonisjs/lucid/types/model'
+
+/**
+ * Fiches dont l'organisation change pendant l'écriture en cours : `$dirty` est
+ * vidé avant `afterUpdate`, on le relève donc en `beforeUpdate`.
+ */
+const organizationChanged = new WeakSet<Supplier>()
 
 export default class Supplier extends SupplierSchema {
   static table = 'suppliers'
+
+  @beforeUpdate()
+  static markOrganizationChange(supplier: Supplier) {
+    if ('organizationId' in supplier.$dirty) organizationChanged.add(supplier)
+  }
+
+  /**
+   * Rattachement ou détachement (#231) : la visibilité publique stockée des
+   * produits de la fiche (#337) est recalculée dans la même transaction, une
+   * fois la nouvelle organisation écrite.
+   */
+  @afterUpdate()
+  static async refreshProductVisibility(supplier: Supplier) {
+    if (!organizationChanged.delete(supplier)) return
+    const visibility = await app.container.make(ProductVisibilityService)
+    await visibility.refreshSupplier(supplier.id, supplier.$trx)
+  }
 
   /**
    * Fiches **publiées** : rattachées à une organisation ni archivée ni rejetée

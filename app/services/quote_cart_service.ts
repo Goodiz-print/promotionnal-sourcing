@@ -268,11 +268,7 @@ export default class QuoteCartService {
   private publishedItemsOf(user: User, organization: Organization) {
     return this.itemsOf(user, organization).whereHas('product', (product) =>
       product
-        .where('isActive', true)
-        .withScopes((scopes) => {
-          scopes.fromLiveOrganization()
-          scopes.notRejected()
-        })
+        .withScopes((scopes) => scopes.publiclyVisible())
         .whereHas('supplier', (supplier) =>
           supplier.whereHas('organization', (org) =>
             org.whereIn('organizationType', SUPPLIER_ORGANIZATION_TYPES)

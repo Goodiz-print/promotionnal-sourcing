@@ -312,7 +312,8 @@ test.group('RFQ en un clic — sélecteur de produit', (group) => {
   test('les produits inactifs ne sont pas proposés', async ({ client, assert }) => {
     const { owner } = await buyerWithOwner()
     handle.engine.hits = { ids: await slugIds('crayon-hb-bleu'), total: 1 }
-    await Product.query().update({ isActive: false })
+    // Mise à jour de masse, sans hook : la visibilité stockée s'écrit avec (#337).
+    await Product.query().update({ isActive: false, isPubliclyVisible: false })
 
     const response = await lookup(client, owner, 'crayon')
 
