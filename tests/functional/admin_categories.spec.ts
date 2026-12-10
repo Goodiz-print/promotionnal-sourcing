@@ -12,6 +12,7 @@ import CategoryTranslation from '#models/category_translation'
 import SearchSyncService from '#services/search_sync_service'
 import { createMember, joinOrganization } from '#tests/utils/organizations'
 import { useDatabase } from '#tests/utils/setup'
+import { warmReferenceCache } from '#tests/utils/reference_data'
 import type { RoleSlug } from '#shared/types/role'
 
 /**
@@ -111,6 +112,7 @@ test.group('Administration des catégories — CRUD + ACL', (group) => {
   test('création d’une catégorie avec ses traductions', async ({ client, assert }) => {
     const admin = await platformAdmin()
 
+    const cache = await warmReferenceCache(['categories', 'availableCategories'])
     const response = await client
       .post('/fr/admin/categories')
       .withInertia()
@@ -135,6 +137,8 @@ test.group('Administration des catégories — CRUD + ACL', (group) => {
       .where('locale', 'fr')
       .firstOrFail()
     assert.equal(fr.name, 'Vêtements')
+    assert.isFalse(cache.has('categories'), 'cache des données de référence invalidé')
+    assert.isFalse(cache.has('availableCategories'), 'cache des données de référence invalidé')
   })
 
   test('le slug doit être unique', async ({ client, assert }) => {
@@ -159,6 +163,7 @@ test.group('Administration des catégories — CRUD + ACL', (group) => {
     const stylo = await Category.findByOrFail('slug', 'stylo')
     const crayon = await Category.findByOrFail('slug', 'crayon')
 
+    const cache = await warmReferenceCache(['categories', 'availableCategories'])
     const response = await client
       .patch(`/fr/admin/categories/${stylo.id}`)
       .withInertia()
@@ -183,12 +188,15 @@ test.group('Administration des catégories — CRUD + ACL', (group) => {
       .where('locale', 'fr')
       .firstOrFail()
     assert.equal(fr.name, 'Stylo bille')
+    assert.isFalse(cache.has('categories'), 'cache des données de référence invalidé')
+    assert.isFalse(cache.has('availableCategories'), 'cache des données de référence invalidé')
   })
 
   test('la suppression d’une catégorie feuille réussit', async ({ client, assert }) => {
     const admin = await platformAdmin()
     const sac = await Category.findByOrFail('slug', 'sac')
 
+    const cache = await warmReferenceCache(['categories', 'availableCategories'])
     const response = await client
       .delete(`/fr/admin/categories/${sac.id}`)
       .redirects(0)
@@ -197,6 +205,8 @@ test.group('Administration des catégories — CRUD + ACL', (group) => {
 
     response.assertStatus(302)
     assert.isNull(await Category.find(sac.id))
+    assert.isFalse(cache.has('categories'), 'cache des données de référence invalidé')
+    assert.isFalse(cache.has('availableCategories'), 'cache des données de référence invalidé')
   })
 
   test('la suppression est bloquée si la catégorie a des sous-catégories', async ({
@@ -320,6 +330,7 @@ test.group('Administration des catégories — réordonnancement', (group) => {
     const admin = await platformAdmin()
     const { a, b } = await threeRoots()
 
+    const cache = await warmReferenceCache(['categories', 'availableCategories'])
     const response = await client
       .patch(`/fr/admin/categories/${a.id}/move`)
       .json({ direction: 'down' })
@@ -335,6 +346,7 @@ test.group('Administration des catégories — réordonnancement', (group) => {
     const audit = await AdminAuditLog.query().where('action', 'category.reordered')
     assert.lengthOf(audit, 1)
     assert.equal(audit[0].targetId, a.id)
+    assert.isFalse(cache.has('categories'), 'ordre des catégories rechargé')
   })
 
   test('monter la première catégorie est sans effet (aucun audit)', async ({ client, assert }) => {

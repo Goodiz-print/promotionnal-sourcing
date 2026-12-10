@@ -16,6 +16,7 @@ import TranslationQueueService from '#services/translation_queue_service'
 import SearchSyncService from '#services/search_sync_service'
 import { createMember } from '#tests/utils/organizations'
 import { useDatabase } from '#tests/utils/setup'
+import { warmReferenceCache } from '#tests/utils/reference_data'
 import type { RoleSlug } from '#shared/types/role'
 
 /**
@@ -105,6 +106,7 @@ test.group('Administration des certifications - CRUD', (group) => {
   test("creation d'une certification avec ses traductions", async ({ client, assert }) => {
     const admin = await platformAdmin()
 
+    const cache = await warmReferenceCache(['certifications'])
     const response = await client
       .post('/fr/admin/certifications')
       .withInertia()
@@ -127,6 +129,7 @@ test.group('Administration des certifications - CRUD', (group) => {
       .firstOrFail()
     assert.equal(fr.name, 'OEKO-TEX 100')
     assert.isFalse(fr.isAuto)
+    assert.isFalse(cache.has('certifications'), 'cache des données de référence invalidé')
   })
 
   test('le slug doit etre unique', async ({ client, assert }) => {
@@ -158,6 +161,7 @@ test.group('Administration des certifications - CRUD', (group) => {
       name: 'Original',
     }).create()
 
+    const cache = await warmReferenceCache(['certifications'])
     const response = await client
       .patch(`/fr/admin/certifications/${cert.id}`)
       .withInertia()
@@ -179,6 +183,7 @@ test.group('Administration des certifications - CRUD', (group) => {
       .where('locale', 'fr')
       .firstOrFail()
     assert.equal(fr.name, 'Mis a jour')
+    assert.isFalse(cache.has('certifications'), 'cache des données de référence invalidé')
   })
 
   test("suppression d'une certification non utilisee", async ({ client, assert }) => {
@@ -186,6 +191,7 @@ test.group('Administration des certifications - CRUD', (group) => {
     const cert = await CertificationFactory.create()
     await CertificationTranslationFactory.merge({ certificationId: cert.id, locale: 'fr' }).create()
 
+    const cache = await warmReferenceCache(['certifications'])
     const response = await client
       .delete(`/fr/admin/certifications/${cert.id}`)
       .withInertia()
@@ -194,6 +200,7 @@ test.group('Administration des certifications - CRUD', (group) => {
 
     response.assertStatus(200)
     assert.isNull(await Certification.find(cert.id))
+    assert.isFalse(cache.has('certifications'), 'cache des données de référence invalidé')
   })
 })
 

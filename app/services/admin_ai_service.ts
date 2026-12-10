@@ -5,6 +5,7 @@ import aiConfig from '#config/ai'
 import ProductChanged from '#events/product_changed'
 import TranslationBackfillJob from '#jobs/translation_backfill_job'
 import AdminAuditService from '#services/admin_audit_service'
+import ReferenceDataService from '#services/reference_data_service'
 import { AdminTranslationNotFoundException } from '#exceptions/admin_errors'
 import {
   AI_BACKFILL_COOLDOWN_MINUTES,
@@ -26,6 +27,7 @@ import {
   type TranslatableEntity,
 } from '#shared/types/ai'
 import { estimateLlmCost } from '#shared/helpers/llm'
+import { referenceKindsOf } from '#shared/helpers/reference_data'
 import type { AdminActionContext } from '#shared/types/admin_audit'
 import { TRANSLATION_LOCALES } from '#shared/types/i18n'
 import type { Paginated } from '#shared/types/pagination'
@@ -49,7 +51,10 @@ const num = (value: unknown): number => Number(value ?? 0)
  */
 @inject()
 export default class AdminAiService {
-  constructor(private audit: AdminAuditService) {}
+  constructor(
+    private audit: AdminAuditService,
+    private referenceData: ReferenceDataService
+  ) {}
 
   async overview(): Promise<AdminAiOverview> {
     const since = new Date(Date.now() - AI_OVERVIEW_DAYS * 86_400_000)
@@ -232,6 +237,9 @@ export default class AdminAiService {
       )
     })
 
+    // Traduction corrigée d'une donnée de référence : visible tout de suite sur
+    // ce process (cache des données de référence, #338).
+    this.referenceData.invalidate(...referenceKindsOf(entity))
     // La recherche indexe les noms et descriptions traduits : ré-indexation du produit.
     if (entity === 'product') await emitter.emit(ProductChanged, new ProductChanged(entityId))
     return true

@@ -211,6 +211,32 @@ vectorisation : `AI_EMBEDDINGS_ENABLED=false`, puis `node ace search:reindex`
 > recherche sémantique par embeddings, ranking `ts_rank`, tolérance typo `pg_trgm`
 > (désormais portés par Meilisearch, ADR 0002).
 
+## Cache des données de référence (#338)
+
+Catégories, attributs, valeurs d'attribut, labels de conformité (certifications) et techniques de marquage ne changent que par l'admin. Ils sont lus depuis un cache mémoire au lieu d'être rechargés à chaque page.
+
+- **Service** : `ReferenceDataService` (`app/services/reference_data_service.ts`), au-dessus de `ReferenceDataCache` (`app/services/reference_data/reference_data_cache.ts`), un singleton par process lié dans `providers/reference_data_provider.ts`. Chaque jeu (`REFERENCE_DATA_KINDS`, `shared/types/reference_data.ts`) est chargé en une fois avec ses traductions de **toutes** les langues, indexé par identifiant (`Map`, ordre d'affichage : slug pour les certifications et les techniques). La locale est résolue au rendu par les transformers, avec les mêmes replis qu'avant (locale demandée, sinon langue source).
+- **Durée de vie** : 5 minutes (`REFERENCE_DATA_CACHE_TTL_MS`). Des lectures simultanées d'une entrée froide ne lancent qu'un chargement ; un chargement en échec n'est pas gardé.
+- **Fiche produit** : `ProductCatalogueService#findBySlug` ne précharge que les liens (lignes `product_attributes`, attributs des variantes, certifications, techniques des positions et de la grille de marquage). `ReferenceDataService#attachToProduct` y rattache catégorie, attributs, valeurs, labels et techniques depuis le cache. Les transformers lisent les relations comme avant : le rendu est identique. Un identifiant absent du cache (entité créée sur une autre instance depuis le chargement) force un rechargement du jeu, la fiche n'affiche donc jamais de lien vide.
+- **Catalogue** : facettes certifications et marquages (`CatalogueCertificationFacetService`, `CatalogueMarkingFacetService`), libellés des pastilles de filtres actifs (`SearchReferenceService#labels`, via `labelsById`, `shared/helpers/reference_data.ts`) et liste calculée des catégories ayant un produit actif (`availableCategories`, jeu `availableCategories`) sont servis par le cache. Un identifiant inconnu venu d'une URL est ignoré sans recharger le cache. Les noms de fournisseurs restent lus en base.
+- **Les instances sont partagées entre requêtes** : lecture seule. Ne jamais modifier un modèle renvoyé par le cache.
+
+### Invalidation
+
+Le cache est **local à chaque process** (web, worker) : une invalidation ne vide que le process qui sert l'écriture. Les autres instances voient le changement **au plus tard à l'expiration** de leur entrée (5 min).
+
+| Écriture                                                                                                                                                           | Jeux oubliés                                      |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------- |
+| Admin catégories : création, mise à jour, suppression, réordonnancement (`CategoryService`)                                                                        | `categories`, `availableCategories`               |
+| Admin attributs : création, mise à jour (`AttributeService`) ; suppression d'un attribut                                                                           | `attributes` (+ `attributeValues` en suppression) |
+| Admin valeurs d'attribut : création, mise à jour, suppression                                                                                                      | `attributeValues`                                 |
+| Admin certifications (`CertificationService`)                                                                                                                      | `certifications`                                  |
+| Admin techniques de marquage (`MarkingTechniqueService`)                                                                                                           | `markingTechniques`                               |
+| Admin IA : correction manuelle d'une traduction (`AdminAiService#correct`, table `referenceKindsOf`)                                                               | le jeu de l'entité corrigée                       |
+| Modération d'un produit ou d'une organisation, activation d'un produit, archivage d'une organisation (événements `ProductChanged`, `OrganizationCatalogueChanged`) | `availableCategories`                             |
+
+Les traductions automatiques écrites par le worker (`TranslationService`) n'invalident rien côté web : elles apparaissent à l'expiration du cache.
+
 ## Images produit (galerie + Cellar)
 
 Un produit porte une **galerie** d'images ordonnées, hébergées sur Cellar (voir [`storage.md`](storage.md)).
@@ -419,6 +445,7 @@ cf. [`storage.md`](storage.md)).
 | Validators         | `app/validators/{supplier,category,attribute,product}.ts`                                                    |
 | Types partagés     | `shared/types/{supplier,category,attribute,product}.ts`                                                      |
 | Helper traduction  | `shared/helpers/translations.ts`                                                                             |
+| Cache de référence | `app/services/reference_data_service.ts`, `shared/helpers/reference_data.ts`                                 |
 | Langues de contenu | `shared/types/i18n.ts` (`CONTENT_LOCALES`)                                                                   |
 | Règles de schéma   | `database/schema_rules.ts`                                                                                   |
 | Seeders            | `database/seeders/{supplier,category,attribute,product}_seeder.ts`                                           |

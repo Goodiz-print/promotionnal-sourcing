@@ -1,8 +1,8 @@
 import { pickCeilings } from '#shared/helpers/catalogue_filters'
 import { inject } from '@adonisjs/core'
 import logger from '@adonisjs/core/services/logger'
-import Certification from '#models/certification'
 import SearchEngine from '#services/search/search_engine'
+import ReferenceDataService from '#services/reference_data_service'
 import { newProductThreshold } from '#services/new_product_window'
 import CertificationTransformer from '#transformers/certification_transformer'
 import { DEFAULT_LOCALE, type Locale } from '#shared/types/i18n'
@@ -33,13 +33,18 @@ import type { CertificationFacetBarType, CertificationFacetType } from '#shared/
  */
 @inject()
 export default class CatalogueCertificationFacetService {
-  constructor(private engine: SearchEngine) {}
+  constructor(
+    private engine: SearchEngine,
+    private referenceData: ReferenceDataService
+  ) {}
 
   async forCatalogue(
     filters: ProductDirectoryFilters,
     locale: Locale = DEFAULT_LOCALE
   ): Promise<CertificationFacetBarType> {
-    const certifications = await Certification.query().preload('translations').orderBy('slug')
+    // Référentiel lu depuis le cache des données de référence (#338), trié par slug.
+    const byId = await this.referenceData.certifications()
+    const certifications = [...byId.values()]
     if (certifications.length === 0) return { certifications: [], hasCounts: false }
 
     const { distribution, hasCounts } = await this.distributionFor(filters)
