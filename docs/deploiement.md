@@ -121,6 +121,23 @@ curl -s -o /dev/null -D - -H 'Accept-Encoding: gzip, br' https://ps-staging.clev
 
 Les logs de build Clever ne sont pas recopiés dans GitHub Actions (`clever deploy --quiet`) : Clever passe les variables de l'application au build, et il n'est pas établi que ses logs ne les affichent pas. En cas d'échec, les lire dans la console Clever ou avec `clever logs --app <id>`.
 
+### Référentiel du catalogue
+
+Le seeder de référence, joué après les migrations, charge les attributs et les filtres par catégorie (`docs/catalogue-filters.md`). Deux variables optionnelles le règlent :
+
+| Variable                      | Production                | Staging |
+| ----------------------------- | ------------------------- | ------- |
+| `CATALOGUE_REFERENTIAL_SCOPE` | absente (`reviewed`)      | `all`   |
+| `CATALOGUE_REFERENTIAL_MODE`  | absente (`authoritative`) | absente |
+
+Le staging tourne en `NODE_ENV=production` : sans la variable, il ne chargerait que le référentiel de la production. À poser une fois, à la main, sur l'application web (c'est elle qui joue les migrations et le seeder) :
+
+```bash
+clever env set CATALOGUE_REFERENTIAL_SCOPE all --app <app_id_web_staging>
+```
+
+`scripts/deploy/clever_provision.sh` rappelle cette commande. Le référentiel complet arrive au déploiement suivant. En production, la portée `reviewed` ne retient que le référentiel déjà en place : seul le code part avec la release.
+
 ### Réglages de l'index de recherche
 
 Dernière étape de `deploy.yml`, après les workers et la vérification de version : la CI lance dans l'image déployée, avec les variables de l'application web,

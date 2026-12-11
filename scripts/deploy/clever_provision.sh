@@ -263,6 +263,8 @@ done
 [ "$missing" = 0 ] && echo '  Aucun : les secrets obligatoires sont en place.'
 echo '  Optionnels : SMTP_USERNAME, SMTP_PASSWORD, MISTRAL_API_KEY, MEILISEARCH_HOST,'
 echo '  MEILISEARCH_API_KEY, HEALTH_TOKEN, MAIL_ALERT_ADDRESS (voir .env.example).'
+echo '  Staging uniquement, pour charger tout le référentiel des classeurs :'
+echo "    clever env set CATALOGUE_REFERENTIAL_SCOPE all --app $web"
 
 say 'À reporter dans GitHub'
 echo "  Environnement « $environment » → variables :"
