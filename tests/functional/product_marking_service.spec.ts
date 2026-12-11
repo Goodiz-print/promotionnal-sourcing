@@ -62,13 +62,91 @@ test.group('ProductMarkingService — sync', (group) => {
     assert.equal(Number(position.techniques[0].defaultSetupCharge), 35)
   })
 
-  test('saisie sans indicateur (formulaire) : jamais « par défaut »', async ({ assert }) => {
+  test('saisie sans indicateur sur une position nouvelle : aucune technique par défaut', async ({
+    assert,
+  }) => {
     const product = await ProductFactory.with('supplier').with('category').create()
     const technique = await MarkingTechniqueFactory.create()
     await sync(product, [{ name: 'Dos', techniques: [{ markingTechniqueId: technique.id }] }])
 
     const [position] = await positionsOf(product)
     assert.isFalse(position.techniques[0].isDefault)
+  })
+
+  test('saisie sans indicateur (formulaire) : la technique par défaut connue est conservée', async ({
+    assert,
+  }) => {
+    const product = await ProductFactory.with('supplier').with('category').create()
+    const [screen, embroidery, laser] = await MarkingTechniqueFactory.createMany(3)
+    await sync(product, [
+      {
+        name: 'Face',
+        techniques: [
+          { markingTechniqueId: screen.id, isDefault: false },
+          { markingTechniqueId: embroidery.id, isDefault: true },
+        ],
+      },
+      { name: 'Dos', techniques: [{ markingTechniqueId: screen.id, isDefault: true }] },
+    ])
+    // Le formulaire renvoie les positions sans `isDefault` ; « Dos » perd sa technique.
+    await sync(product, [
+      {
+        name: 'Face',
+        techniques: [
+          { markingTechniqueId: laser.id },
+          { markingTechniqueId: embroidery.id, maxColors: 4 },
+        ],
+      },
+      { name: 'Dos', techniques: [{ markingTechniqueId: laser.id }] },
+    ])
+
+    const [face, back] = await positionsOf(product)
+    assert.sameDeepMembers(
+      face.techniques.map((row) => [row.markingTechniqueId, row.maxColors, row.isDefault]),
+      [
+        [laser.id, null, false],
+        [embroidery.id, 4, true],
+      ]
+    )
+    // L'ancienne technique par défaut n'est plus proposée : plus de défaut.
+    assert.isFalse(back.techniques.some((row) => row.isDefault))
+  })
+
+  test('indicateur fourni : il fait foi, y compris pour retirer le défaut', async ({ assert }) => {
+    const product = await ProductFactory.with('supplier').with('category').create()
+    const [screen, embroidery] = await MarkingTechniqueFactory.createMany(2)
+    const face = (screenDefault: boolean, embroideryDefault?: boolean) => [
+      {
+        name: 'Face',
+        techniques: [
+          { markingTechniqueId: screen.id, isDefault: screenDefault },
+          { markingTechniqueId: embroidery.id, isDefault: embroideryDefault },
+        ],
+      },
+    ]
+    const defaults = async () => {
+      const [position] = await positionsOf(product)
+      return position.techniques.filter((row) => row.isDefault).map((row) => row.markingTechniqueId)
+    }
+
+    await sync(product, face(true, false))
+    await sync(product, face(false, true))
+    assert.deepEqual(await defaults(), [embroidery.id])
+    // Une seule valeur explicite suffit : les techniques sans indicateur valent `false`.
+    await sync(product, face(false))
+    assert.deepEqual(await defaults(), [])
+  })
+
+  test('deux techniques par défaut sur une position : rejet, rien d’écrit', async ({ assert }) => {
+    const product = await ProductFactory.with('supplier').with('category').create()
+    const [screen, embroidery] = await MarkingTechniqueFactory.createMany(2)
+    const techniques = [
+      { markingTechniqueId: screen.id, isDefault: true },
+      { markingTechniqueId: embroidery.id, isDefault: true },
+    ]
+
+    await assert.rejects(() => sync(product, [{ name: 'Face', techniques }]))
+    assert.lengthOf(await positionsOf(product), 0)
   })
 
   test('remplace l’ensemble : un nouveau tableau réécrit positions et indicateurs', async ({
@@ -87,6 +165,7 @@ test.group('ProductMarkingService — sync', (group) => {
       positions.map((position) => position.name),
       ['Manche']
     )
+    // Position renommée : le défaut de « Face » ne suit pas.
     assert.isFalse(positions[0].techniques[0].isDefault)
   })
 

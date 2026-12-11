@@ -127,6 +127,19 @@ export function isoDate(value: unknown): string | null {
 }
 
 /**
+ * Vrai si la date `AAAA-MM-JJ` tombe le jour de référence ou après. Une date
+ * absente ou passée ne compte pas : un réassort périmé n'annonce plus rien.
+ */
+export function isUpcomingDate(date: string | null, today: string): boolean {
+  return date !== null && date >= today
+}
+
+/** Nombre arrondi à l'entier (colonnes `integer`), `null` si absent ou non fini. */
+export function roundedInt(value: number | null): number | null {
+  return value === null || !Number.isFinite(value) ? null : Math.round(value)
+}
+
+/**
  * Champs de fiche que seuls les flux les plus complets fournissent, à vide :
  * un connecteur les étale puis surcharge ceux dont il dispose.
  */
@@ -173,13 +186,13 @@ export function blankMarkingPositionExtras(): NormalizedMarkingPositionExtras {
  */
 export function productSpecColumns(specs: NormalizedProductSpecs): NormalizedProductSpecs {
   return {
-    lengthMm: specs.lengthMm,
-    widthMm: specs.widthMm,
-    heightMm: specs.heightMm,
-    diameterMm: specs.diameterMm,
+    lengthMm: roundedInt(specs.lengthMm),
+    widthMm: roundedInt(specs.widthMm),
+    heightMm: roundedInt(specs.heightMm),
+    diameterMm: roundedInt(specs.diameterMm),
     dimensionsRaw: truncated(specs.dimensionsRaw, 255),
-    netWeightG: specs.netWeightG,
-    capacityMl: specs.capacityMl,
+    netWeightG: roundedInt(specs.netWeightG),
+    capacityMl: roundedInt(specs.capacityMl),
     gender: truncated(specs.gender, 50),
   }
 }
@@ -203,13 +216,13 @@ export function variantFeedFields(
     colorCode: truncated(variant.colorCode, 50),
     pantone: truncated(variant.pantone, 100),
     nextArrivalDate: isoDate(variant.nextArrivalDate),
-    nextArrivalQty: variant.nextArrivalQty === null ? null : Math.round(variant.nextArrivalQty),
+    nextArrivalQty: roundedInt(variant.nextArrivalQty),
   }
 }
 
 /**
  * Conditionnement normalisé → colonnes de `product_packagings` (type tronqué,
- * volume décimal en chaîne). `null` si le flux ne renseigne aucun champ : la
+ * entiers arrondis, volume décimal en chaîne). `null` si le flux ne renseigne aucun champ : la
  * ligne existante n'est alors pas touchée.
  */
 export function packagingColumns(
@@ -219,13 +232,13 @@ export function packagingColumns(
   const volume = packaging.outerCartonVolumeM3
   return {
     packageType: truncated(packaging.packageType, 100),
-    unitGrossWeightG: packaging.unitGrossWeightG,
-    innerCartonQty: packaging.innerCartonQty,
-    outerCartonQty: packaging.outerCartonQty,
-    outerCartonLengthMm: packaging.outerCartonLengthMm,
-    outerCartonWidthMm: packaging.outerCartonWidthMm,
-    outerCartonHeightMm: packaging.outerCartonHeightMm,
-    outerCartonGrossWeightG: packaging.outerCartonGrossWeightG,
+    unitGrossWeightG: roundedInt(packaging.unitGrossWeightG),
+    innerCartonQty: roundedInt(packaging.innerCartonQty),
+    outerCartonQty: roundedInt(packaging.outerCartonQty),
+    outerCartonLengthMm: roundedInt(packaging.outerCartonLengthMm),
+    outerCartonWidthMm: roundedInt(packaging.outerCartonWidthMm),
+    outerCartonHeightMm: roundedInt(packaging.outerCartonHeightMm),
+    outerCartonGrossWeightG: roundedInt(packaging.outerCartonGrossWeightG),
     outerCartonVolumeM3: volume === null ? null : String(volume),
   }
 }

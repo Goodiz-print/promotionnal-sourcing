@@ -9,11 +9,13 @@ import {
   indexBy,
   isPresent,
   isoDate,
+  isUpcomingDate,
   lengthToMm,
   lowestByKey,
   nextTierStart,
   packagingColumns,
   productSpecColumns,
+  roundedInt,
   sortedPriceTiers,
   stockStatusFromQuantity,
   stripHtml,
@@ -238,6 +240,45 @@ test.group('Flux fournisseurs — paliers et stock', () => {
     })
   })
 
+  test('productSpecColumns : valeurs décimales arrondies à l’entier des colonnes', ({ assert }) => {
+    const columns = productSpecColumns({
+      ...blankProductExtras(),
+      lengthMm: 12.5,
+      widthMm: 80.4,
+      heightMm: 0.6,
+      diameterMm: 69.5,
+      netWeightG: 120.49,
+      capacityMl: Number.NaN,
+    })
+    assert.include(columns, {
+      lengthMm: 13,
+      widthMm: 80,
+      heightMm: 1,
+      diameterMm: 70,
+      netWeightG: 120,
+      capacityMl: null,
+    })
+  })
+
+  test('roundedInt : entier le plus proche, null si absent ou non fini', ({ assert }) => {
+    assert.equal(roundedInt(12.5), 13)
+    assert.equal(roundedInt(7), 7)
+    assert.equal(roundedInt(0), 0)
+    assert.isNull(roundedInt(null))
+    assert.isNull(roundedInt(Number.NaN))
+    assert.isNull(roundedInt(Number.POSITIVE_INFINITY))
+  })
+
+  test('isUpcomingDate : le jour même ou après, jamais une date passée ou absente', ({
+    assert,
+  }) => {
+    assert.isTrue(isUpcomingDate('2026-12-11', '2026-12-11'))
+    assert.isTrue(isUpcomingDate('2027-01-15', '2026-12-11'))
+    assert.isFalse(isUpcomingDate('2026-12-10', '2026-12-11'))
+    assert.isFalse(isUpcomingDate('2025-12-31', '2026-01-01'))
+    assert.isFalse(isUpcomingDate(null, '2026-12-11'))
+  })
+
   test('variantFeedFields : textes tronqués, date validée, quantité arrondie', ({ assert }) => {
     assert.deepEqual(
       variantFeedFields({
@@ -287,6 +328,24 @@ test.group('Flux fournisseurs — paliers et stock', () => {
     })
     assert.isNull(
       packagingColumns({ ...packaging, outerCartonVolumeM3: null })?.outerCartonVolumeM3
+    )
+    // Quantités, dimensions et poids décimaux : arrondis à l'entier des colonnes.
+    assert.include(
+      packagingColumns({
+        ...packaging,
+        unitGrossWeightG: 130.4,
+        innerCartonQty: 9.5,
+        outerCartonQty: 99.6,
+        outerCartonLengthMm: 400.2,
+        outerCartonGrossWeightG: 9000.5,
+      }),
+      {
+        unitGrossWeightG: 130,
+        innerCartonQty: 10,
+        outerCartonQty: 100,
+        outerCartonLengthMm: 400,
+        outerCartonGrossWeightG: 9001,
+      }
     )
   })
 

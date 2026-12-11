@@ -36,17 +36,24 @@ change : ces champs ne sont ni exposés au frontend ni indexés.
   existaient sans être alimentées. `released_at` prend la date du flux quand
   elle est fournie ; sinon comportement inchangé (date d'import d'une nouveauté
   à la création, date existante conservée ensuite). Une déclinaison à stock nul
-  dont le réassort est daté passe en `on_order` (valeur déjà présente dans
-  l'énumération) au lieu de `out_of_stock`. Deux libellés d'un flux rapprochés
-  de la même technique : elle est « par défaut » dès que l'un des deux l'est.
+  dont le réassort est à venir (jour de l'import inclus) passe en `on_order`
+  (valeur déjà présente dans l'énumération) au lieu de `out_of_stock` ; une
+  date de réassort passée est enregistrée sans changer le statut. Les valeurs
+  destinées à des colonnes entières (dimensions, poids, contenance, quantités
+  par carton) sont arrondies à l'entier : un flux qui donne des décimales ne
+  fait plus échouer la fiche. Une seule technique « par défaut » par position :
+  la première que le flux marque ainsi (deux libellés rapprochés de la même
+  technique comptent pour une).
 - **Services** : `ProductVariantService.sync` accepte `colorLabel`, `colorCode`,
   `pantone`, `nextArrivalDate`, `nextArrivalQty` (`ProductVariantInput`), avec
   la règle des autres champs optionnels (absent = inchangé, `null` = effacé ;
   une date invalide est effacée) ; `ProductMarkingService.sync` accepte
-  `isDefault` sur une technique de position (absent = `false`). Les formulaires
-  fournisseur n'envoient pas ces champs : leur comportement ne change pas, à
-  ceci près qu'une position de marquage ressaisie au formulaire, réécrite en
-  entier, perd son indicateur `is_default`.
+  `isDefault` sur une technique de position, une seule par position (deux =
+  erreur de validation). Les formulaires fournisseur n'envoient pas ces
+  champs : leur comportement ne change pas. Une position de marquage ressaisie
+  au formulaire garde sa technique par défaut (rapprochée par nom de position,
+  tant que la technique y reste proposée) ; une position renommée la perd
+  jusqu'au prochain import.
 - **Connecteurs existants** : PF Concept renseigne `colorCode` ; Makito
   `colorCode` et `sizeLabel` (la taille sort du libellé couleur, « NOIR / XL »
   devient « NOIR » + taille « XL ») ; Inspirion `netWeightG` (`weight.net`).

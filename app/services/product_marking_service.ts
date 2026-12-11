@@ -5,10 +5,12 @@ import ProductMarkingPosition from '#models/product_marking_position'
 import ProductMarkingPositionTechnique from '#models/product_marking_position_technique'
 import ProductMarkingPriceTier from '#models/product_marking_price_tier'
 import { invalidMarkingInput } from '#exceptions/catalogue_errors'
+import { defaultTechniqueId, hasSeveralDefaultTechniques } from '#shared/helpers/marking'
 import type Product from '#models/product'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import type {
   ProductMarkingPositionInput,
+  ProductMarkingPositionTechniqueInput,
   ProductMarkingPriceTierInput,
 } from '#shared/types/marking'
 
@@ -51,7 +53,9 @@ export default class ProductMarkingService {
    * cascade). Chaque position reçoit son `position` = ordre dans le tableau. Le
    * gabarit, s'il est fourni, doit être un document **du produit** de type
    * `marking_template` ; une technique doit exister et n'apparaître qu'une fois
-   * par position.
+   * par position. Une seule technique « par défaut » par position ; quand
+   * l'entrée ne renseigne `isDefault` nulle part sur une position (formulaire),
+   * celle déjà connue pour la position de même nom est conservée.
    */
   private async syncPositions(
     trx: TransactionClientContract,
@@ -61,6 +65,8 @@ export default class ProductMarkingService {
   ): Promise<void> {
     // Gabarits valides : documents du produit de type `marking_template`.
     const validTemplates = await this.validTemplateIds(trx, product, inputs)
+    // Lu avant la suppression : les lignes partent en cascade.
+    const previousDefaults = await this.defaultTechniqueByPosition(trx, product)
 
     // Remplacement d'ensemble : supprime tout, puis recrée (techniques en cascade).
     await ProductMarkingPosition.query({ client: trx }).where('productId', product.id).delete()
@@ -73,6 +79,9 @@ export default class ProductMarkingService {
           'exists'
         )
       }
+
+      const techniques = input.techniques ?? []
+      const defaultId = this.defaultTechniqueOf(index, techniques, previousDefaults.get(input.name))
 
       const position = await ProductMarkingPosition.create(
         {
@@ -87,7 +96,7 @@ export default class ProductMarkingService {
       )
 
       const seen = new Set<number>()
-      const rows = (input.techniques ?? []).map((technique, techniqueIndex) => {
+      const rows = techniques.map((technique, techniqueIndex) => {
         const field = `markingPositions.${index}.techniques.${techniqueIndex}.markingTechniqueId`
         if (!knownTechniques.has(technique.markingTechniqueId)) {
           throw invalidMarkingInput(field, 'Unknown marking technique', 'exists')
@@ -104,7 +113,7 @@ export default class ProductMarkingService {
             typeof technique.defaultSetupCharge === 'number'
               ? String(technique.defaultSetupCharge)
               : null,
-          isDefault: technique.isDefault ?? false,
+          isDefault: technique.markingTechniqueId === defaultId,
         }
       })
       if (rows.length > 0) {
@@ -153,6 +162,45 @@ export default class ProductMarkingService {
 
     await ProductMarkingPriceTier.query({ client: trx }).where('productId', product.id).delete()
     if (rows.length > 0) await ProductMarkingPriceTier.createMany(rows, { client: trx })
+  }
+
+  /**
+   * Technique « par défaut » à écrire sur la position `index` (helper
+   * `defaultTechniqueId`) ; rejette une saisie qui en marque plusieurs.
+   */
+  private defaultTechniqueOf(
+    index: number,
+    techniques: ProductMarkingPositionTechniqueInput[],
+    previousId: number | undefined
+  ): number | null {
+    if (hasSeveralDefaultTechniques(techniques)) {
+      throw invalidMarkingInput(
+        `markingPositions.${index}.techniques`,
+        'Only one default technique per position',
+        'unique'
+      )
+    }
+    return defaultTechniqueId(techniques, previousId ?? null)
+  }
+
+  /** Technique « par défaut » actuelle de chaque position du produit, par nom de position. */
+  private async defaultTechniqueByPosition(
+    trx: TransactionClientContract,
+    product: Product
+  ): Promise<Map<string, number>> {
+    const positions = await ProductMarkingPosition.query({ client: trx })
+      .where('productId', product.id)
+      .select('id', 'name')
+      .preload('techniques', (query) =>
+        query.where('isDefault', true).select('markingPositionId', 'markingTechniqueId')
+      )
+    return new Map(
+      positions.flatMap((position) =>
+        position.techniques
+          .slice(0, 1)
+          .map((technique) => [position.name, technique.markingTechniqueId] as const)
+      )
+    )
   }
 
   /**

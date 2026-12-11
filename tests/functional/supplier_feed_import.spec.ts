@@ -1,4 +1,5 @@
 import { test } from '@japa/runner'
+import { DateTime } from 'luxon'
 import app from '@adonisjs/core/services/app'
 import logger from '@adonisjs/core/services/logger'
 import Product from '#models/product'
@@ -91,6 +92,9 @@ const MARKED = normalizedProduct({
   ],
 })
 
+/** Réassort à venir, relatif au jour du test (une date fixe finirait par être passée). */
+const NEXT_ARRIVAL = DateTime.now().plus({ days: 30 }).toFormat('yyyy-MM-dd')
+
 function techniqueOf(label: string, isDefault: boolean): NormalizedMarkingTechnique {
   return { label, maxColors: 1, setupCharge: null, isDefault, priceTiers: [] }
 }
@@ -119,7 +123,7 @@ const RICH = normalizedProduct({
       pantone: 'White C',
       sizeLabel: 'XL',
       stockQuantity: 0,
-      nextArrivalDate: '2027-01-15',
+      nextArrivalDate: NEXT_ARRIVAL,
       nextArrivalQty: 1500,
     }),
     normalizedVariant({ sku: 'EXT-1-BK', colorLabel: 'Noir', stockQuantity: 0 }),
@@ -133,10 +137,11 @@ const RICH = normalizedProduct({
       imageWithoutAreaUrl: 'https://images.fixture.example/face.jpg',
       templateUrl: 'https://docs.fixture.example/template.pdf',
       // Deux libellés de la même technique : « par défaut » dès que l'un l'est.
+      // « Broderie » aussi marquée : une seule par position, la première gagne.
       techniques: [
         techniqueOf('SERIGRAPHIE', false),
         techniqueOf('Screen printing', true),
-        techniqueOf('Broderie', false),
+        techniqueOf('Broderie', true),
       ],
     },
   ],
@@ -294,7 +299,7 @@ test.group('Import de catalogue fournisseur', (group) => {
       stockQuantity: 0,
       stockStatus: 'on_order',
     })
-    assert.equal(white.nextArrivalDate?.toISODate(), '2027-01-15')
+    assert.equal(white.nextArrivalDate?.toISODate(), NEXT_ARRIVAL)
     assert.include(black.serialize(), {
       colorLabel: 'Noir',
       colorCode: null,
@@ -378,7 +383,7 @@ test.group('Import de catalogue fournisseur', (group) => {
       first.variants.map((variant) => variant.id)
     )
     assert.equal(second.product.releasedAt?.toISODate(), '2026-03-01')
-    assert.equal(second.variants[1].nextArrivalDate?.toISODate(), '2027-01-15')
+    assert.equal(second.variants[1].nextArrivalDate?.toISODate(), NEXT_ARRIVAL)
     assert.lengthOf(second.positions, 1)
     assert.lengthOf(second.positions[0].techniques, 2)
   })
@@ -433,6 +438,48 @@ test.group('Import de catalogue fournisseur', (group) => {
 
     const { packaging } = await importedSheet()
     assert.equal(packaging?.innerCartonQty, 10)
+  })
+
+  test('réassort à une date passée : date conservée, mais épuisé et non « sur commande »', async ({
+    assert,
+  }) => {
+    const [white, black] = RICH.variants
+    const yesterday = DateTime.now().minus({ days: 1 }).toFormat('yyyy-MM-dd')
+    const stale = { ...RICH, variants: [{ ...white, nextArrivalDate: yesterday }, black] }
+    await runImport(new InMemorySupplierConnector([stale]))
+    const { product, variants } = await importedSheet()
+
+    assert.equal(variants[1].nextArrivalDate?.toISODate(), yesterday)
+    assert.equal(variants[1].stockStatus, 'out_of_stock')
+    assert.equal(product.stockStatus, 'out_of_stock')
+  })
+
+  test('réassort le jour même : encore « sur commande »', async ({ assert }) => {
+    const [white, black] = RICH.variants
+    const today = DateTime.now().toFormat('yyyy-MM-dd')
+    await runImport(
+      new InMemorySupplierConnector([
+        { ...RICH, variants: [{ ...white, nextArrivalDate: today }, black] },
+      ])
+    )
+    const { variants } = await importedSheet()
+    assert.equal(variants[1].stockStatus, 'on_order')
+  })
+
+  test('valeurs décimales du flux : arrondies, la fiche n’est pas rejetée', async ({ assert }) => {
+    const decimal = {
+      ...RICH,
+      lengthMm: 12.5,
+      netWeightG: 120.4,
+      capacityMl: 499.6,
+      packaging: { ...RICH.packaging!, innerCartonQty: 9.5, outerCartonLengthMm: 400.2 },
+    }
+    const summary = await runImport(new InMemorySupplierConnector([decimal]))
+    const { product, packaging } = await importedSheet()
+
+    assert.include(summary, { created: 1, failed: 0 })
+    assert.include(product.serialize(), { lengthMm: 13, netWeightG: 120, capacityMl: 500 })
+    assert.include(packaging?.serialize(), { innerCartonQty: 10, outerCartonLengthMm: 400 })
   })
 
   test('date de sortie : nouveauté sans date = date d’import, gardée au réimport', async ({

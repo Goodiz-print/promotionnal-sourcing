@@ -24,6 +24,7 @@ import { SupplierFeedIncompleteException } from '#exceptions/supplier_feed_error
 import { isEuEeaCountry } from '#shared/types/country'
 import {
   isoDate,
+  isUpcomingDate,
   packagingColumns,
   productSpecColumns,
   stockStatusFromQuantity,
@@ -563,6 +564,7 @@ export default class SupplierCatalogueImporter {
     colorBySku: Map<string, number[]>
   ): ProductVariantInput[] {
     const seen = new Set<string>()
+    const today = DateTime.now().toFormat('yyyy-MM-dd')
     return normalized.variants
       .filter((variant) => variant.sku !== '' && !seen.has(variant.sku) && seen.add(variant.sku))
       .map((variant) => {
@@ -574,8 +576,12 @@ export default class SupplierCatalogueImporter {
           isActive: true,
           gtin: variant.gtin?.slice(0, 14) ?? null,
           stockQuantity: quantity === null ? null : Math.round(quantity),
-          // Stock à zéro avec un réassort daté : « sur commande ».
-          stockStatus: stockStatusFromQuantity(quantity, feedFields.nextArrivalDate !== null),
+          // Stock à zéro avec un réassort à venir : « sur commande ». Une date
+          // passée reste enregistrée mais n'annonce plus rien.
+          stockStatus: stockStatusFromQuantity(
+            quantity,
+            isUpcomingDate(feedFields.nextArrivalDate ?? null, today)
+          ),
           ...feedFields,
           attributeValueIds: colorIds,
         }
@@ -624,11 +630,10 @@ export default class SupplierCatalogueImporter {
         technique,
         id: refs.techniques.match(technique.label),
       }))
-      // Deux libellés peuvent désigner la même technique : elle est « par
-      // défaut » dès que l'un d'eux l'est.
-      const defaults = new Set(
-        matched.filter(({ technique }) => technique.isDefault).map(({ id }) => id)
-      )
+      // Une seule technique « par défaut » par position : la première que le
+      // flux marque ainsi (deux libellés peuvent désigner la même technique).
+      const defaultId =
+        matched.find(({ technique, id }) => technique.isDefault && id !== null)?.id ?? null
       const techniques = matched.flatMap(({ technique, id }) => {
         if (id === null || seen.has(id)) return []
         seen.add(id)
@@ -650,7 +655,7 @@ export default class SupplierCatalogueImporter {
             markingTechniqueId: id,
             maxColors: technique.maxColors,
             defaultSetupCharge: technique.setupCharge,
-            isDefault: defaults.has(id),
+            isDefault: id === defaultId,
           },
         ]
       })
