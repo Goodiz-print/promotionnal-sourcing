@@ -6,11 +6,13 @@ import logger from '@adonisjs/core/services/logger'
 import SearchEngine from '#services/search/search_engine'
 
 /**
- * Rafraichit les reglages de l'index de recherche (#165) : reapplique les
- * attributs filtrables (`attributes.<slug>`) derives de `category_attributes.is_filter`.
+ * Rafraichit les reglages de l'index de recherche (#165) : reapplique
+ * notamment les synonymes derives du referentiel.
  *
- * Dispatche par `SearchSyncService.queueSettings()` quand `is_filter` d'un
- * pivot categorie-attribut change (ajout/retrait/modification).
+ * Dispatche par `SearchSyncService.queueSettings()` quand un nom ou un synonyme
+ * du referentiel change (categorie, valeur d'attribut, certification, technique
+ * de marquage). Les attributs filtrables (`attributes.<slug>`) n'en dependent
+ * plus : un motif statique les couvre tous.
  *
  * **Idempotent** : les reglages sont recalcules depuis PostgreSQL a chaque
  * execution. No-op si l'index n'existe pas encore.

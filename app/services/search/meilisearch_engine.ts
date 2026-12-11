@@ -1,9 +1,8 @@
 import { Meilisearch } from 'meilisearch'
-import type { Embedders, Settings, Task } from 'meilisearch'
+import type { Embedders, GranularFilterableAttribute, Settings, Task } from 'meilisearch'
 import { inject } from '@adonisjs/core'
 import searchConfig from '#config/search'
 import SearchEngine from '#services/search/search_engine'
-import FilterableFacetsService from '#services/filterable_facets_service'
 import SearchSynonymService from '#services/search/search_synonym_service'
 import { buildSynonymMap } from '#shared/helpers/search_synonyms'
 import { SearchTaskFailedException } from '#exceptions/search_errors'
@@ -29,6 +28,7 @@ import {
   LEAD_TIME_FIELD,
   RELEASED_AT_FIELD,
   facetField,
+  FACET_FIELD_PATTERN,
   SEARCH_EMBEDDER,
   type ProductSearchSort,
   type SynonymMap,
@@ -176,8 +176,6 @@ export function buildSearchFilter(
 
 /** Réglages de l'index qui dépendent de la base (référentiel du catalogue). */
 export interface ProductIndexSettingsInput {
-  /** Slugs des attributs filtrables (`category_attributes.is_filter`). */
-  facetSlugs?: readonly string[]
   /** Synonymes métier dérivés du référentiel (`SearchSynonymService`). */
   synonyms?: SynonymMap
 }
@@ -198,6 +196,20 @@ const SEARCHABLE_ATTRIBUTES = [
   'marketingPoints',
   'descriptions',
 ]
+
+/**
+ * Facettes **aplaties par slug** (`attributes.<slug>`) : un seul motif rend tout
+ * attribut filtrable, présent ou à venir — en ajouter un ne demande ni de
+ * réappliquer les réglages ni de réindexer (ADR 0009). Réglage granulaire de
+ * Meilisearch ≥ 1.14 :
+ * - `equality` sert `=` / `IN` et les distributions de facettes ;
+ * - `comparison` sert les tranches numériques (`>=`, `<`, cf. `rangeFieldClause`) ;
+ * - `facetSearch` reste coupé : l'application ne cherche pas dans les valeurs.
+ */
+export const ATTRIBUTE_FACETS_RULE: GranularFilterableAttribute = {
+  attributePatterns: [FACET_FIELD_PATTERN],
+  features: { facetSearch: false, filter: { equality: true, comparison: true } },
+}
 
 /** Règle de tri Meilisearch de chaque tri proposé ; `relevance` n'en a pas. */
 const SORT_RULES: Record<ProductSearchSort, string[] | undefined> = {
@@ -224,13 +236,13 @@ export function buildProductSort(sort: ProductSearchSort | undefined): string[] 
  *   valeurs d'attribut, certifications, techniques de marquage) ;
  * - les attributs filtrables servent au ET exact côté moteur (facettes, pays,
  *   catégorie) ;
- * - les facettes **aplaties par slug** (`attributes.<slug>`, `facetSlugs` dérivés
- *   de `category_attributes.is_filter`) sont filtrables et facettables : elles
+ * - les facettes **aplaties par slug** (`attributes.<slug>`) sont filtrables et
+ *   facettables par un motif déclaré une fois (`ATTRIBUTE_FACETS_RULE`) : elles
  *   donnent les distributions par attribut (compteurs par valeur) ;
  * - l'embedder vectorise `embeddingText`, jamais les autres champs.
  */
 export function productIndexSettings(input: ProductIndexSettingsInput = {}): Settings {
-  const { facetSlugs = [], synonyms = {} } = input
+  const { synonyms = {} } = input
   return {
     searchableAttributes: SEARCHABLE_ATTRIBUTES,
     sortableAttributes: [PRICE_FACET_FIELD, MOQ_FACET_FIELD, RELEASED_AT_FIELD],
@@ -263,7 +275,8 @@ export function productIndexSettings(input: ProductIndexSettingsInput = {}): Set
       'leadTimeDays',
       // Fiches à image vectorisée : seules candidates d'une recherche par photo.
       IMAGE_VECTOR_FIELD,
-      ...facetSlugs.map(facetField),
+      // Toujours en dernier : le motif couvre tous les `attributes.<slug>`.
+      ATTRIBUTE_FACETS_RULE,
     ],
     // Les facettes prix/MOQ sont transverses (tout le catalogue) : la distribution
     // d'un champ numérique porte une entrée par valeur distincte. Le défaut (100)
@@ -432,14 +445,11 @@ export default class MeilisearchEngine extends SearchEngine {
   #ready?: Promise<void>
 
   /**
-   * `facets` et `synonyms` sont injectés en production (conteneur IoC) ;
-   * optionnels pour pouvoir piloter le moteur sans base dans les tests unitaires
-   * — slugs filtrables et synonymes sont alors vides (réglages statiques seuls).
+   * `synonyms` est injecté en production (conteneur IoC) ; optionnel pour pouvoir
+   * piloter le moteur sans base dans les tests unitaires — les synonymes sont
+   * alors vides (réglages statiques seuls).
    */
-  constructor(
-    private facets?: FilterableFacetsService,
-    private synonyms?: SearchSynonymService
-  ) {
+  constructor(private synonyms?: SearchSynonymService) {
     super()
   }
 
@@ -609,8 +619,8 @@ export default class MeilisearchEngine extends SearchEngine {
   }
 
   /**
-   * Réapplique les réglages de l'index courant (attributs filtrables, etc.)
-   * sans reconstruire les documents. No-op si l'index n'existe pas encore.
+   * Réapplique les réglages de l'index courant (attributs filtrables, synonymes,
+   * embedders) sans reconstruire les documents. No-op si l'index n'existe pas encore.
    */
   async refreshSettings(): Promise<void> {
     try {
@@ -644,15 +654,13 @@ export default class MeilisearchEngine extends SearchEngine {
   }
 
   /**
-   * Applique les réglages à un index existant. Les attributs filtrables aplatis
-   * (`attributes.<slug>`) sont dérivés de `category_attributes.is_filter`.
+   * Applique les réglages à un index existant. Seuls les synonymes dépendent de
+   * la base : les attributs filtrables aplatis (`attributes.<slug>`) sont couverts
+   * par un motif statique.
    */
   private async applySettings(uid: string): Promise<void> {
-    const [facetSlugs, groups] = await Promise.all([
-      this.facets?.filterableSlugs() ?? [],
-      this.synonyms?.groups() ?? [],
-    ])
-    const wanted = productIndexSettings({ facetSlugs, synonyms: buildSynonymMap(groups) })
+    const groups = (await this.synonyms?.groups()) ?? []
+    const wanted = productIndexSettings({ synonyms: buildSynonymMap(groups) })
     // Un embedder coupé depuis la dernière application doit être retiré nommément.
     const existing = Object.keys((await this.client.index(uid).getEmbedders()) ?? {})
     const settings = await this.client.index(uid).updateSettings({

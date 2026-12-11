@@ -10,6 +10,7 @@ import MeilisearchEngine, {
   ceilingClauses,
   buildProductSort,
   productIndexSettings,
+  ATTRIBUTE_FACETS_RULE,
 } from '#services/search/meilisearch_engine'
 import { SearchTaskFailedException } from '#exceptions/search_errors'
 import { SEARCH_EMBEDDER, type ProductSearchDocument } from '#shared/types/search'
@@ -890,7 +891,7 @@ test.group('Meilisearch — embedder', (group) => {
   test('réglages : champs cherchables du plus au moins déterminant, tris, facettes', ({
     assert,
   }) => {
-    const settings = productIndexSettings({ facetSlugs: ['color'] })
+    const settings = productIndexSettings()
 
     assert.deepEqual(settings.searchableAttributes, [
       'names',
@@ -904,16 +905,51 @@ test.group('Meilisearch — embedder', (group) => {
       'descriptions',
     ])
     assert.sameMembers(settings.sortableAttributes as string[], ['priceMin', 'moq', 'releasedAt'])
-    assert.includeMembers(settings.filterableAttributes as string[], [
-      'markingTechniqueIds',
-      'leadTimeDays',
-      'attributes.color',
-    ])
+    const filterable = settings.filterableAttributes ?? []
+    assert.includeMembers(filterable, ['markingTechniqueIds', 'leadTimeDays'])
     // Fournisseurs triés par nombre de produits : le plafond garde les plus fournis.
     assert.deepEqual(settings.faceting, {
       maxValuesPerFacet: 1000,
       sortFacetValuesBy: { supplierId: 'count' },
     })
+  })
+
+  test('réglages : un motif rend tous les attributs filtrables, sans slug en dur', ({ assert }) => {
+    const filterable = productIndexSettings().filterableAttributes ?? []
+
+    // Déclaré une fois, en dernier : égalité (`=`, `IN`, distributions) et
+    // comparaison (tranches numériques), sans recherche dans les valeurs.
+    assert.deepEqual(filterable.at(-1), {
+      attributePatterns: ['attributes.*'],
+      features: { facetSearch: false, filter: { equality: true, comparison: true } },
+    })
+    assert.deepEqual(filterable.at(-1), ATTRIBUTE_FACETS_RULE)
+    assert.lengthOf(
+      filterable.filter((entry) => typeof entry !== 'string'),
+      1
+    )
+    const hardCoded = filterable.filter(
+      (entry) => typeof entry === 'string' && entry.startsWith('attributes.')
+    )
+    assert.deepEqual(hardCoded, [])
+  })
+
+  test('réglages réappliqués : le motif des attributs est envoyé au moteur', async ({ assert }) => {
+    const stub = stubMeilisearch({ existing: [searchConfig.index] })
+    const savedHost = searchConfig.host
+    searchConfig.host = 'http://meili.test'
+    try {
+      await new MeilisearchEngine().refreshSettings()
+
+      const call = stub.calls.find(
+        (entry) => entry.method === 'PATCH' && entry.path.endsWith('/settings')
+      )!
+      const sent = (call.body as { filterableAttributes: unknown[] }).filterableAttributes
+      assert.deepInclude(sent, ATTRIBUTE_FACETS_RULE)
+    } finally {
+      searchConfig.host = savedHost
+      stub.restore()
+    }
   })
 
   test('réglages : les synonymes du référentiel sont appliqués, vides par défaut', ({ assert }) => {

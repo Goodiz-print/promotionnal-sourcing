@@ -272,11 +272,18 @@ export interface AttributeRangeFilter extends NumericRangeFilter {
 
 /**
  * Préfixe des champs de facette **aplatis par slug** dans l'index : l'attribut
- * de slug `color` est indexé sous le champ `attributes.color`. C'est ce champ
- * qu'on déclare `filterableAttributes` (dérivés de `category_attributes.is_filter`)
- * et qu'on demande en `facets` pour obtenir ses distributions.
+ * de slug `color` est indexé sous le champ `attributes.color`. Ces champs sont
+ * tous filtrables par le motif `FACET_FIELD_PATTERN` ; c'est ce champ qu'on
+ * demande en `facets` pour obtenir ses distributions.
  */
 export const FACET_FIELD_PREFIX = 'attributes'
+
+/**
+ * Motif des champs de facette aplatis (`attributes.*`), déclaré une fois dans les
+ * `filterableAttributes` de l'index : tout attribut, présent ou à venir, est
+ * filtrable sans réappliquer les réglages (ADR 0009).
+ */
+export const FACET_FIELD_PATTERN = `${FACET_FIELD_PREFIX}.*`
 
 /** Champ d'index d'une facette aplatie, depuis le slug de l'attribut. */
 export function facetField(slug: string): string {

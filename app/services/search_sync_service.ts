@@ -64,11 +64,11 @@ export default class SearchSyncService {
   }
 
   /**
-   * Met en queue le rafraichissement des reglages de l'index (attributs
-   * filtrables, synonymes). A appeler quand :
-   * - `is_filter` d'un pivot categorie-attribut change ;
-   * - un synonyme ou un nom alimentant la map de synonymes change (categorie,
-   *   valeur d'attribut, certification, technique de marquage).
+   * Met en queue le rafraichissement des reglages de l'index (synonymes). A
+   * appeler quand un synonyme ou un nom alimentant la map de synonymes change
+   * (categorie, valeur d'attribut, certification, technique de marquage).
+   * Inutile quand `is_filter` d'un pivot categorie-attribut change : le motif
+   * `attributes.*` rend deja tout attribut filtrable.
    */
   async queueSettings(): Promise<void> {
     if (!searchConfig.enabled) return

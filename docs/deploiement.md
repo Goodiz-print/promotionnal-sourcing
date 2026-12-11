@@ -55,11 +55,11 @@ La « construction » côté Clever se réduit à tirer l'image. Elle est réfé
 
 ## Release
 
-1. Merge sur `main`. La CI teste ; `docker.yml` construit `…:<sha>`, lance les migrations de staging, déploie web puis worker, et vérifie que `GET /health` annonce ce commit.
+1. Merge sur `main`. La CI teste ; `docker.yml` construit `…:<sha>`, lance les migrations de staging, déploie web puis worker, vérifie que `GET /health` annonce ce commit, puis synchronise les réglages de l'index de recherche.
 2. Vérification sur staging.
 3. `git tag vX.Y.Z && git push origin vX.Y.Z` (sur un commit de `main` dont l'image existe).
 4. `release.yml` pose le tag `vX.Y.Z` sur l'image du commit, puis attend l'approbation du job `production`.
-5. Sur approbation : migrations, web, worker, puis vérification que `GET /health` annonce la version déployée.
+5. Sur approbation : migrations, web, worker, vérification que `GET /health` annonce la version déployée, puis synchronisation des réglages de l'index de recherche (`search:sync-settings`).
 
 ## Image Docker
 
@@ -120,6 +120,20 @@ curl -s -o /dev/null -D - -H 'Accept-Encoding: gzip, br' https://ps-staging.clev
 ```
 
 Les logs de build Clever ne sont pas recopiés dans GitHub Actions (`clever deploy --quiet`) : Clever passe les variables de l'application au build, et il n'est pas établi que ses logs ne les affichent pas. En cas d'échec, les lire dans la console Clever ou avec `clever logs --app <id>`.
+
+### Réglages de l'index de recherche
+
+Dernière étape de `deploy.yml`, après les workers et la vérification de version : la CI lance dans l'image déployée, avec les variables de l'application web,
+
+```bash
+node ace search:sync-settings
+```
+
+La commande réapplique les réglages de l'index produits (attributs filtrables dont le motif `attributes.*`, synonymes, embedders — voir `docs/search.md`) et attend la tâche Meilisearch. **Aucune réindexation** : les documents ne sont pas touchés. Idempotente ; sans effet (avertissement, sortie 0) si `MEILISEARCH_HOST` est absent, et sans effet si l'index n'existe pas encore. Si Meilisearch refuse les réglages ou est injoignable, elle sort en échec et le déploiement passe au rouge : les applications sont déjà redémarrées et servent la nouvelle version, seuls les réglages restent ceux d'avant. Corriger, puis la relancer à la main :
+
+```bash
+scripts/deploy/clever_exec.sh --app <app_id_web> --image <ref> -- 'node ace search:sync-settings'
+```
 
 ### Commandes à lancer une fois après un déploiement
 

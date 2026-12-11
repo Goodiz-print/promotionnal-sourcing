@@ -39,6 +39,8 @@ export default class FakeSearchEngine extends SearchEngine {
   facetRequests: FacetDistributionRequest[] = []
   /** Nombre d'appels a `refreshSettings`. */
   settingsRefreshed = 0
+  /** Erreur levee par `refreshSettings` : simule des reglages refuses par le moteur. */
+  settingsError?: Error
   /** Reponse de `inspect` ; `Error` pour simuler un moteur injoignable. */
   info: SearchEngineInfo | Error = { indexExists: true, documents: 0, indexing: false, tasks: [] }
   /** Identifiants que contient l'index (`documentIds`) ; `Error` pour un moteur injoignable. */
@@ -80,6 +82,7 @@ export default class FakeSearchEngine extends SearchEngine {
 
   async refreshSettings(): Promise<void> {
     this.settingsRefreshed++
+    if (this.settingsError) throw this.settingsError
   }
 
   async inspect(): Promise<SearchEngineInfo> {
