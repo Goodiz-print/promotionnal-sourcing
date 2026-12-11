@@ -171,6 +171,12 @@ export interface ProductMarkingPositionTechniqueInput {
   markingTechniqueId: number
   maxColors?: number | null
   defaultSetupCharge?: number | null
+  /**
+   * Technique proposée par défaut sur la position (flux fournisseur), une seule
+   * par position. Absent sur **toutes** les techniques de la position (saisie
+   * au formulaire) : la technique par défaut déjà connue est conservée.
+   */
+  isDefault?: boolean
 }
 
 /**

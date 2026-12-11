@@ -5,6 +5,10 @@ import SupplierHttpClient from '#services/supplier_feed/supplier_http_client'
 import { collect, field, first } from '#services/supplier_feed/feed_tree'
 import { SupplierConnectorNotConfiguredException } from '#exceptions/supplier_feed_errors'
 import {
+  blankMarkingPositionExtras,
+  blankPackagingExtras,
+  blankProductExtras,
+  blankVariantExtras,
   cheapestPriceGrid,
   cleanString,
   cmToMm,
@@ -262,8 +266,10 @@ export default class PfConceptConnector extends SupplierConnector {
       ]
       const main = cleanString(field(first(item, ['imageMain']) ?? {}, 'imageMain'))
       return {
+        ...blankVariantExtras(),
         sku: code,
         colorLabel: colorParts.filter(Boolean).join(' / ') || null,
+        colorCode: cleanString(field(color, 'colorCode')),
         gtin: cleanString(field(item, 'eanCode')),
         stockQuantity: stock.get(code) ?? null,
         priceTiers: prices.get(code)?.tiers ?? [],
@@ -294,6 +300,7 @@ export default class PfConceptConnector extends SupplierConnector {
     const decoDefault = first(firstItem, ['method', 'leadTime']) ?? {}
 
     return {
+      ...blankProductExtras(),
       externalId: cleanString(field(model, 'modelCode')) ?? firstCode,
       name: cleanString(field(model, 'description')) ?? firstCode,
       description: cleanString(field(model, 'extDesc')),
@@ -321,6 +328,7 @@ export default class PfConceptConnector extends SupplierConnector {
       images,
       markingPositions: this.markingPositions(printRows.get(firstCode) ?? [], printPrices),
       packaging: {
+        ...blankPackagingExtras(),
         packageType: cleanString(field(first(firstItem, ['decoPackaging']) ?? {}, 'decoPackaging')),
         unitGrossWeightG: parsePositiveInt(field(measurements, 'weightGr')),
         outerCartonQty: parsePositiveInt(field(firstItem, 'qtyPerCarton')),
@@ -339,7 +347,8 @@ export default class PfConceptConnector extends SupplierConnector {
   ): NormalizedMarkingPosition[] {
     const byLocation = new Map<string, NormalizedMarkingPosition>()
     for (const row of rows) {
-      const position = byLocation.get(row.location) ?? {
+      const position: NormalizedMarkingPosition = byLocation.get(row.location) ?? {
+        ...blankMarkingPositionExtras(),
         name: row.location,
         maxWidthMm: row.widthMm,
         maxHeightMm: row.heightMm,
@@ -353,6 +362,7 @@ export default class PfConceptConnector extends SupplierConnector {
           label: row.method,
           maxColors: row.maxColors,
           setupCharge: price?.setupCharge ?? null,
+          isDefault: false,
           priceTiers: price?.tiers ?? [],
         })
       }

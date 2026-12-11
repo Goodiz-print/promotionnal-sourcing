@@ -1,4 +1,5 @@
 import { test } from '@japa/runner'
+import { DateTime } from 'luxon'
 import app from '@adonisjs/core/services/app'
 import logger from '@adonisjs/core/services/logger'
 import Product from '#models/product'
@@ -8,6 +9,8 @@ import ProductImage from '#models/product_image'
 import ProductImageVariant from '#models/product_image_variant'
 import ProductMarkingPosition from '#models/product_marking_position'
 import ProductMarkingPriceTier from '#models/product_marking_price_tier'
+import ProductDocument from '#models/product_document'
+import ProductPackaging from '#models/product_packaging'
 import AttributeValue from '#models/attribute_value'
 import Category from '#models/category'
 import MarkingTechnique from '#models/marking_technique'
@@ -33,9 +36,11 @@ import {
   InMemorySupplierConnector,
   DEFAULT_IMAGE_URL,
   normalizedProduct,
+  normalizedVariant,
   useFakeImageDownloads,
 } from '#tests/utils/supplier_feed'
-import type { SupplierImportOptions } from '#shared/types/supplier_feed'
+import { blankMarkingPositionExtras } from '#shared/helpers/supplier_feed'
+import type { NormalizedMarkingTechnique, SupplierImportOptions } from '#shared/types/supplier_feed'
 
 const OPTIONS: SupplierImportOptions = {
   limit: 200,
@@ -53,25 +58,17 @@ async function runImport(connector: InMemorySupplierConnector, options = OPTIONS
 const MARKED = normalizedProduct({
   materialLabels: ['Plastique'],
   variants: [
-    {
+    normalizedVariant({
       sku: 'EXT-1-NAVY',
       colorLabel: 'Bleu marine 02',
       gtin: '1234567890123',
       stockQuantity: 25,
-      priceTiers: [],
-      images: [],
-    },
-    {
-      sku: 'EXT-1-RED',
-      colorLabel: 'Rouge',
-      gtin: null,
-      stockQuantity: 0,
-      priceTiers: [],
-      images: [],
-    },
+    }),
+    normalizedVariant({ sku: 'EXT-1-RED', colorLabel: 'Rouge', stockQuantity: 0 }),
   ],
   markingPositions: [
     {
+      ...blankMarkingPositionExtras(),
       name: 'Clip',
       maxWidthMm: 40,
       maxHeightMm: 8,
@@ -80,13 +77,97 @@ const MARKED = normalizedProduct({
           label: 'SERIGRAPHIE',
           maxColors: 2,
           setupCharge: 35,
+          isDefault: false,
           priceTiers: [{ minQuantity: 100, unitPrice: 0.2 }],
         },
-        { label: 'Technique inconnue XYZ', maxColors: 1, setupCharge: null, priceTiers: [] },
+        {
+          label: 'Technique inconnue XYZ',
+          maxColors: 1,
+          setupCharge: null,
+          isDefault: false,
+          priceTiers: [],
+        },
       ],
     },
   ],
 })
+
+/** Réassort à venir, relatif au jour du test (une date fixe finirait par être passée). */
+const NEXT_ARRIVAL = DateTime.now().plus({ days: 30 }).toFormat('yyyy-MM-dd')
+
+function techniqueOf(label: string, isDefault: boolean): NormalizedMarkingTechnique {
+  return { label, maxColors: 1, setupCharge: null, isDefault, priceTiers: [] }
+}
+
+/** Fiche telle que la décrit le flux le plus complet (Midocean) : tous les champs étendus. */
+const RICH = normalizedProduct({
+  lifecycleStatus: 'new',
+  releasedAt: '2026-03-01',
+  lengthMm: 380,
+  widthMm: 420,
+  heightMm: 5,
+  diameterMm: 70,
+  dimensionsRaw: '38X42CM',
+  netWeightG: 120,
+  capacityMl: 500,
+  gender: 'Hommes',
+  certificationLabels: ['FSC'],
+  documents: [
+    { url: 'https://docs.fixture.example/fsc.pdf', type: 'certificate', name: 'Certificat FSC' },
+  ],
+  variants: [
+    normalizedVariant({
+      sku: 'EXT-1-WH',
+      colorLabel: 'Blanc',
+      colorCode: 'WH',
+      pantone: 'White C',
+      sizeLabel: 'XL',
+      stockQuantity: 0,
+      nextArrivalDate: NEXT_ARRIVAL,
+      nextArrivalQty: 1500,
+    }),
+    normalizedVariant({ sku: 'EXT-1-BK', colorLabel: 'Noir', stockQuantity: 0 }),
+  ],
+  markingPositions: [
+    {
+      name: 'Face',
+      maxWidthMm: 200,
+      maxHeightMm: 100,
+      imageWithAreaUrl: 'https://images.fixture.example/face-area.jpg',
+      imageWithoutAreaUrl: 'https://images.fixture.example/face.jpg',
+      templateUrl: 'https://docs.fixture.example/template.pdf',
+      // Deux libellés de la même technique : « par défaut » dès que l'un l'est.
+      // « Broderie » aussi marquée : une seule par position, la première gagne.
+      techniques: [
+        techniqueOf('SERIGRAPHIE', false),
+        techniqueOf('Screen printing', true),
+        techniqueOf('Broderie', true),
+      ],
+    },
+  ],
+  packaging: {
+    packageType: 'Polybag',
+    unitGrossWeightG: 130,
+    innerCartonQty: 10,
+    outerCartonQty: 100,
+    outerCartonLengthMm: 400,
+    outerCartonWidthMm: 300,
+    outerCartonHeightMm: 200,
+    outerCartonGrossWeightG: 9000,
+    outerCartonVolumeM3: 0.024,
+  },
+})
+
+/** Fiche importée `EXT-1` et ce que l'import étendu y écrit. */
+async function importedSheet() {
+  const product = await Product.findByOrFail('externalId', 'EXT-1')
+  const variants = await ProductVariant.query().where('productId', product.id).orderBy('sku')
+  const positions = await ProductMarkingPosition.query()
+    .where('productId', product.id)
+    .preload('techniques', (query) => query.preload('technique'))
+  const packaging = await ProductPackaging.findBy('productId', product.id)
+  return { product, variants, positions, packaging }
+}
 
 test.group('Import de catalogue fournisseur', (group) => {
   useDatabase(group, { seed: 'full' })
@@ -185,6 +266,252 @@ test.group('Import de catalogue fournisseur', (group) => {
     )
     const images = await ProductImage.query().where('productId', products[0].id)
     assert.lengthOf(images, 1)
+  })
+
+  test('fiche riche : caractéristiques, couleur, réassort, conditionnement, technique par défaut', async ({
+    assert,
+  }) => {
+    const summary = await runImport(new InMemorySupplierConnector([RICH]))
+    assert.include(summary, { created: 1, failed: 0 })
+    const { product, variants, positions, packaging } = await importedSheet()
+
+    assert.include(product.serialize(), {
+      lengthMm: 380,
+      widthMm: 420,
+      heightMm: 5,
+      diameterMm: 70,
+      dimensionsRaw: '38X42CM',
+      netWeightG: 120,
+      capacityMl: 500,
+      gender: 'Hommes',
+    })
+    // Date de sortie du flux, pas la date d'import de la nouveauté.
+    assert.equal(product.releasedAt?.toISODate(), '2026-03-01')
+    // Aucune déclinaison en stock, une en réassort : fiche « sur commande ».
+    assert.equal(product.stockStatus, 'on_order')
+
+    const [black, white] = variants
+    assert.include(white.serialize(), {
+      colorLabel: 'Blanc',
+      colorCode: 'WH',
+      pantone: 'White C',
+      nextArrivalQty: 1500,
+      stockQuantity: 0,
+      stockStatus: 'on_order',
+    })
+    assert.equal(white.nextArrivalDate?.toISODate(), NEXT_ARRIVAL)
+    assert.include(black.serialize(), {
+      colorLabel: 'Noir',
+      colorCode: null,
+      pantone: null,
+      nextArrivalDate: null,
+      nextArrivalQty: null,
+      stockStatus: 'out_of_stock',
+    })
+
+    assert.include(packaging?.serialize(), { innerCartonQty: 10, outerCartonQty: 100 })
+    assert.equal(Number(packaging?.outerCartonVolumeM3), 0.024)
+
+    assert.sameDeepMembers(
+      positions[0].techniques.map((row) => [row.technique.slug, row.isDefault]),
+      [
+        ['screen-printing', true],
+        ['embroidery', false],
+      ]
+    )
+  })
+
+  test('champs déclarés mais pas encore persistés : ni document, ni certification, ni gabarit', async ({
+    assert,
+  }) => {
+    await runImport(new InMemorySupplierConnector([RICH]))
+    const { product, positions } = await importedSheet()
+
+    assert.lengthOf(await ProductDocument.query().where('productId', product.id), 0)
+    assert.lengthOf(await product.related('certifications').query(), 0)
+    assert.isNull(positions[0].templateDocumentId)
+  })
+
+  test('flux pauvre : champs étendus à null, aucune technique par défaut', async ({ assert }) => {
+    await runImport(new InMemorySupplierConnector([MARKED]))
+    const { product, variants, positions, packaging } = await importedSheet()
+
+    assert.include(product.serialize(), {
+      lengthMm: null,
+      widthMm: null,
+      heightMm: null,
+      diameterMm: null,
+      dimensionsRaw: null,
+      netWeightG: null,
+      capacityMl: null,
+      gender: null,
+      releasedAt: null,
+    })
+    assert.deepEqual(
+      variants.map((variant) => [variant.sku, variant.colorLabel, variant.stockStatus]),
+      [
+        ['EXT-1-NAVY', 'Bleu marine 02', 'in_stock'],
+        // Stock à zéro sans réassort annoncé : épuisé, pas « sur commande ».
+        ['EXT-1-RED', 'Rouge', 'out_of_stock'],
+      ]
+    )
+    variants.forEach((variant) =>
+      assert.include(variant.serialize(), {
+        colorCode: null,
+        pantone: null,
+        nextArrivalDate: null,
+        nextArrivalQty: null,
+      })
+    )
+    assert.isFalse(positions[0].techniques.some((row) => row.isDefault))
+    assert.isNull(packaging)
+  })
+
+  test('réimport identique d’une fiche riche : mêmes valeurs, aucun doublon', async ({
+    assert,
+  }) => {
+    await runImport(new InMemorySupplierConnector([RICH]))
+    const first = await importedSheet()
+    const summary = await runImport(new InMemorySupplierConnector([RICH]))
+    const second = await importedSheet()
+
+    assert.include(summary, { created: 0, updated: 1, failed: 0 })
+    assert.lengthOf(await Product.query().where('externalId', 'EXT-1'), 1)
+    assert.lengthOf(await ProductPackaging.query().where('productId', second.product.id), 1)
+    assert.deepEqual(
+      second.variants.map((variant) => variant.id),
+      first.variants.map((variant) => variant.id)
+    )
+    assert.equal(second.product.releasedAt?.toISODate(), '2026-03-01')
+    assert.equal(second.variants[1].nextArrivalDate?.toISODate(), NEXT_ARRIVAL)
+    assert.lengthOf(second.positions, 1)
+    assert.lengthOf(second.positions[0].techniques, 2)
+  })
+
+  test('réimport : champs étendus mis à jour, effacés quand le flux ne les donne plus', async ({
+    assert,
+  }) => {
+    await runImport(new InMemorySupplierConnector([RICH]))
+    const [white, black] = RICH.variants
+    const poorer = {
+      ...RICH,
+      releasedAt: null,
+      netWeightG: 150,
+      gender: null,
+      variants: [{ ...white, pantone: null, nextArrivalDate: null, nextArrivalQty: null }, black],
+      markingPositions: [
+        { ...RICH.markingPositions[0], techniques: [techniqueOf('Broderie', true)] },
+      ],
+      packaging: { ...RICH.packaging!, innerCartonQty: null, outerCartonVolumeM3: null },
+    }
+    await runImport(new InMemorySupplierConnector([poorer]))
+    const { product, variants, positions, packaging } = await importedSheet()
+
+    assert.include(product.serialize(), { netWeightG: 150, gender: null, lengthMm: 380 })
+    // Le flux ne donne plus de date : celle déjà connue est conservée.
+    assert.equal(product.releasedAt?.toISODate(), '2026-03-01')
+    assert.include(variants[1].serialize(), {
+      colorCode: 'WH',
+      pantone: null,
+      nextArrivalDate: null,
+      nextArrivalQty: null,
+      // Plus de réassort annoncé : de « sur commande » à épuisé.
+      stockStatus: 'out_of_stock',
+    })
+    assert.equal(product.stockStatus, 'out_of_stock')
+    assert.include(packaging?.serialize(), {
+      innerCartonQty: null,
+      outerCartonVolumeM3: null,
+      outerCartonQty: 100,
+    })
+    assert.deepEqual(
+      positions[0].techniques.map((row) => [row.technique.slug, row.isDefault]),
+      [['embroidery', true]]
+    )
+  })
+
+  test('conditionnement entièrement vide dans le flux : ligne existante conservée', async ({
+    assert,
+  }) => {
+    await runImport(new InMemorySupplierConnector([RICH]))
+    await runImport(new InMemorySupplierConnector([{ ...RICH, packaging: null }]))
+
+    const { packaging } = await importedSheet()
+    assert.equal(packaging?.innerCartonQty, 10)
+  })
+
+  test('réassort à une date passée : date conservée, mais épuisé et non « sur commande »', async ({
+    assert,
+  }) => {
+    const [white, black] = RICH.variants
+    const yesterday = DateTime.now().minus({ days: 1 }).toFormat('yyyy-MM-dd')
+    const stale = { ...RICH, variants: [{ ...white, nextArrivalDate: yesterday }, black] }
+    await runImport(new InMemorySupplierConnector([stale]))
+    const { product, variants } = await importedSheet()
+
+    assert.equal(variants[1].nextArrivalDate?.toISODate(), yesterday)
+    assert.equal(variants[1].stockStatus, 'out_of_stock')
+    assert.equal(product.stockStatus, 'out_of_stock')
+  })
+
+  test('réassort le jour même : encore « sur commande »', async ({ assert }) => {
+    const [white, black] = RICH.variants
+    const today = DateTime.now().toFormat('yyyy-MM-dd')
+    await runImport(
+      new InMemorySupplierConnector([
+        { ...RICH, variants: [{ ...white, nextArrivalDate: today }, black] },
+      ])
+    )
+    const { variants } = await importedSheet()
+    assert.equal(variants[1].stockStatus, 'on_order')
+  })
+
+  test('valeurs décimales du flux : arrondies, la fiche n’est pas rejetée', async ({ assert }) => {
+    const decimal = {
+      ...RICH,
+      lengthMm: 12.5,
+      netWeightG: 120.4,
+      capacityMl: 499.6,
+      packaging: { ...RICH.packaging!, innerCartonQty: 9.5, outerCartonLengthMm: 400.2 },
+    }
+    const summary = await runImport(new InMemorySupplierConnector([decimal]))
+    const { product, packaging } = await importedSheet()
+
+    assert.include(summary, { created: 1, failed: 0 })
+    assert.include(product.serialize(), { lengthMm: 13, netWeightG: 120, capacityMl: 500 })
+    assert.include(packaging?.serialize(), { innerCartonQty: 10, outerCartonLengthMm: 400 })
+  })
+
+  test('date de sortie : nouveauté sans date = date d’import, gardée au réimport', async ({
+    assert,
+  }) => {
+    const undated = { ...RICH, releasedAt: null }
+    await runImport(new InMemorySupplierConnector([undated]))
+    const created = await Product.findByOrFail('externalId', 'EXT-1')
+    assert.isNotNull(created.releasedAt)
+    // Fiche vieillie en base : le réimport ne remet pas la date à aujourd'hui.
+    await created.merge({ releasedAt: created.releasedAt!.minus({ days: 40 }) }).save()
+    const aged = created.releasedAt!.toISODate()
+
+    await runImport(new InMemorySupplierConnector([undated]))
+    await created.refresh()
+    assert.equal(created.releasedAt?.toISODate(), aged)
+
+    // Le flux finit par donner la date réelle : elle remplace la date d'import.
+    await runImport(new InMemorySupplierConnector([{ ...undated, releasedAt: '2026-02-10' }]))
+    await created.refresh()
+    assert.equal(created.releasedAt?.toISODate(), '2026-02-10')
+  })
+
+  test('date de sortie invalide dans le flux : ignorée', async ({ assert }) => {
+    const summary = await runImport(
+      new InMemorySupplierConnector([
+        normalizedProduct({ releasedAt: '2026-02-30', lifecycleStatus: 'active' }),
+      ])
+    )
+    assert.include(summary, { created: 1, failed: 0 })
+    const product = await Product.findByOrFail('externalId', 'EXT-1')
+    assert.isNull(product.releasedAt)
   })
 
   test('catégorie non reconnue → « Non classé », signalée au bilan', async ({ assert }) => {

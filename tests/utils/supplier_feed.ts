@@ -7,9 +7,11 @@ import SupplierHttpClient from '#services/supplier_feed/supplier_http_client'
 import ProductVariantService from '#services/product_variant_service'
 import { SupplierFeedHttpException } from '#exceptions/supplier_feed_errors'
 import type { Group } from '@japa/runner/core'
+import { blankProductExtras, blankVariantExtras } from '#shared/helpers/supplier_feed'
 import type {
   FetchCatalogueOptions,
   NormalizedProduct,
+  NormalizedVariant,
   SupplierFeedKey,
 } from '#shared/types/supplier_feed'
 
@@ -172,9 +174,24 @@ export class InMemorySupplierConnector extends SupplierConnector {
   }
 }
 
+/** Déclinaison normalisée minimale (champs propres aux flux riches à `null`), surchargée au besoin. */
+export function normalizedVariant(overrides: Partial<NormalizedVariant> = {}): NormalizedVariant {
+  return {
+    ...blankVariantExtras(),
+    sku: 'EXT-1-BLU',
+    colorLabel: 'Bleu',
+    gtin: null,
+    stockQuantity: 10,
+    priceTiers: [],
+    images: [],
+    ...overrides,
+  }
+}
+
 /** Produit normalisé minimal, surchargé au besoin. */
 export function normalizedProduct(overrides: Partial<NormalizedProduct> = {}): NormalizedProduct {
   return {
+    ...blankProductExtras(),
     externalId: 'EXT-1',
     name: 'Stylo bille fixture',
     description: 'Description fixture',
@@ -192,16 +209,7 @@ export function normalizedProduct(overrides: Partial<NormalizedProduct> = {}): N
       { minQuantity: 100, unitPrice: 1.5 },
       { minQuantity: 500, unitPrice: 1.2 },
     ],
-    variants: [
-      {
-        sku: 'EXT-1-BLU',
-        colorLabel: 'Bleu',
-        gtin: null,
-        stockQuantity: 10,
-        priceTiers: [],
-        images: [],
-      },
-    ],
+    variants: [normalizedVariant()],
     images: [{ url: DEFAULT_IMAGE_URL, role: 'primary' }],
     markingPositions: [],
     packaging: null,

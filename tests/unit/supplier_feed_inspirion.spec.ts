@@ -1,4 +1,5 @@
 import { test } from '@japa/runner'
+import { blankPackagingExtras, blankVariantExtras } from '#shared/helpers/supplier_feed'
 import {
   buildInspirionIndex,
   indexInspirionCategories,
@@ -14,6 +15,7 @@ import {
   inspirionImages,
   inspirionMarkingPosition,
   inspirionMarkingPositions,
+  inspirionNetWeightG,
   inspirionPackaging,
   inspirionPrintAreaMm,
   inspirionPrintMethod,
@@ -185,6 +187,7 @@ test.group('Inspirion — traduction des fiches', () => {
       index
     )
     assert.deepEqual(variant, {
+      ...blankVariantExtras(),
       sku: 'A-1',
       colorLabel: 'Bleu',
       gtin: '4000000000001',
@@ -194,6 +197,7 @@ test.group('Inspirion — traduction des fiches', () => {
     })
     // Article sans identifiant ni flux annexe : repli sur le sku de la fiche.
     assert.deepEqual(inspirionVariant({}, 'SKU', index), {
+      ...blankVariantExtras(),
       sku: 'SKU',
       colorLabel: null,
       gtin: null,
@@ -201,6 +205,13 @@ test.group('Inspirion — traduction des fiches', () => {
       priceTiers: [],
       images: [],
     })
+  })
+
+  test('inspirionNetWeightG : poids net converti en grammes, null sans poids', ({ assert }) => {
+    assert.equal(inspirionNetWeightG({ weight: { net: 15, gross: 18, unit: 'g' } }), 15)
+    assert.equal(inspirionNetWeightG({ weight: { net: '0,25', unit: 'kg' } }), 250)
+    assert.isNull(inspirionNetWeightG({ weight: { gross: 18, unit: 'g' } }))
+    assert.isNull(inspirionNetWeightG({}))
   })
 
   test('inspirionPackaging : unités annoncées converties, carton en kg par défaut', ({
@@ -220,6 +231,7 @@ test.group('Inspirion — traduction des fiches', () => {
         },
       }),
       {
+        ...blankPackagingExtras(),
         packageType: null,
         unitGrossWeightG: 18,
         outerCartonQty: 100,
@@ -264,6 +276,7 @@ test.group('Inspirion — traduction des fiches', () => {
         label: 'Tampographie',
         maxColors: 4,
         setupCharge: 30,
+        isDefault: false,
         priceTiers: [{ minQuantity: 50, unitPrice: 0.5 }],
       },
     })
@@ -275,6 +288,7 @@ test.group('Inspirion — traduction des fiches', () => {
       label: 'Laser',
       maxColors: null,
       setupCharge: null,
+      isDefault: false,
       priceTiers: [],
     })
     assert.isNull(inspirionPrintMethod({ print_codes: [{ print_code: 'L1' }] }, printPrices))

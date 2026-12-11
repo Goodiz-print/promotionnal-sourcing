@@ -535,6 +535,14 @@ export interface ProductVariantInput {
   // `null` = information effacée.
   stockQuantity?: number | null
   stockStatus?: ProductStockStatus | null
+  // Données de flux fournisseur (import) : `undefined` = inchangé, `null` =
+  // effacé. Les formulaires ne les envoient pas, donc ne les modifient pas.
+  colorLabel?: string | null
+  colorCode?: string | null
+  pantone?: string | null
+  /** Prochain réassort : date `AAAA-MM-JJ` et quantité attendue. */
+  nextArrivalDate?: string | null
+  nextArrivalQty?: number | null
   attributeValueIds?: number[]
 }
 

@@ -1,5 +1,5 @@
 import { test } from '@japa/runner'
-import { compareCodeUnits, toArray } from '#shared/helpers/collections'
+import { compareCodeUnits, pickDefined, toArray } from '#shared/helpers/collections'
 
 test.group('toArray', () => {
   test('garde un tableau tel quel', ({ assert }) => {
@@ -26,5 +26,18 @@ test.group('compareCodeUnits', () => {
 
   test('trie par code UTF-16, majuscules avant minuscules, sans locale', ({ assert }) => {
     assert.deepEqual(['b', 'B', 'a', 'é'].sort(compareCodeUnits), ['B', 'a', 'b', 'é'])
+  })
+})
+
+test.group('pickDefined', () => {
+  test('garde les clés définies, null compris, écarte undefined', ({ assert }) => {
+    const source: { a?: number | null; b?: string | null; c?: boolean } = { a: null, b: 'x' }
+    assert.deepEqual(pickDefined(source, ['a', 'b', 'c']), { a: null, b: 'x' })
+    assert.notProperty(pickDefined(source, ['a', 'b', 'c']), 'c')
+  })
+
+  test('ignore les clés non demandées', ({ assert }) => {
+    assert.deepEqual(pickDefined({ a: 1, b: 2 }, ['a']), { a: 1 })
+    assert.deepEqual(pickDefined({ a: 1 }, []), {})
   })
 })
