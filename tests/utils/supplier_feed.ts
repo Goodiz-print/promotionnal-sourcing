@@ -118,6 +118,7 @@ export function withSupplierCredentials(values: {
   inspirionApiKey?: string | null
   makitoEmail?: string | null
   makitoPassword?: string | null
+  midoceanApiKey?: string | null
 }): () => void {
   const previous = {
     feedCode: supplierFeedsConfig.pfconcept.feedCode,
@@ -125,12 +126,15 @@ export function withSupplierCredentials(values: {
     inspirionApiKey: supplierFeedsConfig.inspirion.apiKey,
     makitoEmail: supplierFeedsConfig.makito.email,
     makitoPassword: supplierFeedsConfig.makito.password,
+    midoceanApiKey: supplierFeedsConfig.midocean.apiKey,
   }
   if (values.inspirionApiKey !== undefined)
     supplierFeedsConfig.inspirion.apiKey = values.inspirionApiKey
   if (values.makitoEmail !== undefined) supplierFeedsConfig.makito.email = values.makitoEmail
   if (values.makitoPassword !== undefined)
     supplierFeedsConfig.makito.password = values.makitoPassword
+  if (values.midoceanApiKey !== undefined)
+    supplierFeedsConfig.midocean.apiKey = values.midoceanApiKey
   if (values.pfconceptFeedCode !== undefined)
     supplierFeedsConfig.pfconcept.feedCode = values.pfconceptFeedCode
   if (values.passotApiKey !== undefined) supplierFeedsConfig.passot.apiKey = values.passotApiKey
@@ -140,6 +144,7 @@ export function withSupplierCredentials(values: {
     supplierFeedsConfig.inspirion.apiKey = previous.inspirionApiKey
     supplierFeedsConfig.makito.email = previous.makitoEmail
     supplierFeedsConfig.makito.password = previous.makitoPassword
+    supplierFeedsConfig.midocean.apiKey = previous.midoceanApiKey
   }
 }
 

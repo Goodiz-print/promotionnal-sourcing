@@ -4,6 +4,7 @@ import PfConceptConnector from '#services/supplier_feed/pfconcept_connector'
 import PassotConnector from '#services/supplier_feed/passot_connector'
 import InspirionConnector from '#services/supplier_feed/inspirion_connector'
 import MakitoConnector from '#services/supplier_feed/makito_connector'
+import MidoceanConnector from '#services/supplier_feed/midocean_connector'
 import { UnknownSupplierConnectorException } from '#exceptions/supplier_feed_errors'
 import { SUPPLIER_FEED_KEYS, type SupplierFeedKey } from '#shared/types/supplier_feed'
 
@@ -16,10 +17,14 @@ export default class SupplierConnectorRegistry {
     pfconcept: PfConceptConnector,
     passot: PassotConnector,
     inspirion: InspirionConnector,
-    makito: MakitoConnector
+    makito: MakitoConnector,
+    midocean: MidoceanConnector
   ) {
     this.connectors = new Map<SupplierFeedKey, SupplierConnector>(
-      [pfconcept, passot, inspirion, makito].map((connector) => [connector.key, connector])
+      [pfconcept, passot, inspirion, makito, midocean].map((connector) => [
+        connector.key,
+        connector,
+      ])
     )
   }
 

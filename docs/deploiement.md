@@ -334,16 +334,16 @@ Un import en échec n'arrête pas les étapes suivantes, mais le run finit en é
 
 - `SEED_DEMO_PASSWORD` : mot de passe commun de tous les comptes, 12 caractères minimum. Sans elle, le seed échoue en production ;
 - `SEED_ADMIN_EMAILS` : e-mails des admins nominatifs, séparés par des virgules. Sans elle, aucun compte de test n'est créé ;
-- les identifiants des flux fournisseurs (`PFCONCEPT_FEED_CODE`, `PASSOT_API_KEY`, `INSPIRION_API_KEY`, `MAKITO_EMAIL`, `MAKITO_PASSWORD`, voir [`supplier-feeds.md`](supplier-feeds.md)). Un connecteur sans identifiant est ignoré.
+- les identifiants des flux fournisseurs (`PFCONCEPT_FEED_CODE`, `PASSOT_API_KEY`, `INSPIRION_API_KEY`, `MAKITO_EMAIL`, `MAKITO_PASSWORD`, `MIDOCEAN_API_KEY`, voir [`supplier-feeds.md`](supplier-feeds.md)). Un connecteur sans identifiant est ignoré.
 
 **Comptes créés**, tous avec `SEED_DEMO_PASSWORD` :
 
-| Compte                                                        | Rôle                                                                                                                                  |
-| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `admin@`, `fournisseur@`, `agence@promotionnal-sourcing.test` | Comptes de démo (`DevUserSeeder`)                                                                                                     |
-| E-mails de `SEED_ADMIN_EMAILS`                                | Admins plateforme nominatifs, sans organisation                                                                                       |
-| `fournisseur-<slug>@promotionnal-sourcing.test`               | Owner de l'organisation `<slug>-org`, qui porte la fiche importée `<slug>` (`pf-concept`, `passot-innovation`, `inspirion`, `makito`) |
-| `agence-1@` à `agence-5@promotionnal-sourcing.test`           | Owner de l'organisation acheteuse `agence-test-<n>`                                                                                   |
+| Compte                                                        | Rôle                                                                                                                                              |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `admin@`, `fournisseur@`, `agence@promotionnal-sourcing.test` | Comptes de démo (`DevUserSeeder`)                                                                                                                 |
+| E-mails de `SEED_ADMIN_EMAILS`                                | Admins plateforme nominatifs, sans organisation                                                                                                   |
+| `fournisseur-<slug>@promotionnal-sourcing.test`               | Owner de l'organisation `<slug>-org`, qui porte la fiche importée `<slug>` (`pf-concept`, `passot-innovation`, `inspirion`, `makito`, `midocean`) |
+| `agence-1@` à `agence-5@promotionnal-sourcing.test`           | Owner de l'organisation acheteuse `agence-test-<n>`                                                                                               |
 
 À savoir :
 

@@ -41,7 +41,7 @@ test.group('Seed — comptes de test du staging', () => {
   test('un compte fournisseur fictif par catalogue importé', ({ assert }) => {
     assert.deepEqual(
       STAGING_SUPPLIER_ACCOUNTS.map((account) => account.supplierSlug),
-      ['pf-concept', 'passot-innovation', 'inspirion', 'makito']
+      ['pf-concept', 'passot-innovation', 'inspirion', 'makito', 'midocean']
     )
     assert.deepInclude(STAGING_SUPPLIER_ACCOUNTS[3], {
       email: 'fournisseur-makito@promotionnal-sourcing.test',

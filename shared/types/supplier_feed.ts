@@ -5,7 +5,13 @@ import type { ProductDocumentType } from './document.js'
  * Connecteurs de flux fournisseurs (catalogues réels importés par API / flux).
  * Voir `docs/supplier-feeds.md`.
  */
-export const SUPPLIER_FEED_KEYS = ['pfconcept', 'passot', 'inspirion', 'makito'] as const
+export const SUPPLIER_FEED_KEYS = [
+  'pfconcept',
+  'passot',
+  'inspirion',
+  'makito',
+  'midocean',
+] as const
 
 export type SupplierFeedKey = (typeof SUPPLIER_FEED_KEYS)[number]
 
@@ -80,6 +86,12 @@ export interface NormalizedVariant {
    * persisté tel quel (`product_variants.color_label`).
    */
   colorLabel: string | null
+  /**
+   * Famille de couleur annoncée par le fournisseur (« Bleu » pour « French
+   * Marine »). Jamais persistée : sert de repli au rapprochement du référentiel
+   * quand `colorLabel` n'y est pas reconnu.
+   */
+  colorGroupLabel: string | null
   /** Code couleur du fournisseur (« WH »), `product_variants.color_code`. */
   colorCode: string | null
   /** Référence Pantone (« 286 C »), `product_variants.pantone`. */
@@ -212,7 +224,7 @@ export type NormalizedProductExtras = NormalizedProductSpecs &
 /** Champs de `NormalizedVariant` ajoutés pour Midocean. */
 export type NormalizedVariantExtras = Pick<
   NormalizedVariant,
-  'colorCode' | 'pantone' | 'sizeLabel' | 'nextArrivalDate' | 'nextArrivalQty'
+  'colorGroupLabel' | 'colorCode' | 'pantone' | 'sizeLabel' | 'nextArrivalDate' | 'nextArrivalQty'
 >
 
 /** Champs de `NormalizedPackaging` ajoutés pour Midocean. */
