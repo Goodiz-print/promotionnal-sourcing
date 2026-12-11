@@ -9,6 +9,7 @@ export type ScannedRoutes = {
     'unsubscribe': { paramsTuple?: []; params?: {} }
     'marketing.sitemap': { paramsTuple?: []; params?: {} }
     'locale.update': { paramsTuple?: []; params?: {} }
+    'translations.show': { paramsTuple: [ParamValue,ParamValue]; params: {'lang': ParamValue,'version': ParamValue} }
     'health.show': { paramsTuple?: []; params?: {} }
     'health.details': { paramsTuple?: []; params?: {} }
     'webhooks.stripe': { paramsTuple?: []; params?: {} }
@@ -290,6 +291,7 @@ export type ScannedRoutes = {
   GET: {
     'event_stream': { paramsTuple?: []; params?: {} }
     'marketing.sitemap': { paramsTuple?: []; params?: {} }
+    'translations.show': { paramsTuple: [ParamValue,ParamValue]; params: {'lang': ParamValue,'version': ParamValue} }
     'health.show': { paramsTuple?: []; params?: {} }
     'health.details': { paramsTuple?: []; params?: {} }
     'home': { paramsTuple: [ParamValue]; params: {'locale': ParamValue} }
@@ -407,6 +409,7 @@ export type ScannedRoutes = {
   HEAD: {
     'event_stream': { paramsTuple?: []; params?: {} }
     'marketing.sitemap': { paramsTuple?: []; params?: {} }
+    'translations.show': { paramsTuple: [ParamValue,ParamValue]; params: {'lang': ParamValue,'version': ParamValue} }
     'health.show': { paramsTuple?: []; params?: {} }
     'health.details': { paramsTuple?: []; params?: {} }
     'home': { paramsTuple: [ParamValue]; params: {'locale': ParamValue} }

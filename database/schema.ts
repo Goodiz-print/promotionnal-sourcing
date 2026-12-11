@@ -2512,6 +2512,15 @@ export class RateLimitSchema extends BaseModel {
   declare points: number
 }
 
+export class ReferenceDataVersionSchema extends BaseModel {
+  static $columns = ['kind', 'version'] as const
+  $columns = ReferenceDataVersionSchema.$columns
+  @column({ isPrimary: true })
+  declare kind: string
+  @column()
+  declare version: bigint | number
+}
+
 export class RfqItemSchema extends BaseModel {
   static $columns = [
     'categoryId',
