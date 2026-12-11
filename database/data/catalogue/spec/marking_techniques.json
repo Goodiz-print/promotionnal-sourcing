@@ -1,0 +1,135 @@
+{
+  "source": {
+    "workbook": "Filtres_par_categorie.xlsx",
+    "sha256": "8af1f7ebe31e4aa49ac73deb142531d6e97373b056f9348ab4a83c7e8087198e",
+    "sheet": "Techniques de marquage"
+  },
+  "rows": [
+    {
+      "row": 4,
+      "Technique canonique (liste fermée)": "Sérigraphie",
+      "Famille": "Impression",
+      "Libellés fournisseurs à rattacher": "screen print, screen printing, sérigraphie, siebdruck, serigrafia, silkscreen",
+      "Statut": null
+    },
+    {
+      "row": 5,
+      "Technique canonique (liste fermée)": "Tampographie",
+      "Famille": "Impression",
+      "Libellés fournisseurs à rattacher": "pad print, pad printing, tampographie, tampondruck, tampografia",
+      "Statut": null
+    },
+    {
+      "row": 6,
+      "Technique canonique (liste fermée)": "Impression numérique UV",
+      "Famille": "Impression",
+      "Libellés fournisseurs à rattacher": "UV print, digital UV, UV LED, direct print, impression UV, 360° UV",
+      "Statut": null
+    },
+    {
+      "row": 7,
+      "Technique canonique (liste fermée)": "Impression numérique quadri (CMJN)",
+      "Famille": "Impression",
+      "Libellés fournisseurs à rattacher": "digital print, full colour, full color, quadri, CMYK, 4C, flexo, offset",
+      "Statut": null
+    },
+    {
+      "row": 8,
+      "Technique canonique (liste fermée)": "Impression toute surface (all-over)",
+      "Famille": "Impression",
+      "Libellés fournisseurs à rattacher": "all-over print, full surface, 360°, impression intégrale",
+      "Statut": null
+    },
+    {
+      "row": 9,
+      "Technique canonique (liste fermée)": "Transfert sérigraphique",
+      "Famille": "Transfert",
+      "Libellés fournisseurs à rattacher": "screen transfer, transfert sérigraphique, siebdrucktransfer",
+      "Statut": null
+    },
+    {
+      "row": 10,
+      "Technique canonique (liste fermée)": "Transfert numérique / DTF",
+      "Famille": "Transfert",
+      "Libellés fournisseurs à rattacher": "DTF, digital transfer, transfert numérique, DTG, heat transfer, flex, vinyl",
+      "Statut": null
+    },
+    {
+      "row": 11,
+      "Technique canonique (liste fermée)": "Sublimation",
+      "Famille": "Transfert",
+      "Libellés fournisseurs à rattacher": "sublimation, dye sublimation, sublimatie",
+      "Statut": null
+    },
+    {
+      "row": 12,
+      "Technique canonique (liste fermée)": "Broderie",
+      "Famille": "Textile",
+      "Libellés fournisseurs à rattacher": "embroidery, broderie, stickerei, ricamo, bordado",
+      "Statut": null
+    },
+    {
+      "row": 13,
+      "Technique canonique (liste fermée)": "Étiquette tissée / brodée",
+      "Famille": "Textile",
+      "Libellés fournisseurs à rattacher": "woven label, étiquette tissée, patch, écusson",
+      "Statut": null
+    },
+    {
+      "row": 14,
+      "Technique canonique (liste fermée)": "Gravure laser",
+      "Famille": "Gravure",
+      "Libellés fournisseurs à rattacher": "laser engraving, gravure laser, lasergravur, incisione laser, grabado láser",
+      "Statut": null
+    },
+    {
+      "row": 15,
+      "Technique canonique (liste fermée)": "Gravure mécanique / Marquage laser (noir)",
+      "Famille": "Gravure",
+      "Libellés fournisseurs à rattacher": "engraving, laser marking, marquage laser",
+      "Statut": null
+    },
+    {
+      "row": 16,
+      "Technique canonique (liste fermée)": "Marquage à chaud / Dorure",
+      "Famille": "Gravure",
+      "Libellés fournisseurs à rattacher": "hot stamping, hot foil, dorure, marquage à chaud, heissprägung, foil",
+      "Statut": null
+    },
+    {
+      "row": 17,
+      "Technique canonique (liste fermée)": "Gaufrage / Embossage / Débossage",
+      "Famille": "Gravure",
+      "Libellés fournisseurs à rattacher": "embossing, debossing, gaufrage, blind embossing",
+      "Statut": null
+    },
+    {
+      "row": 18,
+      "Technique canonique (liste fermée)": "Doming",
+      "Famille": "Autre",
+      "Libellés fournisseurs à rattacher": "doming, epoxy, résine, dome label",
+      "Statut": null
+    },
+    {
+      "row": 19,
+      "Technique canonique (liste fermée)": "Étiquette / Sticker / Autocollant",
+      "Famille": "Autre",
+      "Libellés fournisseurs à rattacher": "sticker, label, étiquette adhésive, decal",
+      "Statut": null
+    },
+    {
+      "row": 20,
+      "Technique canonique (liste fermée)": "Insertion / Impression papier",
+      "Famille": "Autre",
+      "Libellés fournisseurs à rattacher": "paper insert, insert, impression papier (calendriers, carnets)",
+      "Statut": null
+    },
+    {
+      "row": 21,
+      "Technique canonique (liste fermée)": "Céramique : décalcomanie / cuisson",
+      "Famille": "Autre",
+      "Libellés fournisseurs à rattacher": "decal, ceramic transfer, kiln fired, décalcomanie",
+      "Statut": null
+    }
+  ]
+}

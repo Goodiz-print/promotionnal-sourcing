@@ -1,0 +1,212 @@
+{
+  "source": {
+    "workbook": "Filtres_par_categorie.xlsx",
+    "sha256": "8af1f7ebe31e4aa49ac73deb142531d6e97373b056f9348ab4a83c7e8087198e",
+    "sheet": "Certifications"
+  },
+  "rows": [
+    {
+      "row": 4,
+      "Certification / label (liste fermée)": "OEKO-TEX Standard 100",
+      "Domaine": "Textile",
+      "Ce que ça garantit": "Textile testé sans substances nocives",
+      "Statut": null
+    },
+    {
+      "row": 5,
+      "Certification / label (liste fermée)": "GOTS",
+      "Domaine": "Textile",
+      "Ce que ça garantit": "Coton/fibres biologiques, chaîne certifiée",
+      "Statut": null
+    },
+    {
+      "row": 6,
+      "Certification / label (liste fermée)": "GRS (Global Recycled Standard)",
+      "Domaine": "Textile / Matière",
+      "Ce que ça garantit": "Contenu recyclé vérifié",
+      "Statut": null
+    },
+    {
+      "row": 7,
+      "Certification / label (liste fermée)": "OCS (Organic Content Standard)",
+      "Domaine": "Textile",
+      "Ce que ça garantit": "Contenu biologique vérifié",
+      "Statut": null
+    },
+    {
+      "row": 8,
+      "Certification / label (liste fermée)": "Fairtrade",
+      "Domaine": "Social",
+      "Ce que ça garantit": "Commerce équitable",
+      "Statut": null
+    },
+    {
+      "row": 9,
+      "Certification / label (liste fermée)": "amfori BSCI",
+      "Domaine": "Social",
+      "Ce que ça garantit": "Audit social de l'usine",
+      "Statut": null
+    },
+    {
+      "row": 10,
+      "Certification / label (liste fermée)": "SEDEX / SMETA",
+      "Domaine": "Social",
+      "Ce que ça garantit": "Audit éthique de l'usine",
+      "Statut": null
+    },
+    {
+      "row": 11,
+      "Certification / label (liste fermée)": "FSC",
+      "Domaine": "Bois / Papier",
+      "Ce que ça garantit": "Bois et papier de forêts gérées durablement",
+      "Statut": null
+    },
+    {
+      "row": 12,
+      "Certification / label (liste fermée)": "PEFC",
+      "Domaine": "Bois / Papier",
+      "Ce que ça garantit": "Bois et papier de forêts gérées durablement",
+      "Statut": null
+    },
+    {
+      "row": 13,
+      "Certification / label (liste fermée)": "ISO 9001",
+      "Domaine": "Entreprise",
+      "Ce que ça garantit": "Système qualité du fournisseur",
+      "Statut": null
+    },
+    {
+      "row": 14,
+      "Certification / label (liste fermée)": "ISO 14001",
+      "Domaine": "Entreprise",
+      "Ce que ça garantit": "Système de management environnemental",
+      "Statut": null
+    },
+    {
+      "row": 15,
+      "Certification / label (liste fermée)": "CE",
+      "Domaine": "Réglementaire",
+      "Ce que ça garantit": "Conformité européenne (électronique, jouets, EPI…)",
+      "Statut": null
+    },
+    {
+      "row": 16,
+      "Certification / label (liste fermée)": "RoHS",
+      "Domaine": "Électronique",
+      "Ce que ça garantit": "Sans substances dangereuses (électronique)",
+      "Statut": null
+    },
+    {
+      "row": 17,
+      "Certification / label (liste fermée)": "REACH",
+      "Domaine": "Réglementaire",
+      "Ce que ça garantit": "Conformité substances chimiques UE",
+      "Statut": null
+    },
+    {
+      "row": 18,
+      "Certification / label (liste fermée)": "EN 71",
+      "Domaine": "Jouets",
+      "Ce que ça garantit": "Sécurité des jouets",
+      "Statut": null
+    },
+    {
+      "row": 19,
+      "Certification / label (liste fermée)": "Contact alimentaire (LFGB / UE 10/2011)",
+      "Domaine": "Alimentaire",
+      "Ce que ça garantit": "Apte au contact alimentaire",
+      "Statut": null
+    },
+    {
+      "row": 20,
+      "Certification / label (liste fermée)": "Sans BPA",
+      "Domaine": "Alimentaire",
+      "Ce que ça garantit": "Sans bisphénol A",
+      "Statut": null
+    },
+    {
+      "row": 21,
+      "Certification / label (liste fermée)": "UN38.3",
+      "Domaine": "Électronique",
+      "Ce que ça garantit": "Batteries lithium testées pour le transport",
+      "Statut": null
+    },
+    {
+      "row": 22,
+      "Certification / label (liste fermée)": "EN ISO 20471",
+      "Domaine": "EPI",
+      "Ce que ça garantit": "Vêtements haute visibilité",
+      "Statut": null
+    },
+    {
+      "row": 23,
+      "Certification / label (liste fermée)": "EN 343",
+      "Domaine": "EPI",
+      "Ce que ça garantit": "Vêtements de protection contre la pluie",
+      "Statut": null
+    },
+    {
+      "row": 24,
+      "Certification / label (liste fermée)": "Bluesign",
+      "Domaine": "Textile",
+      "Ce que ça garantit": "Production textile responsable",
+      "Statut": null
+    },
+    {
+      "row": 25,
+      "Certification / label (liste fermée)": "PETA-Approved Vegan",
+      "Domaine": "Éthique",
+      "Ce que ça garantit": "Sans matière animale",
+      "Statut": null
+    },
+    {
+      "row": 26,
+      "Certification / label (liste fermée)": "Cradle to Cradle",
+      "Domaine": "Éco-conception",
+      "Ce que ça garantit": "Circularité certifiée",
+      "Statut": null
+    },
+    {
+      "row": 27,
+      "Certification / label (liste fermée)": "B Corp",
+      "Domaine": "Entreprise",
+      "Ce que ça garantit": "Entreprise à impact certifié",
+      "Statut": null
+    },
+    {
+      "row": 28,
+      "Certification / label (liste fermée)": "Fabriqué en Europe",
+      "Domaine": "Origine",
+      "Ce que ça garantit": "Production dans l'UE / EEE",
+      "Statut": null
+    },
+    {
+      "row": 29,
+      "Certification / label (liste fermée)": "Fabriqué en France",
+      "Domaine": "Origine",
+      "Ce que ça garantit": "Production en France",
+      "Statut": null
+    },
+    {
+      "row": 30,
+      "Certification / label (liste fermée)": "Climate neutral / Carbone compensé",
+      "Domaine": "Éco",
+      "Ce que ça garantit": "Empreinte carbone compensée",
+      "Statut": null
+    },
+    {
+      "row": 31,
+      "Certification / label (liste fermée)": "Recyclable",
+      "Domaine": "Éco",
+      "Ce que ça garantit": "Produit recyclable en fin de vie",
+      "Statut": null
+    },
+    {
+      "row": 32,
+      "Certification / label (liste fermée)": "Contenu recyclé (%)",
+      "Domaine": "Éco",
+      "Ce que ça garantit": "Part de matière recyclée déclarée",
+      "Statut": null
+    }
+  ]
+}

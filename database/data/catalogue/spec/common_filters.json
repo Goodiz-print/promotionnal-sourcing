@@ -1,0 +1,117 @@
+{
+  "source": {
+    "workbook": "Filtres_par_categorie.xlsx",
+    "sha256": "8af1f7ebe31e4aa49ac73deb142531d6e97373b056f9348ab4a83c7e8087198e",
+    "sheet": "Filtres communs"
+  },
+  "rows": [
+    {
+      "row": 5,
+      "Filtre": "Catégorie",
+      "Type": "arbre (3 niveaux)",
+      "Valeurs / source": "Arbre maison : catégorie > sous-catégorie > sous-sous-catégorie",
+      "Affiché par défaut": "Oui",
+      "Commentaire": "Toujours en premier",
+      "Statut": null
+    },
+    {
+      "row": 6,
+      "Filtre": "Provenance",
+      "Type": "3 cases",
+      "Valeurs / source": "Fabriqué en France · Fabriqué en Europe · Autre origine",
+      "Affiché par défaut": "Oui — en tête",
+      "Commentaire": "Rien de coché = tout s'affiche. « Europe » inclut la France. Source : colonne pays d'origine du fichier si elle existe, sinon réponse du fournisseur à l'activation de son compte (France / Europe / hors Europe / selon le produit). Un produit sans origine connue n'apparaît ni sous France ni sous Europe.",
+      "Statut": null
+    },
+    {
+      "row": 7,
+      "Filtre": "Couleur — famille (niveau 1)",
+      "Type": "liste fermée (14)",
+      "Valeurs / source": "Onglet Couleurs N1",
+      "Affiché par défaut": "Oui",
+      "Commentaire": "Pastilles de couleur ; cocher une famille attrape toutes ses nuances",
+      "Statut": null
+    },
+    {
+      "row": 8,
+      "Filtre": "Couleur — nuance (niveau 2)",
+      "Type": "liste fermée (26)",
+      "Valeurs / source": "Onglet Couleurs N2",
+      "Affiché par défaut": "Non (« plus de couleurs »)",
+      "Commentaire": "Dépliable",
+      "Statut": null
+    },
+    {
+      "row": 9,
+      "Filtre": "Matière",
+      "Type": "liste fermée",
+      "Valeurs / source": "Onglet Matières",
+      "Affiché par défaut": "Oui",
+      "Commentaire": null,
+      "Statut": null
+    },
+    {
+      "row": 10,
+      "Filtre": "Prix unitaire HT",
+      "Type": "intervalle (curseur) + tranches",
+      "Valeurs / source": "Prix au palier le plus bas",
+      "Affiché par défaut": "Oui",
+      "Commentaire": "Tranches : < 1 € · 1-3 € · 3-5 € · 5-10 € · 10-25 € · > 25 €",
+      "Statut": null
+    },
+    {
+      "row": 11,
+      "Filtre": "Quantité minimum de commande",
+      "Type": "tranches",
+      "Valeurs / source": "MOQ",
+      "Affiché par défaut": "Oui",
+      "Commentaire": "≤ 25 · ≤ 50 · ≤ 100 · ≤ 250 · ≤ 500 · ≤ 1 000",
+      "Statut": null
+    },
+    {
+      "row": 12,
+      "Filtre": "Certifications / labels",
+      "Type": "liste fermée (multiple)",
+      "Valeurs / source": "Onglet Certifications",
+      "Affiché par défaut": "Non (« plus de filtres »)",
+      "Commentaire": "Souvent absent des fichiers Excel ; gardé parce qu'une agence qui coche GOTS cherche justement ceux qui le prouvent",
+      "Statut": null
+    },
+    {
+      "row": 13,
+      "Filtre": "Éco-responsable",
+      "Type": "oui/non",
+      "Valeurs / source": "Dérivé : matière recyclée / bio / naturelle ou label éco",
+      "Affiché par défaut": "Oui",
+      "Commentaire": "Raccourci calculé par la plateforme, pas saisi par le fournisseur",
+      "Statut": null
+    },
+    {
+      "row": 14,
+      "Filtre": "Fournisseur",
+      "Type": "liste",
+      "Valeurs / source": "Fiches fournisseurs",
+      "Affiché par défaut": "Oui",
+      "Commentaire": "Avec recherche dans la liste",
+      "Statut": null
+    },
+    {
+      "row": 15,
+      "Filtre": "Stock",
+      "Type": "oui/non",
+      "Valeurs / source": "Inventory",
+      "Affiché par défaut": "Oui",
+      "Commentaire": "En stock uniquement ; n'apparaît que si le fournisseur transmet un stock",
+      "Statut": null
+    },
+    {
+      "row": 16,
+      "Filtre": "Nouveautés",
+      "Type": "oui/non",
+      "Valeurs / source": "Date de mise sur le marché < N mois",
+      "Affiché par défaut": "Non",
+      "Commentaire": "N paramétrable (ex. 6 mois)",
+      "Statut": null
+    }
+  ]
+}
