@@ -150,6 +150,9 @@ describe('product_facets_fields.vue', () => {
         type: 'enum',
         unit: null,
         isFilterable: true,
+        isMultiple: false,
+        filterMode: 'any',
+        isVariantAxis: false,
         createdAt: '2026-07-11T00:00:00.000Z',
         updatedAt: null,
         values: [
@@ -162,6 +165,7 @@ describe('product_facets_fields.vue', () => {
             synonyms: [],
             hex: '#1F5FBF',
             parentValueId: null,
+            position: 0,
             createdAt: '2026-07-11T00:00:00.000Z',
             updatedAt: null,
           },

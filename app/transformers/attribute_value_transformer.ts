@@ -22,6 +22,7 @@ export default class AttributeValueTransformer extends BaseTransformer<Attribute
       label: translation?.label ?? null,
       hex: this.resource.hex,
       parentValueId: this.resource.parentValueId,
+      position: this.resource.position,
       createdAt: this.resource.createdAt.toISO()!,
       updatedAt: this.resource.updatedAt?.toISO() ?? null,
     }

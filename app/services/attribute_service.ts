@@ -74,7 +74,9 @@ export default class AttributeService {
     const attribute = await Attribute.query()
       .where('id', id)
       .preload('translations')
-      .preload('values', (values) => values.preload('translations').orderBy('slug'))
+      .preload('values', (values) =>
+        values.preload('translations').orderBy('position').orderBy('slug')
+      )
       .first()
     if (!attribute) return null
 

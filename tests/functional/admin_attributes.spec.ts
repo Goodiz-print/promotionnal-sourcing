@@ -3,6 +3,8 @@ import app from '@adonisjs/core/services/app'
 import db from '@adonisjs/lucid/services/db'
 import { OrganizationFactory } from '#database/factories/organization_factory'
 import { UserFactory } from '#database/factories/user_factory'
+import { AttributeFactory } from '#database/factories/attribute_factory'
+import { AttributeValueFactory } from '#database/factories/attribute_value_factory'
 import type User from '#models/user'
 import Attribute from '#models/attribute'
 import AttributeTranslation from '#models/attribute_translation'
@@ -284,6 +286,39 @@ test.group('Administration des attributs — CRUD', (group) => {
     const found = values.find((value) => value.id === used.id)
     assert.isAbove(found!.productsCount, 0)
     assert.isNotEmpty(found!.label)
+  })
+
+  test('l’écran d’édition expose les réglages de filtre et les valeurs par position', async ({
+    client,
+    assert,
+  }) => {
+    const admin = await platformAdmin()
+    const sizes = await AttributeFactory.apply('multipleAll').apply('spec').create()
+    await AttributeValueFactory.merge([
+      { attributeId: sizes.id, slug: 'a-large', value: 'a-large', position: 1 },
+      { attributeId: sizes.id, slug: 'z-small', value: 'z-small', position: 0, managedBy: 'spec' },
+    ]).createMany(2)
+
+    const response = await client
+      .get(`/fr/admin/attributes/${sizes.id}/edit`)
+      .withInertia()
+      .loginAs(admin)
+
+    response.assertStatus(200)
+    const attribute = response.inertiaProps!.attribute
+    assert.include(attribute, { isMultiple: true, filterMode: 'all', managedBy: 'spec' })
+    // La position l'emporte sur le slug.
+    assert.deepEqual(
+      attribute.values.map((value: { slug: string; position: number; managedBy: string }) => [
+        value.slug,
+        value.position,
+        value.managedBy,
+      ]),
+      [
+        ['z-small', 0, 'spec'],
+        ['a-large', 1, 'admin'],
+      ]
+    )
   })
 
   test('un attribut inconnu renvoie 404', async ({ client }) => {

@@ -18,7 +18,16 @@ export default class AttributeTransformer extends BaseTransformer<Attribute> {
     })
 
     return {
-      ...this.pick(this.resource, ['id', 'slug', 'type', 'unit', 'isFilterable']),
+      ...this.pick(this.resource, [
+        'id',
+        'slug',
+        'type',
+        'unit',
+        'isFilterable',
+        'isMultiple',
+        'filterMode',
+        'isVariantAxis',
+      ]),
       name: translation?.name ?? null,
       createdAt: this.resource.createdAt.toISO()!,
       updatedAt: this.resource.updatedAt?.toISO() ?? null,

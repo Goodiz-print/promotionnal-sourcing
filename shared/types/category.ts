@@ -1,5 +1,10 @@
 import type { ContentLocale, Locale } from './i18n.js'
-import type { AttributeDataType, AttributeValueType } from './attribute.js'
+import type {
+  AttributeDataType,
+  AttributeFilterMode,
+  AttributeValueType,
+  CatalogueManager,
+} from './attribute.js'
 
 export interface CategoryTranslationType {
   locale: Locale
@@ -47,6 +52,11 @@ export type CategoryAttributeType = {
   unit: string | null
   isRequiredForPublication: boolean
   isFilter: boolean
+  /** Faux : le filtre est rangé sous « plus de filtres ». */
+  isDefaultVisible: boolean
+  /** Liste multiple : un produit peut porter plusieurs valeurs. */
+  isMultiple: boolean
+  filterMode: AttributeFilterMode
   position: number
   /** Catégorie à laquelle l'attribut est rattaché (propre ou ancêtre). */
   categoryId: number
@@ -201,6 +211,8 @@ export type CategoryAttributeEditType = {
   unit: string | null
   isRequiredForPublication: boolean
   isFilter: boolean
+  isDefaultVisible: boolean
+  managedBy: CatalogueManager
   position: number
   ranges: CategoryAttributeRangeEditType[]
 }

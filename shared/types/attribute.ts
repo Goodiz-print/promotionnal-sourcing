@@ -8,6 +8,29 @@ import type { ContentLocale, Locale } from './i18n.js'
 export const ATTRIBUTE_DATA_TYPES = ['string', 'number', 'boolean', 'enum'] as const
 export type AttributeDataType = (typeof ATTRIBUTE_DATA_TYPES)[number]
 
+/**
+ * Combinaison de deux valeurs cochées dans un même filtre (ADR 0009) : `any` =
+ * OU (le produit porte l'une des valeurs), `all` = ET (il les porte toutes).
+ * Distinct de `isMultiple` : couleur et matière sont multiples mais en OU.
+ */
+export const ATTRIBUTE_FILTER_MODES = ['any', 'all'] as const
+export type AttributeFilterMode = (typeof ATTRIBUTE_FILTER_MODES)[number]
+
+/**
+ * Qui tient une ligne du référentiel (attribut, valeur, lien de catégorie) :
+ * `spec` = le référentiel versionné, réécrit à chaque déploiement ; `admin` =
+ * créée ou reprise depuis le back-office.
+ */
+export const CATALOGUE_MANAGERS = ['admin', 'spec'] as const
+export type CatalogueManager = (typeof CATALOGUE_MANAGERS)[number]
+
+/**
+ * Origine d'une valeur d'attribut portée par un produit : `manual` = saisie
+ * (fournisseur, admin), `feed` = écrite par un import de flux.
+ */
+export const PRODUCT_ATTRIBUTE_SOURCES = ['manual', 'feed'] as const
+export type ProductAttributeSource = (typeof PRODUCT_ATTRIBUTE_SOURCES)[number]
+
 export interface AttributeTranslationType {
   locale: Locale
   name: string
@@ -30,6 +53,11 @@ export type AttributeType = {
   type: AttributeDataType
   unit: string | null
   isFilterable: boolean
+  /** Liste multiple : un produit peut porter plusieurs valeurs. */
+  isMultiple: boolean
+  filterMode: AttributeFilterMode
+  /** Proposé sur chaque déclinaison (couleur, nuance, taille). */
+  isVariantAxis: boolean
   createdAt: string
   updatedAt: string | null
 }
@@ -48,6 +76,8 @@ export type AttributeValueType = {
    * (N2). `null` pour une valeur sans parent (familles, matières…).
    */
   parentValueId: number | null
+  /** Rang d'affichage dans l'attribut (ordre du référentiel). */
+  position: number
   createdAt: string
   updatedAt: string | null
 }
@@ -106,6 +136,10 @@ export type AttributeAdminType = {
   type: AttributeDataType
   unit: string | null
   isFilterable: boolean
+  isMultiple: boolean
+  filterMode: AttributeFilterMode
+  isVariantAxis: boolean
+  managedBy: CatalogueManager
   valuesCount: number
   /** Nombre de produits qui renseignent cette facette. */
   productsCount: number
@@ -122,6 +156,8 @@ export type AttributeValueEditType = {
   /** Libellé dans `sourceLocale` (chaîne vide si absent). */
   label: string
   synonyms: string[]
+  position: number
+  managedBy: CatalogueManager
   /** Valeur utilisée par des produits : suppression refusée. */
   productsCount: number
 }
@@ -132,6 +168,10 @@ export type AttributeEditType = {
   type: AttributeDataType
   unit: string | null
   isFilterable: boolean
+  isMultiple: boolean
+  filterMode: AttributeFilterMode
+  isVariantAxis: boolean
+  managedBy: CatalogueManager
   sourceLocale: ContentLocale
   translations: Record<ContentLocale, { name: string; isAuto: boolean }>
   values: AttributeValueEditType[]

@@ -80,6 +80,8 @@ function pivot(extra: Partial<CategoryAttributeEditType> = {}): CategoryAttribut
     unit: null,
     isRequiredForPublication: false,
     isFilter: true,
+    isDefaultVisible: true,
+    managedBy: 'admin',
     position: 2,
     ranges: [],
     ...extra,

@@ -3,11 +3,14 @@ import type { BelongsTo, HasMany } from '@adonisjs/lucid/types/relations'
 import { AttributeValueSchema } from '#database/schema'
 import Attribute from '#models/attribute'
 import AttributeValueTranslation from '#models/attribute_value_translation'
+import type { CatalogueManager } from '#shared/types/attribute'
 
 export default class AttributeValue extends AttributeValueSchema {
   static table = 'attribute_values'
 
   declare synonyms: string[]
+
+  declare managedBy: CatalogueManager
 
   @hasMany(() => AttributeValueTranslation)
   declare translations: HasMany<typeof AttributeValueTranslation>
