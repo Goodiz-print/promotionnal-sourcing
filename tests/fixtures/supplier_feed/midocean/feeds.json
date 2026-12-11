@@ -1,0 +1,721 @@
+{
+  "/products/2.0": [
+    {
+      "master_code": "FX1001",
+      "master_id": "49990001",
+      "type_of_products": "textile",
+      "commodity_code": "6109 1000",
+      "number_of_print_positions": "2",
+      "country_of_origin": "BD",
+      "brand": "FixBrand",
+      "product_name": "FIXTEE",
+      "category_code": "FIXTEX_TSH",
+      "product_class": "T-shirt",
+      "dimensions": "",
+      "length": "0",
+      "length_unit": "cm",
+      "width": "0",
+      "width_unit": "cm",
+      "height": "0",
+      "height_unit": "cm",
+      "volume": "0.9",
+      "volume_unit": "cdm3",
+      "gross_weight": "0.16",
+      "gross_weight_unit": "kg",
+      "net_weight": "0.15",
+      "net_weight_unit": "kg",
+      "inner_carton_quantity": "10",
+      "outer_carton_quantity": "100",
+      "carton_length": "0.6",
+      "carton_length_unit": "m",
+      "carton_width": "0.4",
+      "carton_width_unit": "m",
+      "carton_height": "0.35",
+      "carton_height_unit": "m",
+      "carton_volume": "0.084",
+      "carton_volume_unit": "m3",
+      "carton_gross_weight": "16.5",
+      "carton_gross_weight_unit": "kg",
+      "timestamp": "2026-11-26T17:15:52",
+      "digital_assets": [
+        {
+          "url": "https://cdn.fixture.example/document/oeko-tex/fx1001-oeko.pdf",
+          "type": "document",
+          "subtype": "oeko-tex_certificate"
+        },
+        {
+          "url": "https://cdn.fixture.example/document/size-chart/fx1001-sizes.pdf",
+          "type": "document",
+          "subtype": "size_chart"
+        },
+        {
+          "url": "https://cdn.fixture.example/document/doc/fx1001-doc.pdf",
+          "type": "document",
+          "subtype": "declaration_of_conformity"
+        }
+      ],
+      "short_description": "T-shirt homme 150 g",
+      "long_description": "T-shirt col rond en coton peigné.",
+      "gender": "\tHommes",
+      "material": "Coton",
+      "packaging_after_printing": "Sans Polybag",
+      "printable": "yes",
+      "sleeve": "Court",
+      "neck": "Col rond",
+      "variants": [
+        {
+          "variant_id": "19990001",
+          "sku": "FX1001-WH-S",
+          "release_date": "2021-03-01",
+          "product_proposition_category": "901",
+          "category_level1": "Vêtements et habillement",
+          "category_level2": "T-shirts",
+          "category_level3": "Manches courtes",
+          "color_description": "Blanc",
+          "color_group": "Blanc",
+          "plc_status": "16",
+          "plc_status_description": "COLLECTION",
+          "gtin": "3660000000011",
+          "size_textile": "S",
+          "color_code": "WH",
+          "pms_color": "WHITE",
+          "digital_assets": [
+            {
+              "url": "https://cdn.fixture.example/image/700X700/fx1001-wh-back.jpg",
+              "url_highress": "https://cdn.fixture.example/image/original/fx1001-wh-back.jpg",
+              "type": "image",
+              "subtype": "item_picture_back"
+            },
+            {
+              "url": "https://cdn.fixture.example/image/700X700/fx1001-wh.jpg",
+              "url_highress": "https://cdn.fixture.example/image/original/fx1001-wh.jpg",
+              "type": "image",
+              "subtype": "item_picture_front"
+            }
+          ]
+        },
+        {
+          "variant_id": "19990002",
+          "sku": "FX1001-WH-M",
+          "release_date": "2020-09-15",
+          "product_proposition_category": "901",
+          "category_level1": "Vêtements et habillement",
+          "category_level2": "T-shirts",
+          "category_level3": "Manches courtes",
+          "color_description": "Blanc",
+          "color_group": "Blanc",
+          "plc_status": "16",
+          "plc_status_description": "COLLECTION",
+          "gtin": "3660000000028",
+          "size_textile": "M",
+          "color_code": "WH",
+          "pms_color": "WHITE",
+          "digital_assets": [
+            {
+              "url": "https://cdn.fixture.example/image/700X700/fx1001-wh.jpg",
+              "url_highress": "https://cdn.fixture.example/image/original/fx1001-wh.jpg",
+              "type": "image",
+              "subtype": "item_picture_front"
+            }
+          ]
+        },
+        {
+          "variant_id": "19990003",
+          "sku": "FX1001-FM-M",
+          "release_date": "2021-03-01",
+          "product_proposition_category": "901",
+          "category_level1": "Vêtements et habillement",
+          "category_level2": "T-shirts",
+          "category_level3": "Manches courtes",
+          "color_description": "French Marine",
+          "color_group": "Bleu",
+          "plc_status": "16",
+          "plc_status_description": "COLLECTION",
+          "gtin": "3660000000035",
+          "size_textile": "M",
+          "color_code": "FM",
+          "pms_color": "296C",
+          "digital_assets": [
+            {
+              "url": "https://cdn.fixture.example/image/700X700/fx1001-fm.jpg",
+              "url_highress": "https://cdn.fixture.example/image/original/fx1001-fm.jpg",
+              "type": "image",
+              "subtype": "item_picture_front"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "master_code": "FX2002",
+      "master_id": "49990002",
+      "type_of_products": "stock",
+      "commodity_code": "7323 9300",
+      "number_of_print_positions": "2",
+      "country_of_origin": "CN",
+      "brand": "fixocean",
+      "product_name": "FIXBOTTLE",
+      "category_code": "FIXDRK_BOT",
+      "product_class": "Drinking bottle",
+      "dimensions": "Ø7X22 CM",
+      "length": "7",
+      "length_unit": "cm",
+      "width": "7",
+      "width_unit": "cm",
+      "height": "22",
+      "height_unit": "cm",
+      "diameter": "7",
+      "diameter_unit": "cm",
+      "volume": "1.078",
+      "volume_unit": "cdm3",
+      "gross_weight": "0.28",
+      "gross_weight_unit": "kg",
+      "net_weight": "0.245",
+      "net_weight_unit": "kg",
+      "outer_carton_quantity": "50",
+      "carton_length": "0.495",
+      "carton_length_unit": "m",
+      "carton_width": "0.262",
+      "carton_width_unit": "m",
+      "carton_height": "0.26",
+      "carton_height_unit": "m",
+      "carton_volume": "0.034",
+      "carton_volume_unit": "m3",
+      "carton_gross_weight": "14.5",
+      "carton_gross_weight_unit": "kg",
+      "timestamp": "2026-11-26T17:15:52",
+      "digital_assets": [
+        {
+          "url": "https://cdn.fixture.example/document/test-reach/fx2002-reach.pdf",
+          "type": "document",
+          "subtype": "test_reach"
+        },
+        {
+          "url": "https://cdn.fixture.example/document/test-fca/fx2002-fca.pdf",
+          "type": "document",
+          "subtype": "test_fca"
+        },
+        {
+          "url": "https://cdn.fixture.example/document/manual/fx2002-manual.pdf",
+          "type": "document",
+          "subtype": "manual"
+        },
+        {
+          "url": "https://cdn.fixture.example/document/misc/fx2002-misc.pdf",
+          "type": "document",
+          "subtype": "brand_new_subtype"
+        }
+      ],
+      "short_description": "Bouteille isotherme 500 ml",
+      "long_description": "Bouteille double paroi en acier inoxydable.",
+      "commercial_description": "Bouteille double paroi en acier inoxydable. <b>Sans BPA</b>.",
+      "material": "Acier Inoxydable",
+      "packaging_after_printing": "Retour en  MO Box",
+      "printable": "yes",
+      "themes": "Promotion4",
+      "liquid_volume": "500",
+      "liquid_volume_unit": "ml",
+      "top_seller": "yes",
+      "variants": [
+        {
+          "variant_id": "19990010",
+          "sku": "FX2002-03",
+          "release_date": "2026-09-01",
+          "product_proposition_category": "902",
+          "category_level1": "Boire et manger",
+          "category_level2": "Bouteilles",
+          "color_description": "Noir",
+          "color_group": "Noir",
+          "plc_status": "11",
+          "plc_status_description": "NEW",
+          "gtin": "8710000000017",
+          "color_code": "03",
+          "pms_color": "BLACK C",
+          "digital_assets": [
+            {
+              "url": "https://cdn.fixture.example/image/700X700/fx2002-03-ambiant.jpg",
+              "url_highress": "https://cdn.fixture.example/image/original/fx2002-03-ambiant.jpg",
+              "type": "image",
+              "subtype": "item_ambiant_picture"
+            },
+            {
+              "url": "https://cdn.fixture.example/image/700X700/fx2002-03-side.jpg",
+              "url_highress": "https://cdn.fixture.example/image/original/fx2002-03-side.jpg",
+              "type": "image",
+              "subtype": "item_picture_side"
+            },
+            {
+              "url": "https://cdn.fixture.example/image/700X700/fx2002-03-print.jpg",
+              "url_highress": "https://cdn.fixture.example/image/original/fx2002-03-print.jpg",
+              "type": "image",
+              "subtype": "item_picture_printed"
+            },
+            {
+              "url": "https://cdn.fixture.example/image/700X700/fx2002-03.jpg",
+              "url_highress": "https://cdn.fixture.example/image/original/fx2002-03.jpg",
+              "type": "image",
+              "subtype": "item_picture_front"
+            },
+            {
+              "url": "https://cdn.fixture.example/document/doc/fx2002-03-doc.pdf",
+              "type": "document",
+              "subtype": "declaration_of_conformity"
+            }
+          ]
+        },
+        {
+          "variant_id": "19990011",
+          "sku": "FX2002-99",
+          "release_date": "2024-01-10",
+          "product_proposition_category": "902",
+          "category_level1": "Boire et manger",
+          "category_level2": "Bouteilles",
+          "color_description": "Multicolore",
+          "color_group": "Mix FR",
+          "plc_status": "16",
+          "plc_status_description": "COLLECTION",
+          "gtin": "8710000000024",
+          "color_code": "99",
+          "pms_color": "SKIP",
+          "digital_assets": [
+            {
+              "url": "https://cdn.fixture.example/image/700X700/fx2002-99.jpg",
+              "type": "image",
+              "subtype": "item_picture_front"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "master_code": "FX3003",
+      "master_id": "49990003",
+      "type_of_products": "stock",
+      "commodity_code": "4820 1030",
+      "country_of_origin": "PL",
+      "brand": "fixocean",
+      "category_code": "FIXOFF_NOT",
+      "product_class": "Notebooks & notepads",
+      "short_description": "Carnet A5 fin de série",
+      "printable": "no",
+      "variants": [
+        {
+          "variant_id": "19990020",
+          "sku": "FX3003-06",
+          "product_proposition_category": "903",
+          "category_level1": "Bureau et écriture",
+          "category_level2": "Carnets de notes",
+          "category_level3": "Couverture rigide",
+          "color_description": null,
+          "color_group": null,
+          "plc_status": "20",
+          "plc_status_description": "OUTLET",
+          "color_code": null,
+          "discontinued_date": "2026-06-30"
+        }
+      ]
+    },
+    {
+      "master_code": "FX4004",
+      "master_id": "49990004",
+      "type_of_products": "stock",
+      "commodity_code": "8523 5110",
+      "number_of_print_positions": "1",
+      "country_of_origin": "CN",
+      "brand": "fixocean",
+      "product_name": "FIXKEY",
+      "category_code": "FIXTEC_USB",
+      "product_class": "USB",
+      "dimensions": "5,6X1,9X1 CM",
+      "length": "5.6",
+      "length_unit": "cm",
+      "width": "1.9",
+      "width_unit": "cm",
+      "height": "1",
+      "height_unit": "cm",
+      "gross_weight": "0.012",
+      "gross_weight_unit": "kg",
+      "net_weight": "0.01",
+      "net_weight_unit": "kg",
+      "outer_carton_quantity": "500",
+      "digital_assets": [
+        {
+          "url": "https://cdn.fixture.example/document/test-rohs/fx4004-rohs.pdf",
+          "type": "document",
+          "subtype": "test_rohs"
+        }
+      ],
+      "short_description": "Clé USB 16 Go",
+      "long_description": "Clé USB pivotante en aluminium.",
+      "material": "Aluminium",
+      "printable": "yes",
+      "variants": [
+        {
+          "variant_id": "19990030",
+          "sku": "FX4004-14-16G",
+          "release_date": "2026-10-01",
+          "product_proposition_category": "904",
+          "category_level1": "Technologie et accessoires",
+          "category_level2": "Clés USB",
+          "color_description": "Argent",
+          "color_group": "Argent",
+          "plc_status": "11",
+          "plc_status_description": "NEW",
+          "gtin": "8710000000031",
+          "color_code": "14",
+          "pms_color": "877C",
+          "digital_assets": [
+            {
+              "url": "https://cdn.fixture.example/image/700X700/fx4004-14.jpg",
+              "url_highress": "https://cdn.fixture.example/image/original/fx4004-14.jpg",
+              "type": "image",
+              "subtype": "item_picture_front"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "/printdata/1.0": {
+    "printing_technique_descriptions": [
+      {
+        "id": "ST1",
+        "name": [{ "de": "Siebdruck" }, { "en": "Screen printing" }, { "fr": "Sérigraphie" }]
+      },
+      {
+        "id": "TD1",
+        "name": [
+          { "de": "Digitaltransfer" },
+          { "en": "Digital transfer" },
+          { "fr": "Transfert numérique" }
+        ]
+      },
+      {
+        "id": "P2",
+        "name": [{ "de": "Tampondruck" }, { "en": "Pad printing" }, { "fr": "Tampographie" }]
+      },
+      {
+        "id": "L2",
+        "name": [{ "de": "Lasergravur" }, { "en": "Laser engraving" }, { "fr": "Gravure laser" }]
+      },
+      { "id": "RS1", "name": [{ "de": null }, { "en": "Round screen" }, { "fr": null }] }
+    ],
+    "products": [
+      {
+        "master_code": "FX1001",
+        "master_id": "49990001",
+        "item_color_numbers": ["WH", "FM"],
+        "print_manipulation": null,
+        "print_template": "https://templates.fixture.example/FX1001-print-template.pdf",
+        "printing_positions": [
+          {
+            "position_id": "FRONT",
+            "print_size_unit": "mm",
+            "max_print_size_height": 200,
+            "max_print_size_width": 120,
+            "rotation": 0,
+            "print_position_type": "Rectangle",
+            "printing_techniques": [
+              { "default": true, "id": "ST1", "max_colours": "4" },
+              { "default": false, "id": "TD1", "max_colours": "0" }
+            ],
+            "points": [
+              { "distance_from_left": 372, "distance_from_top": 586, "sequence_no": 1 },
+              { "distance_from_left": 557, "distance_from_top": 894, "sequence_no": 2 }
+            ],
+            "images": [
+              {
+                "print_position_image_blank": null,
+                "print_position_image_with_area": null,
+                "variant_color": "FM"
+              },
+              {
+                "print_position_image_blank": "https://positions.fixture.example/FX1001-WH_POS1-no-area.jpg",
+                "print_position_image_with_area": "https://positions.fixture.example/FX1001-WH_POS1.jpg",
+                "variant_color": "WH"
+              }
+            ],
+            "category": "Regular"
+          },
+          {
+            "position_id": "ARM LEFT",
+            "print_size_unit": "mm",
+            "max_print_size_height": 50,
+            "max_print_size_width": 80,
+            "rotation": 0,
+            "print_position_type": "Rectangle",
+            "printing_techniques": [{ "default": true, "id": "TD1", "max_colours": "0" }],
+            "points": [],
+            "images": [],
+            "category": "Regular"
+          }
+        ]
+      },
+      {
+        "master_code": "FX2002",
+        "master_id": "49990002",
+        "item_color_numbers": ["03", "99"],
+        "print_manipulation": "B",
+        "print_template": "https://templates.fixture.example/FX2002-print-template.pdf",
+        "printing_positions": [
+          {
+            "position_id": "SIDE 1",
+            "print_size_unit": "mm",
+            "max_print_size_height": 60,
+            "max_print_size_width": 30,
+            "rotation": 0,
+            "print_position_type": "Rectangle",
+            "printing_techniques": [
+              { "default": false, "id": "L2", "max_colours": "1" },
+              { "default": true, "id": "P2", "max_colours": "2" },
+              { "default": false, "id": "XX9", "max_colours": "1" }
+            ],
+            "points": [],
+            "images": [
+              {
+                "print_position_image_blank": "https://positions.fixture.example/FX2002-03_POS1-no-area.jpg",
+                "print_position_image_with_area": "https://positions.fixture.example/FX2002-03_POS1.jpg",
+                "variant_color": "03"
+              }
+            ],
+            "category": "Regular"
+          },
+          {
+            "position_id": "ROUNDSCREEN",
+            "print_size_unit": "mm",
+            "max_print_size_height": 90,
+            "max_print_size_width": 200,
+            "rotation": 0,
+            "print_position_type": "Rectangle",
+            "printing_techniques": [{ "default": true, "id": "RS1", "max_colours": "1" }],
+            "points": [],
+            "images": [],
+            "category": "Regular"
+          }
+        ]
+      },
+      {
+        "master_code": "FX4004",
+        "master_id": "49990004",
+        "item_color_numbers": ["14"],
+        "print_manipulation": "Z",
+        "print_template": null,
+        "printing_positions": [
+          {
+            "position_id": "FRONT",
+            "print_size_unit": "mm",
+            "max_print_size_height": 10,
+            "max_print_size_width": 25,
+            "rotation": 0,
+            "print_position_type": "Ellipse",
+            "printing_techniques": [{ "default": true, "id": "L2", "max_colours": "1" }],
+            "points": [],
+            "images": [],
+            "category": "Regular"
+          }
+        ]
+      }
+    ]
+  },
+  "/stock/2.0": {
+    "modified_at": "2026-12-11T04:45:15+01:00",
+    "stock": [
+      { "sku": "FX1001-WH-S", "qty": 1200 },
+      {
+        "sku": "FX1001-WH-M",
+        "qty": 0,
+        "first_arrival_date": "2020-01-15",
+        "first_arrival_qty": 300,
+        "next_arrival_date": "2099-02-01",
+        "next_arrival_qty": 5000
+      },
+      {
+        "sku": "FX1001-FM-M",
+        "qty": 40,
+        "first_arrival_date": "2099-01-10",
+        "first_arrival_qty": 800,
+        "next_arrival_date": "2099-03-01",
+        "next_arrival_qty": 2500
+      },
+      { "sku": "FX2002-03", "qty": 350 },
+      {
+        "sku": "FX2002-99",
+        "qty": 0,
+        "first_arrival_date": "2099-04-01",
+        "first_arrival_qty": 600
+      },
+      { "sku": "FX3003-06", "qty": 12 },
+      { "sku": "FX9999-00", "qty": 77 }
+    ]
+  },
+  "/pricelist/2.0": {
+    "currency": "EUR",
+    "date": "2026-12-11",
+    "price": [
+      {
+        "sku": "FX1001-WH-S",
+        "variant_id": "19990001",
+        "price": "2,10",
+        "valid_until": "2027-01-31"
+      },
+      {
+        "sku": "FX1001-WH-M",
+        "variant_id": "19990002",
+        "price": "2,10",
+        "valid_until": "2027-01-31"
+      },
+      {
+        "sku": "FX1001-FM-M",
+        "variant_id": "19990003",
+        "price": "2,45",
+        "valid_until": "2027-01-31"
+      },
+      {
+        "sku": "FX2002-03",
+        "variant_id": "19990010",
+        "price": "6,80",
+        "valid_until": "2027-01-31"
+      },
+      {
+        "sku": "FX2002-99",
+        "variant_id": "19990011",
+        "price": "7,20",
+        "valid_until": "2027-01-31"
+      },
+      {
+        "sku": "FX4004-14-16G",
+        "variant_id": "19990030",
+        "price": "3,90",
+        "valid_until": "2027-01-31",
+        "scale": [
+          { "minimum_quantity": "2000", "price": "3,10" },
+          { "minimum_quantity": "500", "price": "3,40" },
+          { "minimum_quantity": "100", "price": "3,70" },
+          { "minimum_quantity": "1", "price": "3,90" }
+        ]
+      }
+    ]
+  },
+  "/printpricelist/2.0": {
+    "currency": "EUR",
+    "pricelist_valid_from": "2026-12-11",
+    "pricelist_valid_until": "9999-12-31",
+    "print_manipulations": [
+      { "code": "B", "description": "Medium", "price": "0,12" },
+      { "code": "Z", "description": "Very easy", "price": "0,00" }
+    ],
+    "print_techniques": [
+      {
+        "id": "ST1",
+        "description": "Screen printing",
+        "pricing_type": "NumberOfColours",
+        "setup": "30,00",
+        "setup_repeat": "15,00",
+        "next_colour_cost_indicator": "true",
+        "var_costs": [
+          {
+            "range_id": "",
+            "area_from": "0",
+            "area_to": "0",
+            "scales": [
+              { "minimum_quantity": "1", "price": "1,20", "next_price": "0,60" },
+              { "minimum_quantity": "100", "price": "0,80", "next_price": "0,40" },
+              { "minimum_quantity": "1.000", "price": "0,455", "next_price": "0,20" }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "TD1",
+        "description": "Digital transfer",
+        "pricing_type": "AreaRange",
+        "setup": "20,00",
+        "setup_repeat": "20,00",
+        "next_colour_cost_indicator": "false",
+        "var_costs": [
+          {
+            "range_id": "C",
+            "area_from": "150",
+            "area_to": "999.999",
+            "scales": [
+              { "minimum_quantity": "1", "price": "3,00", "next_price": "" },
+              { "minimum_quantity": "1.000", "price": "2,00", "next_price": "" }
+            ]
+          },
+          {
+            "range_id": "A",
+            "area_from": "0",
+            "area_to": "50",
+            "scales": [
+              { "minimum_quantity": "1", "price": "1,00", "next_price": "" },
+              { "minimum_quantity": "1.000", "price": "0,70", "next_price": "" }
+            ]
+          },
+          {
+            "range_id": "B",
+            "area_from": "50",
+            "area_to": "150",
+            "scales": [
+              { "minimum_quantity": "1", "price": "2,00", "next_price": "" },
+              { "minimum_quantity": "1.000", "price": "1,40", "next_price": "" }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "P2",
+        "description": "Pad printing",
+        "pricing_type": "NumberOfColours",
+        "setup": "35,00",
+        "setup_repeat": "17,50",
+        "next_colour_cost_indicator": "true",
+        "var_costs": [
+          {
+            "range_id": "",
+            "area_from": "0",
+            "area_to": "0",
+            "scales": [
+              { "minimum_quantity": "1", "price": "0,50", "next_price": "0,25" },
+              { "minimum_quantity": "250", "price": "0,30", "next_price": "0,15" }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "L2",
+        "description": "Laser engraving",
+        "pricing_type": "NumberOfPositions",
+        "setup": "25,00",
+        "setup_repeat": "25,00",
+        "next_colour_cost_indicator": "false",
+        "var_costs": [
+          {
+            "range_id": "",
+            "area_from": "0",
+            "area_to": "0",
+            "scales": [
+              { "minimum_quantity": "1", "price": "0,90", "next_price": "" },
+              { "minimum_quantity": "500", "price": "0,65", "next_price": "" }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "RS1",
+        "description": "Round screen",
+        "pricing_type": "NumberOfColours",
+        "setup": "",
+        "setup_repeat": "",
+        "next_colour_cost_indicator": "true",
+        "var_costs": [
+          {
+            "range_id": "",
+            "area_from": "0",
+            "area_to": "0",
+            "scales": [{ "minimum_quantity": "", "price": "", "next_price": "" }]
+          }
+        ]
+      }
+    ]
+  }
+}

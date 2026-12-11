@@ -162,6 +162,7 @@ export function blankProductExtras(): NormalizedProductExtras {
 /** Champs de déclinaison que seuls les flux les plus complets fournissent, à vide. */
 export function blankVariantExtras(): NormalizedVariantExtras {
   return {
+    colorGroupLabel: null,
     colorCode: null,
     pantone: null,
     sizeLabel: null,
@@ -260,11 +261,37 @@ export function stripHtml(value: unknown): string | null {
   return cleanString(cleanString(value)?.replace(/<[^>]+>/g, '') ?? null)
 }
 
-/** Longueur → millimètres arrondis selon l'unité annoncée (`mm`, sinon centimètres). */
+/** Millimètres par unité de longueur annoncée par un flux. */
+const MM_PER_LENGTH_UNIT: Record<string, number> = { mm: 1, cm: 10, dm: 100, m: 1000 }
+
+/** Millilitres par unité de contenance annoncée par un flux. */
+const ML_PER_VOLUME_UNIT: Record<string, number> = { ml: 1, cl: 10, dl: 100, l: 1000 }
+
+/**
+ * Longueur → millimètres arrondis selon l'unité annoncée (`mm`, `cm`, `dm`,
+ * `m`) ; centimètres sans unité ou avec une unité inconnue.
+ */
 export function lengthToMm(value: unknown, unit: unknown): number | null {
   const length = parseDecimal(value)
   if (length === null || length <= 0) return null
-  return Math.round(cleanString(unit)?.toLowerCase() === 'mm' ? length : length * 10)
+  return Math.round(length * (MM_PER_LENGTH_UNIT[cleanString(unit)?.toLowerCase() ?? 'cm'] ?? 10))
+}
+
+/**
+ * Contenance → millilitres arrondis selon l'unité annoncée (`ml`, `cl`, `dl`,
+ * `l`) ; millilitres sans unité. `null` avec une unité inconnue : on ne devine pas.
+ */
+export function volumeToMl(value: unknown, unit: unknown): number | null {
+  const volume = parseDecimal(value)
+  const factor = ML_PER_VOLUME_UNIT[cleanString(unit)?.toLowerCase() ?? 'ml']
+  if (volume === null || volume <= 0 || factor === undefined) return null
+  return Math.round(volume * factor)
+}
+
+/** Nombre arrondi à `decimals` décimales (somme de prix sans bruit flottant). */
+export function roundTo(value: number, decimals: number): number {
+  const factor = 10 ** decimals
+  return Math.round((value + Number.EPSILON) * factor) / factor
 }
 
 /** Poids → grammes arrondis selon l'unité annoncée (`kg`, sinon grammes). */
@@ -272,6 +299,12 @@ export function weightToGrams(value: unknown, unit: unknown): number | null {
   const weight = parseDecimal(value)
   if (weight === null || weight <= 0) return null
   return Math.round(cleanString(unit)?.toLowerCase() === 'kg' ? weight * 1000 : weight)
+}
+
+/** URL `http(s)` nettoyée, `null` si vide ou d'un autre schéma. */
+export function httpUrl(value: unknown): string | null {
+  const url = cleanString(value)
+  return url !== null && /^https?:\/\//i.test(url) ? url : null
 }
 
 /** Filtre de valeurs renseignées (`.filter(isPresent)` affine le type). */

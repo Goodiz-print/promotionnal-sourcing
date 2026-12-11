@@ -238,6 +238,41 @@ test.group('Import de catalogue fournisseur', (group) => {
     assert.lengthOf(markingTiers, 1)
   })
 
+  test('couleur non reconnue : repli sur la famille de couleur annoncée par le flux', async ({
+    assert,
+  }) => {
+    const product = normalizedProduct({
+      externalId: 'EXT-GROUP',
+      variants: [
+        normalizedVariant({
+          sku: 'EXT-GROUP-RY',
+          colorLabel: 'Royal',
+          colorGroupLabel: 'Bleu',
+        }),
+        normalizedVariant({ sku: 'EXT-GROUP-XX', colorLabel: 'Zorglub', colorGroupLabel: null }),
+      ],
+    })
+
+    await runImport(new InMemorySupplierConnector([product]))
+
+    const variants = await ProductVariant.query()
+      .whereIn('sku', ['EXT-GROUP-RY', 'EXT-GROUP-XX'])
+      .preload('attributes')
+      .orderBy('sku')
+    const [grouped, unknown] = variants
+    const values = await AttributeValue.query().whereIn(
+      'id',
+      grouped.attributes.map((attribute) => attribute.attributeValueId)
+    )
+    assert.deepEqual(
+      values.map((value) => value.slug),
+      ['blue']
+    )
+    // Le libellé du fournisseur reste celui de la déclinaison.
+    assert.equal(grouped.colorLabel, 'Royal')
+    assert.lengthOf(unknown.attributes, 0)
+  })
+
   test('second import idempotent : mise à jour, prix remplacés, aucun doublon', async ({
     assert,
   }) => {
@@ -874,7 +909,7 @@ test.group('Import de catalogue fournisseur', (group) => {
     const registry = await app.container.make(SupplierConnectorRegistry)
     assert.deepEqual(
       registry.all().map((connector) => connector.key),
-      ['pfconcept', 'passot', 'inspirion', 'makito']
+      ['pfconcept', 'passot', 'inspirion', 'makito', 'midocean']
     )
     assert.throws(() => registry.get('acme'), UnknownSupplierConnectorException)
   })

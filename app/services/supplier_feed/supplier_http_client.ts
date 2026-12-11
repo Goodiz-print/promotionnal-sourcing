@@ -18,6 +18,7 @@ function redact(url: string): string {
     supplierFeedsConfig.passot.apiKey,
     supplierFeedsConfig.inspirion.apiKey,
     supplierFeedsConfig.makito.password,
+    supplierFeedsConfig.midocean.apiKey,
   ])
 }
 

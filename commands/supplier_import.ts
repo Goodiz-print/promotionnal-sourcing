@@ -32,13 +32,15 @@ const EXPECTED_ERRORS = [
 export default class SupplierImport extends BaseCommand {
   static commandName = 'supplier:import'
   static description =
-    "Importe le catalogue réel d'un fournisseur (pfconcept, passot, inspirion, makito, all)"
+    "Importe le catalogue réel d'un fournisseur (pfconcept, passot, inspirion, makito, midocean, all)"
 
   static options: CommandOptions = {
     startApp: true,
   }
 
-  @args.string({ description: 'Connecteur : pfconcept, passot, inspirion, makito ou all' })
+  @args.string({
+    description: 'Connecteur : pfconcept, passot, inspirion, makito, midocean ou all',
+  })
   declare connector: string
 
   @flags.number({ description: 'Nombre maximal de produits par fournisseur', default: 200 })

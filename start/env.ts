@@ -272,12 +272,9 @@ export default await Env.create(new URL('../', import.meta.url), {
   INSPIRION_API_KEY: Env.schema.secret.optional(),
   MAKITO_EMAIL: Env.schema.string.optional(),
   MAKITO_PASSWORD: Env.schema.secret.optional(),
+  MIDOCEAN_API_KEY: Env.schema.secret.optional(),
   SUPPLIER_FEED_TIMEOUT_MS: Env.schema.number.optional(),
   SUPPLIER_FEED_USER_AGENT: Env.schema.string.optional(),
-  MIDOCEAN_API_KEY: Env.schema.secret.optional(),
-  MIDOCEAN_PRODUCTS_URL: Env.schema.string.optional(),
-  MIDOCEAN_PRINTDATA_URL: Env.schema.string.optional(),
-  MIDOCEAN_STOCK_URL: Env.schema.string.optional(),
 
   /*
   |----------------------------------------------------------
