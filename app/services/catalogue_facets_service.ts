@@ -39,7 +39,9 @@ export default class CatalogueFacetsService {
       .preload('attribute', (attribute) =>
         attribute
           .preload('translations')
-          .preload('values', (value) => value.preload('translations'))
+          .preload('values', (value) =>
+            value.preload('translations').orderBy('position').orderBy('id')
+          )
       )
       .preload('ranges', (range) => range.orderBy('position', 'asc'))
 
@@ -130,6 +132,9 @@ export default class CatalogueFacetsService {
       unit: attribute.unit,
       isRequiredForPublication: row.isRequiredForPublication,
       isFilter: row.isFilter,
+      isDefaultVisible: row.isDefaultVisible,
+      isMultiple: attribute.isMultiple,
+      filterMode: attribute.filterMode,
       position: row.position,
       categoryId: row.categoryId,
       values: attribute.values.map((value) =>

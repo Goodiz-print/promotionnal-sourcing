@@ -438,7 +438,9 @@ export class AttributeValueSchema extends BaseModel {
     'createdAt',
     'hex',
     'id',
+    'managedBy',
     'parentValueId',
+    'position',
     'slug',
     'sourceLocale',
     'synonyms',
@@ -455,7 +457,11 @@ export class AttributeValueSchema extends BaseModel {
   @column({ isPrimary: true })
   declare id: number
   @column()
+  declare managedBy: string
+  @column()
   declare parentValueId: number | null
+  @column()
+  declare position: number
   @column()
   declare slug: string
   @column()
@@ -471,8 +477,12 @@ export class AttributeValueSchema extends BaseModel {
 export class AttributeSchema extends BaseModel {
   static $columns = [
     'createdAt',
+    'filterMode',
     'id',
     'isFilterable',
+    'isMultiple',
+    'isVariantAxis',
+    'managedBy',
     'slug',
     'sourceLocale',
     'type',
@@ -482,10 +492,18 @@ export class AttributeSchema extends BaseModel {
   $columns = AttributeSchema.$columns
   @column.dateTime({ autoCreate: true })
   declare createdAt: DateTime
+  @column()
+  declare filterMode: string
   @column({ isPrimary: true })
   declare id: number
   @column()
   declare isFilterable: boolean
+  @column()
+  declare isMultiple: boolean
+  @column()
+  declare isVariantAxis: boolean
+  @column()
+  declare managedBy: string
   @column()
   declare slug: string
   @column()
@@ -603,8 +621,10 @@ export class CategoryAttributeSchema extends BaseModel {
     'categoryId',
     'createdAt',
     'id',
+    'isDefaultVisible',
     'isFilter',
     'isRequiredForPublication',
+    'managedBy',
     'position',
     'updatedAt',
   ] as const
@@ -618,9 +638,13 @@ export class CategoryAttributeSchema extends BaseModel {
   @column({ isPrimary: true })
   declare id: number
   @column()
+  declare isDefaultVisible: boolean
+  @column()
   declare isFilter: boolean
   @column()
   declare isRequiredForPublication: boolean
+  @column()
+  declare managedBy: string
   @column()
   declare position: number
   @column.dateTime({ autoCreate: true, autoUpdate: true })
@@ -1710,7 +1734,9 @@ export class ProductAttributeSchema extends BaseModel {
     'createdAt',
     'id',
     'productId',
+    'source',
     'updatedAt',
+    'valueBoolean',
     'valueNumber',
     'valueString',
   ] as const
@@ -1725,8 +1751,12 @@ export class ProductAttributeSchema extends BaseModel {
   declare id: number
   @column()
   declare productId: number
+  @column()
+  declare source: string
   @column.dateTime({ autoCreate: true, autoUpdate: true })
   declare updatedAt: DateTime | null
+  @column()
+  declare valueBoolean: boolean | null
   @column()
   declare valueNumber: string | null
   @column()

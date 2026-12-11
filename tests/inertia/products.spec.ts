@@ -142,6 +142,7 @@ function facetValue(id: number, label: string, hex: string | null, count: number
     synonyms: [],
     hex,
     parentValueId: null,
+    position: 0,
     createdAt: '2026-07-11T00:00:00.000Z',
     updatedAt: null,
     count,

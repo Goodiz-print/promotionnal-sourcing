@@ -7,6 +7,10 @@ import Product from '#models/product'
 import CatalogueFacetsService from '#services/catalogue_facets_service'
 import { ProductPublicationBlockedException } from '#exceptions/catalogue_errors'
 import { useDatabase } from '#tests/utils/setup'
+import { AttributeFactory } from '#database/factories/attribute_factory'
+import { AttributeValueFactory } from '#database/factories/attribute_value_factory'
+import { CategoryAttributeFactory } from '#database/factories/category_attribute_factory'
+import { CategoryFactory } from '#database/factories/category_factory'
 
 const CAP_CATEGORY = 'casquettes-chapeaux-casquettes'
 const GOURDE_CATEGORY = 'boissons-gourdes-et-bouteilles'
@@ -157,5 +161,58 @@ test.group('Catalogue — filtrage multi-critères ET sur les nouvelles facettes
       .whereHas('attributeValues', (q) => q.where('value', 'trucker'))
 
     assert.isEmpty(rows)
+  })
+})
+
+test.group('Catalogue — réglages de filtre résolus (ADR 0009)', (group) => {
+  useDatabase(group)
+
+  test('la facette porte le mode du filtre, sa visibilité et ses valeurs dans l’ordre du référentiel', async ({
+    assert,
+  }) => {
+    const category = await CategoryFactory.create()
+    const sizes = await AttributeFactory.apply('multipleAll').create()
+    // Créées à rebours : l'ordre vient de `position`, pas de l'identifiant.
+    await AttributeValueFactory.merge([
+      { attributeId: sizes.id, slug: 'l', value: 'l', position: 2 },
+      { attributeId: sizes.id, slug: 's', value: 's', position: 0 },
+      { attributeId: sizes.id, slug: 'm', value: 'm', position: 1 },
+    ]).createMany(3)
+    await CategoryAttributeFactory.merge({
+      categoryId: category.id,
+      attributeId: sizes.id,
+      isFilter: true,
+      isDefaultVisible: false,
+    }).create()
+
+    const service = await facets()
+    const [facet] = await service.resolveFilters(category.id)
+
+    assert.equal(facet.isMultiple, true)
+    assert.equal(facet.filterMode, 'all')
+    assert.equal(facet.isDefaultVisible, false)
+    assert.deepEqual(
+      facet.values.map((value) => value.slug),
+      ['s', 'm', 'l']
+    )
+  })
+
+  test('un lien neuf est visible par défaut, en liste simple combinée en OU', async ({
+    assert,
+  }) => {
+    const category = await CategoryFactory.create()
+    const attribute = await AttributeFactory.create()
+    await CategoryAttributeFactory.merge({
+      categoryId: category.id,
+      attributeId: attribute.id,
+      isFilter: true,
+    }).create()
+
+    const service = await facets()
+    const [facet] = await service.resolveFilters(category.id)
+
+    assert.equal(facet.isDefaultVisible, true)
+    assert.equal(facet.isMultiple, false)
+    assert.equal(facet.filterMode, 'any')
   })
 })

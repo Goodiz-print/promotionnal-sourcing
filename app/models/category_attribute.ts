@@ -4,6 +4,7 @@ import { CategoryAttributeSchema } from '#database/schema'
 import Category from '#models/category'
 import Attribute from '#models/attribute'
 import CategoryAttributeRange from '#models/category_attribute_range'
+import type { CatalogueManager } from '#shared/types/attribute'
 
 /**
  * Pivot categorie ↔ attribut (ecart 1 du plan d'extension). Declare quels
@@ -14,6 +15,8 @@ import CategoryAttributeRange from '#models/category_attribute_range'
  */
 export default class CategoryAttribute extends CategoryAttributeSchema {
   static table = 'category_attributes'
+
+  declare managedBy: CatalogueManager
 
   @belongsTo(() => Category)
   declare category: BelongsTo<typeof Category>

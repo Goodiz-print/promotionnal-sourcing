@@ -4,9 +4,16 @@ import { ProductAttributeSchema } from '#database/schema'
 import Product from '#models/product'
 import Attribute from '#models/attribute'
 import AttributeValue from '#models/attribute_value'
+import type { ProductAttributeSource } from '#shared/types/attribute'
 
 export default class ProductAttribute extends ProductAttributeSchema {
   static table = 'product_attributes'
+
+  /**
+   * Une ligne porte exactement une valeur (contrainte en base, ADR 0009) : une
+   * valeur de liste (`attributeValueId`), un nombre, un texte ou un oui / non.
+   */
+  declare source: ProductAttributeSource
 
   @belongsTo(() => Product)
   declare product: BelongsTo<typeof Product>

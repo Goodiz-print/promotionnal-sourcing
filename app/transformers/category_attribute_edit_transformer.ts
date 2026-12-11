@@ -32,6 +32,8 @@ export default class CategoryAttributeEditTransformer extends BaseTransformer<Ca
       unit: attribute.unit,
       isRequiredForPublication: this.resource.isRequiredForPublication,
       isFilter: this.resource.isFilter,
+      isDefaultVisible: this.resource.isDefaultVisible,
+      managedBy: this.resource.managedBy,
       position: this.resource.position,
       ranges: (this.resource.ranges ?? []).map((range) => ({
         id: range.id,

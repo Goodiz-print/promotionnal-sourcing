@@ -28,6 +28,10 @@ export default class AttributeAdminTransformer extends BaseTransformer<Attribute
       type: this.resource.type as AttributeDataType,
       unit: this.resource.unit,
       isFilterable: this.resource.isFilterable,
+      isMultiple: this.resource.isMultiple,
+      filterMode: this.resource.filterMode,
+      isVariantAxis: this.resource.isVariantAxis,
+      managedBy: this.resource.managedBy,
       valuesCount: Number(this.resource.$extras.values_count ?? 0),
       productsCount: Number(this.resource.$extras.products_count ?? 0),
     }
