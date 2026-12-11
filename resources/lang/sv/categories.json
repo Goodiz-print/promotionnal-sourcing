@@ -92,7 +92,8 @@
       "remove": "Ta bort intervallet",
       "save": "Spara intervallen",
       "hint": "Lämna en gräns tom för ett öppet intervall (till exempel under 400)."
-    }
+    },
+    "managedWarning": "Vissa kopplade attribut hanteras av referensdata: dina ändringar av dessa kopplingar skrivs över vid nästa driftsättning."
   },
   "back": "Tillbaka till kategorier",
   "form": {

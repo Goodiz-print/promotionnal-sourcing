@@ -86,5 +86,10 @@
       "products": "Cannot delete: products carry this value.",
       "children": "Cannot delete: shades are attached to this value."
     }
+  },
+  "managedBy": {
+    "badge": "Managed by the reference data",
+    "hint": "This row comes from the versioned reference data: it is rewritten on every deployment.",
+    "warning": "This attribute is managed by the reference data: your changes will be overwritten on the next deployment."
   }
 }

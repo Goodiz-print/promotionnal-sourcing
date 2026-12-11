@@ -86,5 +86,10 @@
       "products": "Nie można usunąć: produkty mają tę wartość.",
       "children": "Nie można usunąć: do tej wartości przypisane są odcienie."
     }
+  },
+  "managedBy": {
+    "badge": "Zarządzane przez dane referencyjne",
+    "hint": "Ten wiersz pochodzi z wersjonowanych danych referencyjnych: jest nadpisywany przy każdym wdrożeniu.",
+    "warning": "Ten atrybut jest zarządzany przez dane referencyjne: Twoje zmiany zostaną nadpisane przy następnym wdrożeniu."
   }
 }

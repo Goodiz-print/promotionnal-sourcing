@@ -30,6 +30,10 @@ const translations: Record<string, string> = {
   'categories.attributes.ranges.add': 'Ajouter une plage',
   'categories.attributes.ranges.remove': 'Supprimer la plage',
   'categories.attributes.ranges.save': 'Enregistrer les plages',
+  'categories.attributes.managedWarning':
+    'Certains attributs associés sont gérés par le référentiel.',
+  'attributes.managedBy.badge': 'Géré par le référentiel',
+  'attributes.managedBy.hint': 'Réécrit à chaque déploiement.',
   'categories.attributes.ranges.hint': 'Laissez une borne vide pour une plage ouverte.',
   'attributes.types.string': 'Texte',
   'attributes.types.number': 'Nombre',
@@ -217,6 +221,24 @@ describe('CategoryAttributesSection', () => {
     const wrapper = mountSection([pivot()], [])
     expect(wrapper.text()).toContain('Tous les attributs sont associés.')
     expect(wrapper.find('#category-attribute-new').exists()).toBe(false)
+  })
+
+  it("marque les liens du référentiel et affiche l'encart d'avertissement", () => {
+    const wrapper = mountSection([pivot({ position: 0, managedBy: 'spec' }), numeric()])
+
+    const rows = wrapper.findAll('tbody tr')
+    expect(rows[0].find('[data-testid="managed-by-badge"]').text()).toBe('Géré par le référentiel')
+    expect(rows[1].find('[data-testid="managed-by-badge"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="managed-by-warning"]').text()).toBe(
+      'Certains attributs associés sont gérés par le référentiel.'
+    )
+  })
+
+  it("n'affiche ni badge ni encart quand tous les liens sont gérés par l'admin", () => {
+    const wrapper = mountSection([pivot(), numeric()])
+
+    expect(wrapper.find('[data-testid="managed-by-badge"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="managed-by-warning"]').exists()).toBe(false)
   })
 
   it("n'offre l'éditeur de plages que pour les attributs numériques", () => {

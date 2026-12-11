@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from '~/i18n'
+import BaseAlert from '~/components/base/base_alert.vue'
 import BaseSection from '~/components/base/base_section.vue'
 import BaseTable from '~/components/base/base_table.vue'
 import CategoryAttributeAddForm from '~/components/categories/attributes/category_attribute_add_form.vue'
@@ -21,6 +22,8 @@ const props = defineProps<{
 const { t } = useI18n()
 
 const sorted = computed(() => [...props.attributes].sort((a, b) => a.position - b.position))
+
+const hasSpecLink = computed(() => props.attributes.some((link) => link.managedBy === 'spec'))
 </script>
 
 <template>
@@ -29,6 +32,12 @@ const sorted = computed(() => [...props.attributes].sort((a, b) => a.position - 
     :description="t('categories.attributes.description')"
     flush
   >
+    <div v-if="hasSpecLink" class="px-6 py-5">
+      <BaseAlert tone="warning" data-testid="managed-by-warning">
+        {{ t('categories.attributes.managedWarning') }}
+      </BaseAlert>
+    </div>
+
     <p v-if="sorted.length === 0" class="px-6 py-5 text-body-sm text-text-muted">
       {{ t('categories.attributes.empty') }}
     </p>

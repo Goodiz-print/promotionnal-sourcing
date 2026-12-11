@@ -92,7 +92,8 @@
       "remove": "Supprimer la plage",
       "save": "Enregistrer les plages",
       "hint": "Laissez une borne vide pour une plage ouverte (par exemple, moins de 400)."
-    }
+    },
+    "managedWarning": "Certains attributs associés sont gérés par le référentiel : vos modifications sur ces liens seront écrasées au prochain déploiement."
   },
   "back": "Retour aux catégories",
   "form": {

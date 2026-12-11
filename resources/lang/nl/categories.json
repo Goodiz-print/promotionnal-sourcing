@@ -92,7 +92,8 @@
       "remove": "Bereik verwijderen",
       "save": "Bereiken opslaan",
       "hint": "Laat een grens leeg voor een open bereik (bijvoorbeeld onder 400)."
-    }
+    },
+    "managedWarning": "Sommige gekoppelde attributen worden beheerd door de referentiedata: uw wijzigingen aan deze koppelingen worden bij de volgende deployment overschreven."
   },
   "back": "Terug naar categorieën",
   "form": {

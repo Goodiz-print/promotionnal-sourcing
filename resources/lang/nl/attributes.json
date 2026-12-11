@@ -86,5 +86,10 @@
       "products": "Verwijderen niet mogelijk: producten hebben deze waarde.",
       "children": "Verwijderen niet mogelijk: tinten zijn aan deze waarde gekoppeld."
     }
+  },
+  "managedBy": {
+    "badge": "Beheerd door de referentiedata",
+    "hint": "Deze regel komt uit de geversioneerde referentiedata: ze wordt bij elke deployment herschreven.",
+    "warning": "Dit attribuut wordt beheerd door de referentiedata: uw wijzigingen worden bij de volgende deployment overschreven."
   }
 }

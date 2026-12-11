@@ -86,5 +86,10 @@
       "products": "Impossible de supprimer : des produits portent cette valeur.",
       "children": "Impossible de supprimer : des nuances sont rattachées à cette valeur."
     }
+  },
+  "managedBy": {
+    "badge": "Géré par le référentiel",
+    "hint": "Cette ligne vient du référentiel versionné : elle est réécrite à chaque déploiement.",
+    "warning": "Cet attribut est géré par le référentiel : vos modifications seront écrasées au prochain déploiement."
   }
 }

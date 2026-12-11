@@ -55,6 +55,15 @@ La base le garantit : `CHECK product_attributes_single_value_check`. Un attribut
 - Côté acheteur, `AttributeType` expose `isMultiple`, `filterMode`, `isVariantAxis` ; `AttributeValueType` expose `position` ; `CategoryAttributeType` expose `isDefaultVisible`, `isMultiple`, `filterMode`. `managedBy` n'est exposé qu'au back-office (`AttributeAdminType`, `AttributeEditType`, `AttributeValueEditType`, `CategoryAttributeEditType`).
 - Factories de test : `AttributeFactory` (états `number`, `boolean`, `multipleAll`, `spec`) et `AttributeValueFactory`.
 
+### Back-office : lignes gérées par le référentiel
+
+Une ligne `managed_by = 'spec'` est réécrite à chaque déploiement : le back-office le signale, sans rien verrouiller.
+
+- **Badge « Géré par le référentiel »** (`inertia/components/admin/managed_by_badge.vue`, `BaseBadge` + icône lucide, infobulle `title`) : rien n'est rendu pour `admin`. Il apparaît par ligne dans la liste des attributs, près du titre et sur chaque valeur `spec` dans l'édition d'un attribut, et par lien `spec` dans les attributs associés d'une catégorie.
+- **Encart d'avertissement** (`BaseAlert`, ton `warning`) : en haut de l'édition d'un attribut `spec`, et en tête des attributs associés d'une catégorie dès qu'un lien est `spec`.
+- Libellés : `attributes.managedBy.{badge,hint,warning}` et `categories.attributes.managedWarning`, dans les 9 langues de l'interface.
+- Tests : `tests/inertia/managed_by_badge.spec.ts`, `tests/inertia/admin_attributes_managed_by.spec.ts`, `tests/inertia/admin_category_attributes.spec.ts`, `tests/browser/admin/referential_badge.spec.ts`.
+
 ### Déploiement
 
 Rien à faire à la main. Si la migration `…074` s'arrête sur des lignes en infraction, elle n'a rien modifié : corriger les lignes signalées puis relancer `node ace migration:run`.
