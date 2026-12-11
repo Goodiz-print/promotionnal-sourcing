@@ -17,6 +17,7 @@ const IMPORTED_SUPPLIERS = [
   { supplierSlug: 'passot-innovation', name: 'Passot Innovation' },
   { supplierSlug: 'inspirion', name: 'Inspirion' },
   { supplierSlug: 'makito', name: 'Makito' },
+  { supplierSlug: 'midocean', name: 'Midocean' },
 ] as const
 
 /**

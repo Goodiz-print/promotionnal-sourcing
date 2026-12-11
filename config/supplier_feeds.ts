@@ -57,6 +57,11 @@ const supplierFeedsConfig = {
     email: env.get('MAKITO_EMAIL') ?? null,
     password: env.get('MAKITO_PASSWORD')?.release() ?? null,
   },
+  midocean: {
+    baseUrl: 'https://api.midocean.com/gateway',
+    /** En-tête `x-Gateway-APIKey` des cinq flux (secret, prix nets du compte). */
+    apiKey: env.get('MIDOCEAN_API_KEY')?.release() ?? null,
+  },
 }
 
 export default supplierFeedsConfig

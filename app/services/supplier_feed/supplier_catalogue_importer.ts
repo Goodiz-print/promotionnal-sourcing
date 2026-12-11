@@ -464,7 +464,9 @@ export default class SupplierCatalogueImporter {
     const colorBySku = new Map<string, number[]>()
     const facetIds = new Set<number>()
     for (const variant of normalized.variants) {
-      const colorId = refs.colors.match(variant.colorLabel)
+      // Libellé non reconnu (« Royal ») : repli sur la famille annoncée.
+      const colorId =
+        refs.colors.match(variant.colorLabel) ?? refs.colors.match(variant.colorGroupLabel)
       if (colorId === null) continue
       const parent = refs.values.get(colorId)?.parentValueId
       const ids = parent ? [colorId, parent] : [colorId]

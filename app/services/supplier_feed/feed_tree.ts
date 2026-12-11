@@ -15,6 +15,14 @@ export function asNode(value: unknown): FeedNode {
   return isNode(value) ? value : {}
 }
 
+/**
+ * Les nœuds (objets) d'une liste typée ; tableau vide si la valeur n'est pas
+ * un tableau (flux annexe indisponible, champ absent ou `null`).
+ */
+export function nodeList<T extends object>(value: unknown): T[] {
+  return Array.isArray(value) ? (value.filter(isNode) as T[]) : []
+}
+
 /** Le nœud porte-t-il toutes ces clés ? (comparaison insensible à la casse) */
 export function hasKeys(node: FeedNode, keys: string[]): boolean {
   const lower = new Set(Object.keys(node).map((key) => key.toLowerCase()))

@@ -12,6 +12,7 @@ node ace supplier:import pfconcept --limit=200            # import (200 produits
 node ace supplier:import passot --locale=en
 node ace supplier:import all                              # les connecteurs configurés, les autres sont ignorés
 node ace supplier:import makito --full --dry-run          # catalogue entier, sans écriture
+node ace supplier:import midocean --limit=20 --dry-run
 pnpm db:populate                                          # = supplier:import all --full
 ```
 
@@ -41,6 +42,7 @@ Relançable sans risque : un second import met les fiches à jour, sans doublon.
 | `INSPIRION_API_KEY`        | Inspirion   | En-tête `X-Gateway-API-Key` de la LEO API (clé **client**)                                                                  |
 | `MAKITO_EMAIL`             | Makito      | Identifiant du compte client (`POST /api/login`)                                                                            |
 | `MAKITO_PASSWORD`          | Makito      | Mot de passe du compte client ; le jeton renvoyé par le login n'est jamais stocké                                           |
+| `MIDOCEAN_API_KEY`         | Midocean    | En-tête `x-Gateway-APIKey` de l'API « gateway » ; la base `https://api.midocean.com/gateway` est fixée dans la config       |
 | `SUPPLIER_FEED_TIMEOUT_MS` | tous        | Timeout HTTP des flux (images : 30 s fixes), 300 s par défaut (flux PF Concept ~200 Mo, API Makito jusqu'à 2 min par appel) |
 | `SUPPLIER_FEED_USER_AGENT` | tous        | User-Agent annoncé, `GoodizprintSourcing/1.0` par défaut                                                                    |
 
@@ -73,12 +75,16 @@ app/services/supplier_feed/
   makito_connector.ts                   Makito (Products API, login par identifiants) : lecture des flux seulement
   makito_feed_index.ts                  … index des flux annexes (fonctions pures, une par flux)
   makito_feed_mapper.ts                 … fiche → NormalizedProduct (fonctions pures)
+  midocean_connector.ts                 Midocean (API gateway, clé d'API) : lecture des flux seulement
+  midocean_feed_index.ts                … index des flux annexes (fonctions pures, une par flux)
+  midocean_feed_mapper.ts               … fiche → NormalizedProduct (fonctions pures)
   supplier_connector_registry.ts        résolution par clé
   supplier_http_client.ts               GET / POST JSON, cache disque, timeout, nouvel essai sur 5xx ; URLs masquées dans les logs
   feed_tree.ts                          parcours tolérant des JSON (nœuds trouvés par leurs clés)
   supplier_reference_service.ts         référentiels (catégories, couleurs, matières, techniques) + fiche fournisseur
   supplier_catalogue_importer.ts        persistance
 shared/types/supplier_feed.ts           NormalizedProduct & co
+shared/types/supplier_feed_midocean.ts  flux bruts Midocean et leur index
 shared/helpers/supplier_feed.ts         parsing (« 17,5 », pays, cm→mm, redactUrl…)
 shared/helpers/reference_matcher.ts     rapprochement libellé brut → référentiel
 ```
@@ -97,6 +103,7 @@ Un connecteur **ne fait que lire** : il traduit le flux en `NormalizedProduct[]`
 | `gender` (libellé brut, « Hommes »)                                 | `products.gender`                                                             |
 | `releasedAt` (`AAAA-MM-JJ`)                                         | `products.released_at`                                                        |
 | Variante : `colorLabel`, `colorCode`, `pantone`                     | `product_variants.color_label`, `color_code`, `pantone`                       |
+| Variante : `colorGroupLabel` (famille annoncée, « Bleu »)           | Non stocké : sert au rapprochement de la couleur quand `colorLabel` échoue    |
 | Variante : `nextArrivalDate` (`AAAA-MM-JJ`), `nextArrivalQty`       | `product_variants.next_arrival_date`, `next_arrival_qty`                      |
 | Conditionnement : `innerCartonQty`, `outerCartonVolumeM3`           | `product_packagings.inner_carton_qty`, `outer_carton_volume_m3`               |
 | Technique d'une position : `isDefault`                              | `product_marking_position_techniques.is_default`                              |
@@ -107,13 +114,13 @@ Un connecteur **ne fait que lire** : il traduit le flux en `NormalizedProduct[]`
 
 Les champs « pas encore persistés » sont déclarés pour que les connecteurs les renseignent dès maintenant ; l'importeur les ignore. Aucun de ces champs n'est exposé au frontend ni indexé dans Meilisearch à ce stade.
 
-Ce que les connecteurs existants renseignent déjà : PF Concept le `colorCode` ; Makito le `colorCode` et la taille dans `sizeLabel` (le libellé couleur ne contient plus la taille) ; Inspirion le `netWeightG`. Passot laisse tous ces champs vides.
+Ce que les connecteurs existants renseignent déjà : PF Concept le `colorCode` ; Makito le `colorCode` et la taille dans `sizeLabel` (le libellé couleur ne contient plus la taille) ; Inspirion le `netWeightG` ; Midocean tous (voir sa section). Passot laisse tous ces champs vides.
 
 ### Persistance
 
-- **Fournisseur** créé / mis à jour par slug (`pf-concept`, `passot-innovation`, `inspirion`, `makito`), sans organisation rattachée. Son préfixe de référence interne (`reference_prefix`, ex. `PFC`) est attribué à la création, d'après le nom du flux, puis figé ; `reference_counter` numérote ses produits.
+- **Fournisseur** créé / mis à jour par slug (`pf-concept`, `passot-innovation`, `inspirion`, `makito`, `midocean`), sans organisation rattachée. Son préfixe de référence interne (`reference_prefix`, ex. `PFC`) est attribué à la création, d'après le nom du flux, puis figé ; `reference_counter` numérote ses produits.
 - **Références** : `supplier_reference` reprend `external_id` tel quel (jamais montrée aux acheteurs) ; la référence interne `reference` vaut `<reference_prefix>-<numéro>` (`PFC-000123`), attribuée par le modèle `Product` à la création de la fiche puis figée (un ré-import ne la change pas).
-- **Produit** rapproché par `(supplier_id, external_id)` : la colonne `products.external_id` (code modèle PF Concept, SKU parent Passot, `sku` Inspirion, `ref` Makito) porte un index unique. Slug `<fournisseur>-<external_id>`, suffixé `-2`, `-3`… si deux codes donnent le même slug (`AB 12` / `AB-12`) : le premier suffixe libre est calculé en mémoire après **une seule** lecture (`slug = base OR (slug LIKE 'base-%' AND slug ~ '^base-[0-9]+$')`, helper `firstFreeSlug`) : le `LIKE` est servi par l'index `products_slug_pattern_index` (`varchar_pattern_ops`), la regex écarte les codes voisins (`…-ab-12-extra`). La base est tronquée à 247 caractères pour que le suffixe tienne dans la colonne (`truncateSlugBase`) ; un code sans caractère sluggable garde la base `<fournisseur>-`. Une violation d'unicité sur le slug ou sur `(supplier_id, external_id)`, due à un import concurrent, est journalisée (`warn`) et relance une fois la transaction de la fiche ; toute autre violation (SKU en double…) est comptée en échec sans nouvel essai.
+- **Produit** rapproché par `(supplier_id, external_id)` : la colonne `products.external_id` (code modèle PF Concept, SKU parent Passot, `sku` Inspirion, `ref` Makito, `master_code` Midocean) porte un index unique. Slug `<fournisseur>-<external_id>`, suffixé `-2`, `-3`… si deux codes donnent le même slug (`AB 12` / `AB-12`) : le premier suffixe libre est calculé en mémoire après **une seule** lecture (`slug = base OR (slug LIKE 'base-%' AND slug ~ '^base-[0-9]+$')`, helper `firstFreeSlug`) : le `LIKE` est servi par l'index `products_slug_pattern_index` (`varchar_pattern_ops`), la regex écarte les codes voisins (`…-ab-12-extra`). La base est tronquée à 247 caractères pour que le suffixe tienne dans la colonne (`truncateSlugBase`) ; un code sans caractère sluggable garde la base `<fournisseur>-`. Une violation d'unicité sur le slug ou sur `(supplier_id, external_id)`, due à un import concurrent, est journalisée (`warn`) et relance une fois la transaction de la fiche ; toute autre violation (SKU en double…) est comptée en échec sans nouvel essai.
 - **Activation** : une fiche est active à sa création ; un import ne touche plus jamais `is_active` ensuite (une fiche désactivée par un admin n'est pas republiée). Sur un flux **complet** (`--full`, ou moins de `--limit` produits récupérés ; et au moins un produit), les fiches du fournisseur absentes du flux sont désactivées (`deactivated` au bilan). Un flux à `--limit` pile peut être tronqué : rien n'est désactivé. Une fiche réapparue dans le flux reste désactivée : la réactiver à la main. **Garde-fou** : seul Makito annonce le total de son catalogue ; pour les autres, un JSON valide mais amputé ne se distingue pas d'un catalogue réduit. Si plus de 10 fiches **et** plus de 20 % des fiches actives du fournisseur devaient être désactivées d'un coup (`massDeactivation` dans `config/supplier_feeds.ts`), rien n'est désactivé, le bilan l'indique (`deactivationSkipped`) et la commande sort en code 1 ; après vérification, relancer avec `--allow-mass-deactivation`.
 - **Caractéristiques et date de sortie** : dimensions, poids net, contenance et genre sont réécrits à chaque import (un champ que le flux ne donne plus repasse à `null`). `released_at` prend la date du flux quand elle est fournie et valide ; sinon la date déjà en base est conservée, et une nouveauté (`lifecycleStatus = new`) sans date reçoit la date d'import à sa création.
 - **Conditionnement** : la ligne `product_packagings` est créée ou mise à jour dès qu'un champ est renseigné ; un conditionnement entièrement vide dans le flux laisse la ligne existante intacte.
@@ -128,12 +135,12 @@ Ce que les connecteurs existants renseignent déjà : PF Concept le `colorCode` 
 
 Les libellés bruts des fournisseurs sont rapprochés des slugs, noms traduits et `synonyms` existants, par **mots entiers**, sans tenir compte de la casse, des accents ni des pluriels simples. **Rien n'est inventé** : ce qui n'est pas reconnu reste brut.
 
-| Donnée             | Règle                                                                                                        | Non reconnu                                              |
-| ------------------ | ------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------- |
-| Catégorie          | Score cumulé des libellés reconnus dans « catégorie fournisseur + nom produit » ; sous-catégorie prioritaire | Catégorie `non-classe` (« Non classé »), listée au bilan |
-| Couleur            | Libellé le plus long : une nuance (`color-shade`, ex. « Bleu marine 02 ») entraîne sa famille (`color`)      | Variante sans valeur couleur                             |
-| Matière            | Toutes les matières reconnues                                                                                | Ignorée                                                  |
-| Technique marquage | Libellé le plus long                                                                                         | Technique ignorée, listée au bilan                       |
+| Donnée             | Règle                                                                                                        | Non reconnu                                                                          |
+| ------------------ | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------ |
+| Catégorie          | Score cumulé des libellés reconnus dans « catégorie fournisseur + nom produit » ; sous-catégorie prioritaire | Catégorie `non-classe` (« Non classé »), listée au bilan                             |
+| Couleur            | Libellé le plus long : une nuance (`color-shade`, ex. « Bleu marine 02 ») entraîne sa famille (`color`)      | Famille annoncée par le flux (`colorGroupLabel`), sinon variante sans valeur couleur |
+| Matière            | Toutes les matières reconnues                                                                                | Ignorée                                                                              |
+| Technique marquage | Libellé le plus long                                                                                         | Technique ignorée, listée au bilan                                                   |
 
 Pour améliorer le rapprochement, on enrichit les `synonyms` des référentiels (back-office) : le prochain import en profite.
 
@@ -216,11 +223,54 @@ Langues : `fr` → 4, `en` → 2, `de` → 6, `es` → 1. Seul `/products` est p
 - **Hypothèse à confirmer avec Makito** : la doc ne décrit pas le sens de `section_n` pour les prix de marquage. La lecture « bornes hautes » est déduite des données (grilles `250, 500, 2000…`, grille unique `100000`) ; si ce sont des seuils bas comme pour `prices`, les paliers de marquage sont décalés d'un cran.
 - La doc ne précise pas si `prices` renvoie le tarif catalogue ou le prix net du compte : à confirmer avec Makito avant d'utiliser ces prix pour un chiffrage.
 
+## Midocean
+
+API « gateway ». Base `https://api.midocean.com/gateway`, en-tête `x-Gateway-APIKey` (`MIDOCEAN_API_KEY`). Les prix sont les **prix nets du compte**. Mapping validé sur le flux réel le 2026-12-11 (`--full --dry-run` : 2 764 fiches, 21 709 déclinaisons, 9 304 positions de marquage, aucune fiche en échec ; 24 fiches sans prix, 6 sans stock, 24 sans marquage).
+
+| Route                            | Usage                                                                                                                          |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `products/2.0?language=<langue>` | Sans pagination (~36 Mo). `master_code` = fiche, `variants[].sku` = déclinaison ; `digital_assets` = images et documents       |
+| `pricelist/2.0`                  | Par `sku` : `price` (palier unique dès 1 pièce) ou `scale[]` (`minimum_quantity` / `price`) quand le SKU a des prix dégressifs |
+| `stock/2.0`                      | Par `sku` : `qty`, puis deux arrivées annoncées `first_arrival_*` et `next_arrival_*` (date, quantité)                         |
+| `printdata/1.0`                  | Par `master_code` : `printing_positions[]`, code de manutention, gabarit ; libellés des techniques dans toutes les langues     |
+| `printpricelist/2.0`             | Par technique : `setup` et `var_costs[]` (tranches de surface, `scales[]`) ; prix de manutention par code (`A` … `E`, `Z`)     |
+
+`products` et `stock` répondent par une **redirection 303 vers un fichier pré-signé**, que le client HTTP suit ; l'URL signée n'est jamais journalisée (seule l'URL de l'API l'est). Formats : prix à virgule décimale (« 0,45 »), quantités de `printpricelist` à points de milliers (« 1.000 » = 1 000).
+
+Fiche et déclinaisons :
+
+- Nom : `short_description` (« Mug 250 ml ») suivi de `product_name` (nom de modèle), le `master_code` à défaut. Description : `commercial_description`, sinon `long_description`, balises HTML retirées. Le flux n'a pas de mots-clés : `keywords` reste vide.
+- Catégorie brute : « `category_level1` > `category_level2` > `category_level3` » de la première déclinaison.
+- Statut d'après `plc_status_description` des déclinaisons : toutes `NEW` → nouveauté, toutes `OUTLET` → fin de série, sinon (y compris un mélange) standard. `releasedAt` : la plus ancienne `release_date`.
+- Unités converties d'après l'unité annoncée : dimensions cm → mm (`dimensions` conservé brut dans `dimensionsRaw`), poids kg → g, `liquid_volume` ml → `capacityMl`, carton maître m → mm et volume en m³. `packaging_after_printing` → type d'emballage. `gender` est nettoyé de sa tabulation de tête.
+- Déclinaison : `color_description` → `colorLabel`, `color_group` → `colorGroupLabel`, `color_code`, `pms_color` → `pantone` (la valeur `SKIP` des multicolores est écartée), `size_textile` → `sizeLabel`, `gtin`.
+- Couleur : les libellés Midocean sont souvent des noms de teinte (« Royal », « Abyss ») absents du référentiel ; l'importeur se replie alors sur la famille `color_group` (« Bleu »).
+- Stock : `qty`. Prochain réassort : la première des deux arrivées (`first_arrival_*`, puis `next_arrival_*`) datée du jour ou après. `first_arrival_*` est l'arrivée la plus proche et reste souvent dans le flux après sa date : la lire seule annoncerait des réassorts passés.
+- Prix de la fiche : la grille entière de la déclinaison la moins chère (comme PF Concept).
+- Images : celles de la déclinaison (`url_highress`, sinon `url`), dans un ordre stable : face, ambiance (`lifestyle`), exemple marqué (`marked`), dos, côté, dessus, ouvert, détail, vues numérotées, emballage. Galerie de la fiche : les images de la première déclinaison illustrée (5 au plus sont copiées, voir « Persistance »).
+- Documents (`digital_assets` de type `document`, de la fiche et de ses déclinaisons, dédoublonnés par URL) → `documents`, typés par `subtype` : certificats et tests → `certificate`, tests batterie et UN 38.3 → `safety`, guide des tailles → `spec_sheet`, notice et sous-type inconnu → `other`.
+- `certificationLabels` : seulement ce qu'un document atteste sans ambiguïté : `fsc_certificate` → FSC, `gots_certificate` → GOTS, `ocs_certificate` → OCS, `grs_certificate` → GRS, `oeko-tex_certificate` → OEKO-TEX, `test_reach` → REACH, `test_rohs` → RoHS, `test_toys` → EN71. Une déclaration de conformité ou un test alimentaire ne donne aucune certification.
+
+Marquage :
+
+- Une position par `printing_positions[]` : nom `position_id` (« FRONT », « SIDE 1 », en anglais quelle que soit la langue), dimensions maximales en mm, photos de zone (`imageWithAreaUrl` / `imageWithoutAreaUrl` : celles de la première couleur qui en fournit), gabarit `print_template` de la fiche.
+- Techniques : libellé de `printing_technique_descriptions` dans la langue du flux, en anglais à défaut, identifiant brut sinon ; `default` → `isDefault` ; `max_colours` (« 0 » = quadrichromie → `null`).
+- Prix d'appel : `setup` = frais fixes ; paliers = grille **une couleur, une position** de la technique, **majorée à chaque palier du prix de manutention** de la fiche (`print_manipulation`). Pour les techniques tarifées à la surface (`AreaRange`, `ColourAreaRange`, `Area`), la tranche retenue est celle qui contient la **surface maximale de la position**, en **cm²** (largeur × hauteur ; rectangle englobant pour une ellipse ou un polygone). L'unité des bornes `area_from` / `area_to` n'est pas documentée : le cm² est déduit des données (une broderie 100 × 100 mm = 100 cm² tombe dans les tranches 0-20 … 800+ ; en mm² toutes les positions dépasseraient la dernière tranche).
+
+Limites :
+
+- Une technique a **une seule grille par fiche** en base (celle de la première position qui la propose) : si deux positions d'une fiche tombent dans des tranches de surface différentes, la seconde garde la grille de la première.
+- La grille complète de marquage n'est pas reprise : couleur supplémentaire (`next_price`), réassort (`setup_repeat`), prix par nombre de positions. Seul le prix d'appel est importé.
+- `themes` (thèmes marketing) n'est pas repris.
+- Laissés de côté faute de champ dans le modèle : `product_class`, `category_code`, `volume` (encombrement en dm³), `top_seller`, `printable`, `discontinued_date`, coupe textile (`sleeve`, `neck`, `details_textile`), `valid_until` des prix, seconde arrivée de stock, géométrie des zones (`points`, `rotation`, `print_position_type`), photos de zone par couleur.
+- Les libellés de techniques absents du référentiel (« Embossage », « Étiquette numérique », « Insertion numérique », « Boutons ») sont ignorés et listés au bilan : enrichir les `synonyms` des techniques pour les rattacher.
+- `sizeLabel`, `certificationLabels`, `documents`, photos de zone et gabarit sont renseignés mais pas encore persistés (lots 3 et 4).
+
 ## Écrire un connecteur
 
 Un connecteur ne fait que **lire** les flux (authentification, pagination, flux annexes facultatifs). La logique de données vit à côté, en **fonctions pures exportées et testées une à une**, sans boucle imbriquée :
 
-- `<fournisseur>_feed_index.ts` : une fonction par flux annexe (`indexMakitoStock`, `indexInspirionPrices`…), assemblées par `build<Fournisseur>Index` ;
+- `<fournisseur>_feed_index.ts` : une fonction par flux annexe (`indexMakitoStock`, `indexInspirionPrices`, `indexMidoceanStock`…), assemblées par `build<Fournisseur>Index` ;
 - `<fournisseur>_feed_mapper.ts` : une fonction par morceau de fiche (déclinaison, conditionnement, marquage…), assemblées par `normalize<Fournisseur>Product`.
 
 Ce qui sert à plusieurs fournisseurs va dans `shared/helpers/supplier_feed.ts` (parsing, conversions d'unités, `isoDate`, `sortedPriceTiers`, `indexBy`, `groupBy`, `lowestByKey`, `sumByKey`, valeurs vides `blank*Extras`) ou `feed_tree.ts` (parcours des nœuds) ; ce qui encode le format d'un seul fournisseur reste dans ses modules.
@@ -229,8 +279,8 @@ Ce qui sert à plusieurs fournisseurs va dans `shared/helpers/supplier_feed.ts` 
 
 Sans réseau, sur des fixtures **anonymisées à prix fictifs** (`tests/fixtures/supplier_feed/`) qui reproduisent la structure réelle des flux. Le faux client HTTP et le connecteur en mémoire sont dans `tests/utils/supplier_feed.ts`.
 
-- `tests/unit/supplier_feed_connectors.spec.ts` : utilitaires, rapprochement, paliers numérotés et points de milliers, normalisation PF Concept, Passot, Inspirion et Makito (login, pagination, catalogue incomplet, flux annexes manquants signalés), connecteur non configuré.
+- `tests/unit/supplier_feed_connectors.spec.ts` : utilitaires, rapprochement, paliers numérotés et points de milliers, normalisation PF Concept, Passot, Inspirion, Makito (login, pagination, catalogue incomplet, flux annexes manquants signalés) et Midocean (clé en en-tête, langue, flux annexes manquants), connecteur non configuré.
 - `tests/unit/supplier_feed_helpers.spec.ts` : utilitaires communs (`stripHtml`, conversions d'unités, `sortedPriceTiers`, `indexBy`, `groupBy`, agrégats par clé).
-- `tests/unit/supplier_feed_inspirion.spec.ts`, `tests/unit/supplier_feed_makito.spec.ts` : chaque fonction d'index et de traduction, une à une (cas nominal et valeurs de repli).
+- `tests/unit/supplier_feed_inspirion.spec.ts`, `tests/unit/supplier_feed_makito.spec.ts`, `tests/unit/supplier_feed_midocean.spec.ts` : chaque fonction d'index et de traduction, une à une (cas nominal et valeurs de repli).
 - `tests/unit/supplier_http_client.spec.ts` : client réel (`fetch` simulé, dossier temporaire). Requêtes : en-têtes, nouvel essai sur 5xx et panne réseau, arrêt immédiat sur 4xx, réponse illisible, secrets masqués dans les messages, `postJson`, `getBuffer`. Cache disque : réutilisation, `--refresh`, péremption, rattachement au compte, téléchargement coupé puis retenté, réponse illisible.
-- `tests/functional/supplier_feed_import.spec.ts` : création, idempotence, couleurs (nuance + famille), techniques, catégorie de repli, dry-run sans écriture, échec isolé, activation et désactivation (flux complet, import intégral, flux tronqué), import intégral annulé si un flux annexe manque, slug unique, label éco conservé, images copiées (réutilisation, échec de téléchargement, miniatures générées et replanifiées), registre.
+- `tests/functional/supplier_feed_import.spec.ts` : création, idempotence, couleurs (nuance + famille, repli sur la famille annoncée par le flux), techniques, catégorie de repli, dry-run sans écriture, échec isolé, activation et désactivation (flux complet, import intégral, flux tronqué), import intégral annulé si un flux annexe manque, slug unique, label éco conservé, images copiées (réutilisation, échec de téléchargement, miniatures générées et replanifiées), registre.

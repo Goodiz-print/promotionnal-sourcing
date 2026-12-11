@@ -1,11 +1,12 @@
 import { test } from '@japa/runner'
-import { asNode } from '#services/supplier_feed/feed_tree'
+import { asNode, nodeList } from '#services/supplier_feed/feed_tree'
 import {
   blankMarkingPositionExtras,
   blankPackagingExtras,
   blankProductExtras,
   blankVariantExtras,
   groupBy,
+  httpUrl,
   indexBy,
   isPresent,
   isoDate,
@@ -15,6 +16,7 @@ import {
   nextTierStart,
   packagingColumns,
   productSpecColumns,
+  roundTo,
   roundedInt,
   sortedPriceTiers,
   stockStatusFromQuantity,
@@ -22,6 +24,7 @@ import {
   sumByKey,
   truncated,
   variantFeedFields,
+  volumeToMl,
   weightToGrams,
 } from '#shared/helpers/supplier_feed'
 
@@ -39,6 +42,39 @@ test.group('Flux fournisseurs — utilitaires communs', () => {
     assert.equal(lengthToMm(80, 'MM'), 80)
     assert.isNull(lengthToMm(0, 'cm'))
     assert.isNull(lengthToMm('', 'cm'))
+    // Mètres (cartons Midocean), décimètres ; unité inconnue lue en centimètres.
+    assert.equal(lengthToMm('0.495', 'm'), 495)
+    assert.equal(lengthToMm(2, 'dm'), 200)
+    assert.equal(lengthToMm(3, 'pouces'), 30)
+  })
+
+  test('volumeToMl : millilitres par défaut, unité inconnue refusée', ({ assert }) => {
+    assert.equal(volumeToMl('500', 'ml'), 500)
+    assert.equal(volumeToMl('0,75', 'L'), 750)
+    assert.equal(volumeToMl(33, 'cl'), 330)
+    assert.equal(volumeToMl(250, undefined), 250)
+    assert.isNull(volumeToMl(1, 'cdm3'))
+    assert.isNull(volumeToMl(0, 'ml'))
+    assert.isNull(volumeToMl('', 'ml'))
+  })
+
+  test('roundTo : arrondi sans bruit flottant', ({ assert }) => {
+    assert.equal(roundTo(0.9 + 0.12, 4), 1.02)
+    assert.equal(roundTo(1.005, 2), 1.01)
+    assert.equal(roundTo(0.45549, 4), 0.4555)
+    assert.equal(roundTo(12, 2), 12)
+  })
+
+  test('httpUrl : URL http(s) nettoyée, autre schéma ou vide refusés', ({ assert }) => {
+    assert.equal(
+      httpUrl(' https://cdn.fixture.example/a.jpg '),
+      'https://cdn.fixture.example/a.jpg'
+    )
+    assert.equal(httpUrl('HTTP://cdn.fixture.example/a.jpg'), 'HTTP://cdn.fixture.example/a.jpg')
+    assert.isNull(httpUrl('ftp://cdn.fixture.example/a.jpg'))
+    assert.isNull(httpUrl('/image/a.jpg'))
+    assert.isNull(httpUrl(''))
+    assert.isNull(httpUrl(null))
   })
 
   test('weightToGrams : grammes par défaut, kilogrammes si annoncés', ({ assert }) => {
@@ -127,6 +163,13 @@ test.group('Flux fournisseurs — utilitaires communs', () => {
     assert.deepEqual(asNode('texte'), {})
     assert.deepEqual(asNode(null), {})
   })
+
+  test('nodeList : les objets d’une liste, vide si ce n’en est pas une', ({ assert }) => {
+    assert.deepEqual(nodeList([{ a: 1 }, null, 'texte', [2], { b: 2 }]), [{ a: 1 }, { b: 2 }])
+    assert.deepEqual(nodeList({ a: 1 }), [])
+    assert.deepEqual(nodeList(null), [])
+    assert.deepEqual(nodeList(undefined), [])
+  })
 })
 
 test.group('Flux fournisseurs — paliers et stock', () => {
@@ -189,6 +232,7 @@ test.group('Flux fournisseurs — paliers et stock', () => {
     // Un tableau par appel : une fiche ne partage pas ses documents avec une autre.
     assert.notStrictEqual(blankProductExtras().documents, blankProductExtras().documents)
     assert.deepEqual(blankVariantExtras(), {
+      colorGroupLabel: null,
       colorCode: null,
       pantone: null,
       sizeLabel: null,

@@ -3,6 +3,7 @@ import PfConceptConnector from '#services/supplier_feed/pfconcept_connector'
 import PassotConnector from '#services/supplier_feed/passot_connector'
 import InspirionConnector from '#services/supplier_feed/inspirion_connector'
 import MakitoConnector from '#services/supplier_feed/makito_connector'
+import MidoceanConnector from '#services/supplier_feed/midocean_connector'
 import ReferenceMatcher from '#shared/helpers/reference_matcher'
 import {
   SupplierConnectorNotConfiguredException,
@@ -827,6 +828,130 @@ test.group('Connecteur Makito', (group) => {
         SupplierConnectorNotConfiguredException
       )
       assert.lengthOf(client.posts, 0)
+    } finally {
+      restore()
+    }
+  })
+})
+
+test.group('Connecteur Midocean', (group) => {
+  group.each.setup(() => withSupplierCredentials({ midoceanApiKey: 'fake-midocean-key' }))
+
+  const feeds = () => supplierFixture('midocean', 'feeds') as Record<string, unknown>
+  const http = () => new FakeSupplierHttpClient(feeds())
+
+  test('un master_code devient une fiche, ses sku des déclinaisons', async ({ assert }) => {
+    const client = http()
+    const products = await new MidoceanConnector(client).fetchCatalogue({
+      limit: null,
+      locale: 'fr',
+    })
+
+    assert.deepEqual(
+      products.map((product) => [product.externalId, product.lifecycleStatus]),
+      [
+        ['FX1001', 'active'],
+        ['FX2002', 'active'],
+        ['FX3003', 'end_of_series'],
+        ['FX4004', 'new'],
+      ]
+    )
+    const [shirt, bottle] = products
+    assert.deepEqual(
+      shirt.variants.map((variant) => [variant.sku, variant.sizeLabel, variant.stockQuantity]),
+      [
+        ['FX1001-WH-S', 'S', 1200],
+        ['FX1001-WH-M', 'M', 0],
+        ['FX1001-FM-M', 'M', 40],
+      ]
+    )
+    assert.include(shirt.variants[2], {
+      colorLabel: 'French Marine',
+      colorGroupLabel: 'Bleu',
+      nextArrivalDate: '2099-01-10',
+      nextArrivalQty: 800,
+    })
+    assert.deepEqual(shirt.priceTiers, [{ minQuantity: 1, unitPrice: 2.1 }])
+    assert.deepEqual(shirt.certificationLabels, ['OEKO-TEX'])
+    // Prix d'appel du marquage : grille de la technique + manutention « B ».
+    assert.deepEqual(bottle.markingPositions[0].techniques[1], {
+      label: 'Tampographie',
+      maxColors: 2,
+      setupCharge: 35,
+      isDefault: true,
+      priceTiers: [
+        { minQuantity: 1, unitPrice: 0.62 },
+        { minQuantity: 250, unitPrice: 0.42 },
+      ],
+    })
+  })
+
+  test('clé d’API en en-tête sur chaque flux, langue en paramètre', async ({ assert }) => {
+    const client = http()
+    await new MidoceanConnector(client).fetchCatalogue({ limit: 1, locale: 'en' })
+
+    assert.lengthOf(client.requests, 5)
+    assert.isTrue(
+      client.requests.every(
+        (request) => request.headers['x-Gateway-APIKey'] === 'fake-midocean-key'
+      )
+    )
+    assert.equal(
+      client.requests[0].url,
+      'https://api.midocean.com/gateway/products/2.0?language=en'
+    )
+    assert.sameMembers(
+      client.requests.slice(1).map((request) => request.url),
+      [
+        'https://api.midocean.com/gateway/pricelist/2.0',
+        'https://api.midocean.com/gateway/stock/2.0',
+        'https://api.midocean.com/gateway/printdata/1.0',
+        'https://api.midocean.com/gateway/printpricelist/2.0',
+      ]
+    )
+  })
+
+  test('libellés des techniques dans la langue demandée, limite appliquée', async ({ assert }) => {
+    const products = await new MidoceanConnector(http()).fetchCatalogue({ limit: 2, locale: 'en' })
+    assert.lengthOf(products, 2)
+    assert.deepEqual(
+      products[0].markingPositions[0].techniques.map((technique) => technique.label),
+      ['Screen printing', 'Digital transfer']
+    )
+  })
+
+  test('flux annexes en échec : catalogue renvoyé, flux manquants signalés', async ({ assert }) => {
+    const client = new FakeSupplierHttpClient({ '/products/2.0': feeds()['/products/2.0'] })
+    const missing: string[] = []
+    const [shirt] = await new MidoceanConnector(client).fetchCatalogue({
+      limit: 1,
+      locale: 'fr',
+      onMissingFeed: (feed) => missing.push(feed),
+    })
+    assert.equal(shirt.externalId, 'FX1001')
+    assert.deepEqual(shirt.priceTiers, [])
+    assert.deepEqual(shirt.markingPositions, [])
+    assert.isNull(shirt.variants[0].stockQuantity)
+    assert.sameMembers(missing, ['prix', 'stock', 'marquage', 'prix de marquage'])
+  })
+
+  test('flux produits en échec : erreur, pas de catalogue vide', async ({ assert }) => {
+    const client = new FakeSupplierHttpClient({})
+    await assert.rejects(
+      () => new MidoceanConnector(client).fetchCatalogue({ limit: 1, locale: 'fr' }),
+      /HTTP 404/
+    )
+  })
+
+  test('non configuré sans MIDOCEAN_API_KEY', async ({ assert }) => {
+    const restore = withSupplierCredentials({ midoceanApiKey: null })
+    try {
+      const connector = new MidoceanConnector(http())
+      assert.isFalse(connector.isConfigured())
+      await assert.rejects(
+        () => connector.fetchCatalogue({ limit: 1, locale: 'fr' }),
+        'MIDOCEAN_API_KEY manquant dans .env'
+      )
     } finally {
       restore()
     }
