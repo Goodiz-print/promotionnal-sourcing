@@ -23,3 +23,16 @@ export function toArray(value: unknown): unknown[] {
 export function compareCodeUnits(a: string, b: string): number {
   return Number(a > b) - Number(a < b)
 }
+
+/**
+ * Sous-objet des `keys` dont la valeur est définie : `undefined` (champ absent
+ * d'une saisie partielle) est écarté, `null` (champ effacé) est conservé.
+ */
+export function pickDefined<T extends object, K extends keyof T>(
+  source: T,
+  keys: readonly K[]
+): Partial<Pick<T, K>> {
+  return Object.fromEntries(
+    keys.filter((key) => source[key] !== undefined).map((key) => [key, source[key]])
+  ) as Partial<Pick<T, K>>
+}

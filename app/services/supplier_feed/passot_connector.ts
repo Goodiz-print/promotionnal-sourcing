@@ -5,6 +5,10 @@ import SupplierHttpClient from '#services/supplier_feed/supplier_http_client'
 import { collect, field } from '#services/supplier_feed/feed_tree'
 import { SupplierConnectorNotConfiguredException } from '#exceptions/supplier_feed_errors'
 import {
+  blankMarkingPositionExtras,
+  blankPackagingExtras,
+  blankProductExtras,
+  blankVariantExtras,
   asArray,
   cheapestPriceGrid,
   cleanString,
@@ -197,6 +201,7 @@ export default class PassotConnector extends SupplierConnector {
       const sku = cleanString(field(child, 'sku')) ?? group.parentSku
       const colorParts = [cleanString(field(child, 'color')), cleanString(field(child, 'shape'))]
       return {
+        ...blankVariantExtras(),
         sku,
         colorLabel: colorParts.filter(Boolean).join(' / ') || null,
         gtin: cleanString(field(child, 'ean')),
@@ -226,6 +231,7 @@ export default class PassotConnector extends SupplierConnector {
       .filter((delay): delay is number => delay !== null)
 
     return {
+      ...blankProductExtras(),
       externalId: group.parentSku,
       name: cleanString(field(sheet, 'name')) ?? group.parentSku,
       description: cleanString(field(sheet, 'description')),
@@ -245,6 +251,7 @@ export default class PassotConnector extends SupplierConnector {
       images: images.length > 0 ? images : this.images(group.children[0]),
       markingPositions: this.markingPositions(zones),
       packaging: {
+        ...blankPackagingExtras(),
         packageType:
           cleanString(field(sheet, 'package_unit_type')) ??
           cleanString(field(sheet, 'package_type')),
@@ -262,6 +269,7 @@ export default class PassotConnector extends SupplierConnector {
   private markingPositions(zones: FeedNode[]): NormalizedMarkingPosition[] {
     return zones
       .map((zone) => ({
+        ...blankMarkingPositionExtras(),
         name: cleanString(field(zone, 'name')) ?? 'Zone',
         maxWidthMm: parsePositiveInt(field(zone, 'width')),
         maxHeightMm: parsePositiveInt(field(zone, 'height')),
@@ -271,6 +279,7 @@ export default class PassotConnector extends SupplierConnector {
             label: cleanString(field(method, 'name')) ?? '',
             maxColors: parsePositiveInt(field(method, 'max_color')),
             setupCharge: parseDecimal(field(method, 'order_fee')),
+            isDefault: false,
             priceTiers: tiersFrom(field(method, 'prices'), 'price'),
           }))
           .filter((technique) => technique.label !== ''),

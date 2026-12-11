@@ -22,7 +22,13 @@ import SupplierHttpClient from '#services/supplier_feed/supplier_http_client'
 import SupplierReferenceService from '#services/supplier_feed/supplier_reference_service'
 import { SupplierFeedIncompleteException } from '#exceptions/supplier_feed_errors'
 import { isEuEeaCountry } from '#shared/types/country'
-import { stockStatusFromQuantity } from '#shared/helpers/supplier_feed'
+import {
+  isoDate,
+  packagingColumns,
+  productSpecColumns,
+  stockStatusFromQuantity,
+  variantFeedFields,
+} from '#shared/helpers/supplier_feed'
 import { sourceTextChanged, type SourceText } from '#shared/helpers/translation_fields'
 import {
   firstFreeSlug,
@@ -424,6 +430,8 @@ export default class SupplierCatalogueImporter {
       madeInEurope,
       originZone: this.origin.deriveZone(originCountry, madeInEurope),
       lifecycleStatus: normalized.lifecycleStatus,
+      releasedAt: this.releasedAt(normalized, existing),
+      ...productSpecColumns(normalized),
       supplierCategoryRaw: normalized.categoryRaw?.slice(0, 255) ?? null,
       leadTimeDays: normalized.leadTimeDays,
       videoUrl: normalized.videoUrl,
@@ -445,15 +453,7 @@ export default class SupplierCatalogueImporter {
           `${supplierSlug}-${stringHelpers.slug(normalized.externalId, { lower: true })}`
         )
       )
-      product = await Product.create(
-        {
-          ...columns,
-          slug,
-          isActive: true,
-          releasedAt: normalized.lifecycleStatus === 'new' ? DateTime.now() : null,
-        },
-        { client: trx }
-      )
+      product = await Product.create({ ...columns, slug, isActive: true }, { client: trx })
     }
 
     const needsTranslation = await this.writeSourceText(trx, product, normalized)
@@ -523,6 +523,17 @@ export default class SupplierCatalogueImporter {
   }
 
   /**
+   * Date de sortie à écrire : celle du flux quand il la fournit ; sinon la date
+   * déjà en base, ou la date d'import pour une nouveauté à la création.
+   */
+  private releasedAt(normalized: NormalizedProduct, existing: Product | null): DateTime | null {
+    const date = isoDate(normalized.releasedAt)
+    if (date !== null) return DateTime.fromISO(date, { zone: 'utc' })
+    if (existing) return existing.releasedAt
+    return normalized.lifecycleStatus === 'new' ? DateTime.now() : null
+  }
+
+  /**
    * Slug libre, suffixé `-2`, `-3`… au besoin : deux codes fournisseur peuvent
    * donner le même slug (`AB 12` / `AB-12`) ou heurter une fiche existante.
    */
@@ -557,12 +568,15 @@ export default class SupplierCatalogueImporter {
       .map((variant) => {
         const colorIds = colorBySku.get(variant.sku) ?? []
         const quantity = variant.stockQuantity
+        const feedFields = variantFeedFields(variant)
         return {
           sku: variant.sku.slice(0, 100),
           isActive: true,
           gtin: variant.gtin?.slice(0, 14) ?? null,
           stockQuantity: quantity === null ? null : Math.round(quantity),
-          stockStatus: stockStatusFromQuantity(quantity),
+          // Stock à zéro avec un réassort daté : « sur commande ».
+          stockStatus: stockStatusFromQuantity(quantity, feedFields.nextArrivalDate !== null),
+          ...feedFields,
           attributeValueIds: colorIds,
         }
       })
@@ -606,8 +620,16 @@ export default class SupplierCatalogueImporter {
     const tiers: ProductMarkingPriceTierInput[] = []
     const positions = normalized.markingPositions.map((position) => {
       const seen = new Set<number>()
-      const techniques = position.techniques.flatMap((technique) => {
-        const id = refs.techniques.match(technique.label)
+      const matched = position.techniques.map((technique) => ({
+        technique,
+        id: refs.techniques.match(technique.label),
+      }))
+      // Deux libellés peuvent désigner la même technique : elle est « par
+      // défaut » dès que l'un d'eux l'est.
+      const defaults = new Set(
+        matched.filter(({ technique }) => technique.isDefault).map(({ id }) => id)
+      )
+      const techniques = matched.flatMap(({ technique, id }) => {
         if (id === null || seen.has(id)) return []
         seen.add(id)
         if (!pricedTechniques.has(id)) {
@@ -628,6 +650,7 @@ export default class SupplierCatalogueImporter {
             markingTechniqueId: id,
             maxColors: technique.maxColors,
             defaultSetupCharge: technique.setupCharge,
+            isDefault: defaults.has(id),
           },
         ]
       })
@@ -646,21 +669,10 @@ export default class SupplierCatalogueImporter {
     product: Product,
     normalized: NormalizedProduct
   ): Promise<void> {
-    const packaging = normalized.packaging
-    if (!packaging || Object.values(packaging).every((value) => value === null)) return
-    await ProductPackaging.updateOrCreate(
-      { productId: product.id },
-      {
-        packageType: packaging.packageType?.slice(0, 100) ?? null,
-        unitGrossWeightG: packaging.unitGrossWeightG,
-        outerCartonQty: packaging.outerCartonQty,
-        outerCartonLengthMm: packaging.outerCartonLengthMm,
-        outerCartonWidthMm: packaging.outerCartonWidthMm,
-        outerCartonHeightMm: packaging.outerCartonHeightMm,
-        outerCartonGrossWeightG: packaging.outerCartonGrossWeightG,
-      },
-      { client: trx }
-    )
+    // Aucun champ renseigné : la ligne existante n'est pas touchée.
+    const columns = packagingColumns(normalized.packaging)
+    if (columns === null) return
+    await ProductPackaging.updateOrCreate({ productId: product.id }, columns, { client: trx })
   }
 
   /**

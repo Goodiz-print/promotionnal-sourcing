@@ -1,4 +1,5 @@
 import type ReferenceMatcher from '#shared/helpers/reference_matcher'
+import type { ProductDocumentType } from './document.js'
 
 /**
  * Connecteurs de flux fournisseurs (catalogues réels importés par API / flux).
@@ -61,12 +62,39 @@ export interface NormalizedImage {
   role: 'primary' | 'view' | 'lifestyle' | 'marked'
 }
 
+/**
+ * Document PDF d'une fiche (certificat, déclaration de conformité, notice…).
+ * **Déclaré, pas encore persisté** : la copie dans Cellar arrive avec le lot 4.
+ */
+export interface NormalizedDocument {
+  url: string
+  type: ProductDocumentType
+  /** Nom affichable (« Certificat FSC ») ; `null` = à déduire du type. */
+  name: string | null
+}
+
 export interface NormalizedVariant {
   sku: string
-  /** Libellé couleur brut du fournisseur (rapproché des valeurs `color`). */
+  /**
+   * Libellé couleur brut du fournisseur (rapproché des valeurs `color`),
+   * persisté tel quel (`product_variants.color_label`).
+   */
   colorLabel: string | null
+  /** Code couleur du fournisseur (« WH »), `product_variants.color_code`. */
+  colorCode: string | null
+  /** Référence Pantone (« 286 C »), `product_variants.pantone`. */
+  pantone: string | null
+  /**
+   * Taille brute (« XL », « 38 »). **Déclarée, pas encore persistée** : elle
+   * devient un attribut `size` du référentiel au lot 3.
+   */
+  sizeLabel: string | null
   gtin: string | null
   stockQuantity: number | null
+  /** Date du prochain réassort (`AAAA-MM-JJ`), `product_variants.next_arrival_date`. */
+  nextArrivalDate: string | null
+  /** Quantité attendue au prochain réassort, `product_variants.next_arrival_qty`. */
+  nextArrivalQty: number | null
   /** Paliers propres à la variante (vide = prix du produit). */
   priceTiers: NormalizedPriceTier[]
   images: NormalizedImage[]
@@ -77,6 +105,8 @@ export interface NormalizedMarkingTechnique {
   label: string
   maxColors: number | null
   setupCharge: number | null
+  /** Technique proposée par défaut sur la position (`is_default`). */
+  isDefault: boolean
   priceTiers: NormalizedPriceTier[]
 }
 
@@ -84,20 +114,35 @@ export interface NormalizedMarkingPosition {
   name: string
   maxWidthMm: number | null
   maxHeightMm: number | null
+  /**
+   * Photos de la position (avec la zone de marquage dessinée, puis sans) et
+   * gabarit PDF. **Déclarés, pas encore persistés** : copiés dans Cellar au lot 4.
+   */
+  imageWithAreaUrl: string | null
+  imageWithoutAreaUrl: string | null
+  templateUrl: string | null
   techniques: NormalizedMarkingTechnique[]
 }
 
 export interface NormalizedPackaging {
   packageType: string | null
   unitGrossWeightG: number | null
+  /** Pièces par carton intérieur (`product_packagings.inner_carton_qty`). */
+  innerCartonQty: number | null
   outerCartonQty: number | null
   outerCartonLengthMm: number | null
   outerCartonWidthMm: number | null
   outerCartonHeightMm: number | null
   outerCartonGrossWeightG: number | null
+  /** Volume du carton maître en m³ (`product_packagings.outer_carton_volume_m3`). */
+  outerCartonVolumeM3: number | null
 }
 
-/** Produit normalisé, indépendant du fournisseur, prêt à être persisté. */
+/**
+ * Produit normalisé, indépendant du fournisseur, prêt à être persisté. Le
+ * modèle est calé sur le flux le plus complet (Midocean) : un connecteur qui
+ * ne dispose pas d'une donnée la laisse à `null` (ou tableau vide).
+ */
 export interface NormalizedProduct {
   /** Identifiant stable chez le fournisseur (code modèle / SKU parent). */
   externalId: string
@@ -113,6 +158,30 @@ export interface NormalizedProduct {
   /** Libellés matière bruts (rapprochés des valeurs `material`). */
   materialLabels: string[]
   lifecycleStatus: 'active' | 'new' | 'end_of_series'
+  /**
+   * Date de sortie réelle (`AAAA-MM-JJ`). `null` = inconnue : l'import garde
+   * alors la date existante (date d'import d'une nouveauté à la création).
+   */
+  releasedAt: string | null
+  /** Dimensions du produit (mm) et leur texte brut (« 38X42CM »). */
+  lengthMm: number | null
+  widthMm: number | null
+  heightMm: number | null
+  diameterMm: number | null
+  dimensionsRaw: string | null
+  /** Poids net d'une pièce (g). */
+  netWeightG: number | null
+  /** Contenance (ml). */
+  capacityMl: number | null
+  /** Genre brut du fournisseur (« Hommes », « Unisexe »). */
+  gender: string | null
+  /**
+   * Libellés bruts de certification (« FSC », « OEKO-TEX »). **Déclarés, pas
+   * encore persistés** : rapprochés du référentiel au lot 4.
+   */
+  certificationLabels: string[]
+  /** **Déclarés, pas encore persistés** (lot 4), voir `NormalizedDocument`. */
+  documents: NormalizedDocument[]
   leadTimeDays: number | null
   videoUrl: string | null
   currency: string
@@ -121,6 +190,54 @@ export interface NormalizedProduct {
   images: NormalizedImage[]
   markingPositions: NormalizedMarkingPosition[]
   packaging: NormalizedPackaging | null
+}
+
+/** Caractéristiques physiques d'une fiche, colonnes de même nom sur `products`. */
+export type NormalizedProductSpecs = Pick<
+  NormalizedProduct,
+  | 'lengthMm'
+  | 'widthMm'
+  | 'heightMm'
+  | 'diameterMm'
+  | 'dimensionsRaw'
+  | 'netWeightG'
+  | 'capacityMl'
+  | 'gender'
+>
+
+/** Champs de `NormalizedProduct` ajoutés pour Midocean, absents des flux plus pauvres. */
+export type NormalizedProductExtras = NormalizedProductSpecs &
+  Pick<NormalizedProduct, 'releasedAt' | 'certificationLabels' | 'documents'>
+
+/** Champs de `NormalizedVariant` ajoutés pour Midocean. */
+export type NormalizedVariantExtras = Pick<
+  NormalizedVariant,
+  'colorCode' | 'pantone' | 'sizeLabel' | 'nextArrivalDate' | 'nextArrivalQty'
+>
+
+/** Champs de `NormalizedPackaging` ajoutés pour Midocean. */
+export type NormalizedPackagingExtras = Pick<
+  NormalizedPackaging,
+  'innerCartonQty' | 'outerCartonVolumeM3'
+>
+
+/** Champs de `NormalizedMarkingPosition` ajoutés pour Midocean. */
+export type NormalizedMarkingPositionExtras = Pick<
+  NormalizedMarkingPosition,
+  'imageWithAreaUrl' | 'imageWithoutAreaUrl' | 'templateUrl'
+>
+
+/** Colonnes de `product_packagings` écrites par l'import (décimal en chaîne). */
+export interface SupplierPackagingColumns {
+  packageType: string | null
+  unitGrossWeightG: number | null
+  innerCartonQty: number | null
+  outerCartonQty: number | null
+  outerCartonLengthMm: number | null
+  outerCartonWidthMm: number | null
+  outerCartonHeightMm: number | null
+  outerCartonGrossWeightG: number | null
+  outerCartonVolumeM3: string | null
 }
 
 /** Bilan d'un import, affiché par la commande. */

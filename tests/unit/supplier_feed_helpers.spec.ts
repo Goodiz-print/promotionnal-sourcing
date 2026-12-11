@@ -1,16 +1,25 @@
 import { test } from '@japa/runner'
 import { asNode } from '#services/supplier_feed/feed_tree'
 import {
+  blankMarkingPositionExtras,
+  blankPackagingExtras,
+  blankProductExtras,
+  blankVariantExtras,
   groupBy,
   indexBy,
   isPresent,
+  isoDate,
   lengthToMm,
   lowestByKey,
   nextTierStart,
+  packagingColumns,
+  productSpecColumns,
   sortedPriceTiers,
   stockStatusFromQuantity,
   stripHtml,
   sumByKey,
+  truncated,
+  variantFeedFields,
   weightToGrams,
 } from '#shared/helpers/supplier_feed'
 
@@ -129,5 +138,173 @@ test.group('Flux fournisseurs — paliers et stock', () => {
     assert.equal(stockStatusFromQuantity(12), 'in_stock')
     assert.equal(stockStatusFromQuantity(0), 'out_of_stock')
     assert.equal(stockStatusFromQuantity(-3), 'out_of_stock')
+  })
+
+  test('stockStatusFromQuantity : stock à zéro avec réassort annoncé = sur commande', ({
+    assert,
+  }) => {
+    assert.equal(stockStatusFromQuantity(0, true), 'on_order')
+    // Le réassort ne change rien tant qu'il reste du stock, ni si le stock est inconnu.
+    assert.equal(stockStatusFromQuantity(5, true), 'in_stock')
+    assert.isNull(stockStatusFromQuantity(null, true))
+    assert.equal(stockStatusFromQuantity(0, false), 'out_of_stock')
+  })
+
+  test('truncated : chaîne nettoyée et coupée, null si vide', ({ assert }) => {
+    assert.equal(truncated('  Hommes  ', 50), 'Hommes')
+    assert.equal(truncated('abcdef', 3), 'abc')
+    assert.isNull(truncated('   ', 10))
+    assert.isNull(truncated(null, 10))
+  })
+
+  test('isoDate : date ou horodatage ISO → AAAA-MM-JJ, null si invalide', ({ assert }) => {
+    assert.equal(isoDate('2026-03-01'), '2026-03-01')
+    assert.equal(isoDate('2026-03-01T08:30:00Z'), '2026-03-01')
+    assert.equal(isoDate(' 2026-12-31 00:00:00 '), '2026-12-31')
+    // Date inexistante, format étranger, valeur vide.
+    assert.isNull(isoDate('2026-02-30'))
+    assert.isNull(isoDate('2026-13-01'))
+    assert.isNull(isoDate('01/03/2026'))
+    assert.isNull(isoDate('2026-03-011'))
+    assert.isNull(isoDate(''))
+    assert.isNull(isoDate(null))
+  })
+
+  test('champs à vide des flux les plus pauvres : null et tableaux neufs', ({ assert }) => {
+    assert.deepEqual(blankProductExtras(), {
+      releasedAt: null,
+      lengthMm: null,
+      widthMm: null,
+      heightMm: null,
+      diameterMm: null,
+      dimensionsRaw: null,
+      netWeightG: null,
+      capacityMl: null,
+      gender: null,
+      certificationLabels: [],
+      documents: [],
+    })
+    // Un tableau par appel : une fiche ne partage pas ses documents avec une autre.
+    assert.notStrictEqual(blankProductExtras().documents, blankProductExtras().documents)
+    assert.deepEqual(blankVariantExtras(), {
+      colorCode: null,
+      pantone: null,
+      sizeLabel: null,
+      nextArrivalDate: null,
+      nextArrivalQty: null,
+    })
+    assert.deepEqual(blankPackagingExtras(), { innerCartonQty: null, outerCartonVolumeM3: null })
+    assert.deepEqual(blankMarkingPositionExtras(), {
+      imageWithAreaUrl: null,
+      imageWithoutAreaUrl: null,
+      templateUrl: null,
+    })
+  })
+
+  test('productSpecColumns : caractéristiques seules, textes à la taille des colonnes', ({
+    assert,
+  }) => {
+    const specs = {
+      ...blankProductExtras(),
+      lengthMm: 380,
+      widthMm: 420,
+      heightMm: 5,
+      diameterMm: 70,
+      dimensionsRaw: ` ${'X'.repeat(300)} `,
+      netWeightG: 120,
+      capacityMl: 500,
+      gender: 'G'.repeat(60),
+    }
+    assert.deepEqual(productSpecColumns(specs), {
+      lengthMm: 380,
+      widthMm: 420,
+      heightMm: 5,
+      diameterMm: 70,
+      dimensionsRaw: 'X'.repeat(255),
+      netWeightG: 120,
+      capacityMl: 500,
+      gender: 'G'.repeat(50),
+    })
+    // Ni date de sortie, ni certifications, ni documents : ce ne sont pas des colonnes.
+    assert.deepEqual(productSpecColumns(blankProductExtras()), {
+      lengthMm: null,
+      widthMm: null,
+      heightMm: null,
+      diameterMm: null,
+      dimensionsRaw: null,
+      netWeightG: null,
+      capacityMl: null,
+      gender: null,
+    })
+  })
+
+  test('variantFeedFields : textes tronqués, date validée, quantité arrondie', ({ assert }) => {
+    assert.deepEqual(
+      variantFeedFields({
+        colorLabel: ' Blanc ',
+        colorCode: 'C'.repeat(60),
+        pantone: '286 C',
+        nextArrivalDate: '2026-04-15T00:00:00',
+        nextArrivalQty: 1499.6,
+      }),
+      {
+        colorLabel: 'Blanc',
+        colorCode: 'C'.repeat(50),
+        pantone: '286 C',
+        nextArrivalDate: '2026-04-15',
+        nextArrivalQty: 1500,
+      }
+    )
+    // La taille n'est pas une colonne ; une date invalide est écartée.
+    assert.deepEqual(
+      variantFeedFields({ ...blankVariantExtras(), colorLabel: null, nextArrivalDate: 'bientôt' }),
+      {
+        colorLabel: null,
+        colorCode: null,
+        pantone: null,
+        nextArrivalDate: null,
+        nextArrivalQty: null,
+      }
+    )
+  })
+
+  test('packagingColumns : colonnes du conditionnement, volume en chaîne', ({ assert }) => {
+    const packaging = {
+      packageType: 'P'.repeat(120),
+      unitGrossWeightG: 130,
+      innerCartonQty: 10,
+      outerCartonQty: 100,
+      outerCartonLengthMm: 400,
+      outerCartonWidthMm: 300,
+      outerCartonHeightMm: 200,
+      outerCartonGrossWeightG: 9000,
+      outerCartonVolumeM3: 0.024,
+    }
+    assert.deepEqual(packagingColumns(packaging), {
+      ...packaging,
+      packageType: 'P'.repeat(100),
+      outerCartonVolumeM3: '0.024',
+    })
+    assert.isNull(
+      packagingColumns({ ...packaging, outerCartonVolumeM3: null })?.outerCartonVolumeM3
+    )
+  })
+
+  test('packagingColumns : null sans conditionnement ou sans aucun champ renseigné', ({
+    assert,
+  }) => {
+    assert.isNull(packagingColumns(null))
+    assert.isNull(
+      packagingColumns({
+        ...blankPackagingExtras(),
+        packageType: null,
+        unitGrossWeightG: null,
+        outerCartonQty: null,
+        outerCartonLengthMm: null,
+        outerCartonWidthMm: null,
+        outerCartonHeightMm: null,
+        outerCartonGrossWeightG: null,
+      })
+    )
   })
 })

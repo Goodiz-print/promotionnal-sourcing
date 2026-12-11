@@ -5,6 +5,10 @@
  */
 import { asNode, collect, field } from '#services/supplier_feed/feed_tree'
 import {
+  blankMarkingPositionExtras,
+  blankPackagingExtras,
+  blankProductExtras,
+  blankVariantExtras,
   asArray,
   cheapestPriceGrid,
   cleanString,
@@ -62,6 +66,7 @@ export function inspirionVariant(
 ): NormalizedVariant {
   const articleId = text(article, 'article_id') ?? sku
   return {
+    ...blankVariantExtras(),
     sku: articleId,
     colorLabel: text(article, 'colour'),
     gtin: text(article, 'ean'),
@@ -74,11 +79,18 @@ export function inspirionVariant(
   }
 }
 
+/** Poids net d'une pièce (`weight.net`), en grammes. */
+export function inspirionNetWeightG(article: FeedNode): number | null {
+  const weight = asNode(field(article, 'weight'))
+  return weightToGrams(field(weight, 'net'), field(weight, 'unit'))
+}
+
 /** Conditionnement d'un article : poids unitaire (`weight`) et carton (`pu`). */
 export function inspirionPackaging(article: FeedNode): NormalizedPackaging {
   const weight = asNode(field(article, 'weight'))
   const carton = asNode(field(article, 'pu'))
   return {
+    ...blankPackagingExtras(),
     packageType: null,
     unitGrossWeightG: weightToGrams(
       field(weight, 'gross') ?? field(weight, 'net'),
@@ -130,6 +142,7 @@ export function inspirionPrintMethod(
       label,
       maxColors: parsePositiveInt(field(code, 'max_colours')),
       setupCharge: prices?.setupCharge ?? null,
+      isDefault: false,
       priceTiers: prices?.tiers ?? [],
     },
   }
@@ -146,6 +159,7 @@ export function inspirionMarkingPosition(
   if (methods.length === 0) return null
   const areas = methods.flatMap((method) => method.areas)
   return {
+    ...blankMarkingPositionExtras(),
     name: text(position, 'position_name') ?? 'Zone',
     maxWidthMm: inspirionPrintAreaMm(areas, 'width'),
     maxHeightMm: inspirionPrintAreaMm(areas, 'height'),
@@ -181,6 +195,8 @@ export function normalizeInspirionProduct(
   const printData = articleIds.map((id) => index.printData.get(id)).find(isPresent)
 
   return {
+    ...blankProductExtras(),
+    netWeightG: inspirionNetWeightG(first),
     externalId: sku,
     name: text(product, 'name') ?? sku,
     description: stripHtml(field(product, 'description')),

@@ -104,6 +104,7 @@ export default class ProductMarkingService {
             typeof technique.defaultSetupCharge === 'number'
               ? String(technique.defaultSetupCharge)
               : null,
+          isDefault: technique.isDefault ?? false,
         }
       })
       if (rows.length > 0) {

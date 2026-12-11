@@ -1,5 +1,10 @@
 import { test } from '@japa/runner'
 import {
+  blankMarkingPositionExtras,
+  blankPackagingExtras,
+  blankVariantExtras,
+} from '#shared/helpers/supplier_feed'
+import {
   buildMakitoIndex,
   indexMakitoAreaLabels,
   indexMakitoCategories,
@@ -323,7 +328,9 @@ test.group('Makito — traduction des fiches', () => {
     )
   })
 
-  test('makitoVariant : couleur traduite et taille, « S/T » ignorée', ({ assert }) => {
+  test('makitoVariant : couleur traduite, code couleur et taille à part, « S/T » ignorée', ({
+    assert,
+  }) => {
     const index = { colors: new Map([['01', 'Blanc']]), stock: new Map([['1000-01-M', 12]]) }
     assert.deepEqual(
       makitoVariant(
@@ -332,8 +339,11 @@ test.group('Makito — traduction des fiches', () => {
         index
       ),
       {
+        ...blankVariantExtras(),
         sku: '1000-01-M',
-        colorLabel: 'Blanc / M',
+        colorLabel: 'Blanc',
+        colorCode: '01',
+        sizeLabel: 'M',
         gtin: null,
         stockQuantity: 12,
         priceTiers: [],
@@ -343,6 +353,8 @@ test.group('Makito — traduction des fiches', () => {
     const plain = makitoVariant({ matnr: '1000-99', color: '99', size: 'S/T' }, '1000', index)
     // Code couleur inconnu : gardé tel quel.
     assert.equal(plain.colorLabel, '99')
+    assert.equal(plain.colorCode, '99')
+    assert.isNull(plain.sizeLabel)
     assert.isNull(plain.stockQuantity)
     assert.deepEqual(plain.images, [])
     assert.isNull(makitoVariant({}, '1000', index).colorLabel)
@@ -352,6 +364,7 @@ test.group('Makito — traduction des fiches', () => {
     const index = emptyIndex()
     assert.deepEqual(makitoVariants('1000', index), [
       {
+        ...blankVariantExtras(),
         sku: '1000',
         colorLabel: null,
         gtin: null,
@@ -378,6 +391,7 @@ test.group('Makito — traduction des fiches', () => {
       label: 'Sérigraphie',
       maxColors: 3,
       setupCharge: 25,
+      isDefault: false,
       priceTiers: [{ minQuantity: 1, unitPrice: 0.3 }],
     })
     assert.isNull(makitoTechnique(marking({ techniqueRef: 'T9' }), index))
@@ -427,6 +441,7 @@ test.group('Makito — traduction des fiches', () => {
         ptc_wight: '7,2',
       }),
       {
+        ...blankPackagingExtras(),
         packageType: null,
         unitGrossWeightG: 35,
         outerCartonQty: 200,
@@ -485,6 +500,7 @@ test.group('Makito — traduction des fiches', () => {
     )
     assert.deepEqual(product.markingPositions, [
       {
+        ...blankMarkingPositionExtras(),
         name: 'Face',
         maxWidthMm: 50,
         maxHeightMm: 20,
@@ -493,6 +509,7 @@ test.group('Makito — traduction des fiches', () => {
             label: 'Sérigraphie',
             maxColors: null,
             setupCharge: 25,
+            isDefault: false,
             priceTiers: [{ minQuantity: 1, unitPrice: 0.3 }],
           },
         ],

@@ -171,6 +171,8 @@ export interface ProductMarkingPositionTechniqueInput {
   markingTechniqueId: number
   maxColors?: number | null
   defaultSetupCharge?: number | null
+  /** Technique proposée par défaut sur la position (flux fournisseur) ; absent = `false`. */
+  isDefault?: boolean
 }
 
 /**

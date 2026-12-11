@@ -5,6 +5,10 @@
  */
 import { field } from '#services/supplier_feed/feed_tree'
 import {
+  blankMarkingPositionExtras,
+  blankPackagingExtras,
+  blankProductExtras,
+  blankVariantExtras,
   cleanString,
   cmToMm,
   groupBy,
@@ -67,11 +71,13 @@ export function makitoVariant(
   const sku = text(row, 'matnr') ?? ref
   const colorCode = text(row, 'color')
   const size = text(row, 'size')
-  const color = colorCode ? (index.colors.get(colorCode) ?? colorCode) : null
   const image = text(row, 'img100')
   return {
+    ...blankVariantExtras(),
     sku,
-    colorLabel: [color, size === NO_SIZE ? null : size].filter(Boolean).join(' / ') || null,
+    colorLabel: colorCode ? (index.colors.get(colorCode) ?? colorCode) : null,
+    colorCode,
+    sizeLabel: size === NO_SIZE ? null : size,
     gtin: null,
     stockQuantity: index.stock.get(sku) ?? null,
     priceTiers: [],
@@ -87,7 +93,15 @@ export function makitoVariants(
   const rows = index.variants.get(ref) ?? []
   if (rows.length === 0) {
     return [
-      { sku: ref, colorLabel: null, gtin: null, stockQuantity: null, priceTiers: [], images: [] },
+      {
+        ...blankVariantExtras(),
+        sku: ref,
+        colorLabel: null,
+        gtin: null,
+        stockQuantity: null,
+        priceTiers: [],
+        images: [],
+      },
     ]
   }
   return rows.map((row) => makitoVariant(row, ref, index))
@@ -105,6 +119,7 @@ export function makitoTechnique(
     label,
     maxColors: row.maxColors,
     setupCharge: prices?.setupCharge ?? null,
+    isDefault: false,
     priceTiers: prices?.tiers ?? [],
   }
 }
@@ -125,6 +140,7 @@ export function makitoMarkingPositions(
   )
   return [...byArea]
     .map(([areaId, rows]) => ({
+      ...blankMarkingPositionExtras(),
       name: index.areaLabels.get(areaId) ?? `Zone ${areaId}`,
       maxWidthMm: Math.max(0, ...rows.map((row) => row.widthMm ?? 0)) || null,
       maxHeightMm: Math.max(0, ...rows.map((row) => row.heightMm ?? 0)) || null,
@@ -136,6 +152,7 @@ export function makitoMarkingPositions(
 /** Conditionnement : poids unitaire (g) et carton maître `ptc_*` (cm, kg). */
 export function makitoPackaging(product: FeedNode): NormalizedPackaging {
   return {
+    ...blankPackagingExtras(),
     packageType: null,
     unitGrossWeightG: parsePositiveInt(field(product, 'weight')),
     outerCartonQty: parsePositiveInt(field(product, 'ptc_units')),
@@ -162,6 +179,7 @@ export function normalizeMakitoProduct(
   const composition = text(sheet, 'comp')
 
   return {
+    ...blankProductExtras(),
     externalId: ref,
     name: makitoProductName(text(product, 'name') ?? ref, text(sheet, 'type')),
     description:

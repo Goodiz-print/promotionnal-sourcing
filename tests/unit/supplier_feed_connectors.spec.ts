@@ -10,6 +10,10 @@ import {
   SupplierFeedIncompleteException,
 } from '#exceptions/supplier_feed_errors'
 import {
+  blankMarkingPositionExtras,
+  blankPackagingExtras,
+  blankProductExtras,
+  blankVariantExtras,
   cheapestPriceGrid,
   normalizeCountry,
   parseDecimal,
@@ -201,6 +205,14 @@ test.group('Connecteur PF Concept', (group) => {
         ['TEST10002', 'Rouge / Rouge', 0],
       ]
     )
+    // Code couleur du flux ; les champs que PF Concept n'expose pas restent vides.
+    assert.deepEqual(
+      product.variants.map((variant) => variant.colorCode),
+      ['BU', 'RD']
+    )
+    assert.include(product.variants[0], { ...blankVariantExtras(), colorCode: 'BU' })
+    assert.deepInclude(product, blankProductExtras())
+    assert.deepInclude(product.packaging, blankPackagingExtras())
     assert.equal(product.packaging?.outerCartonHeightMm, 255)
     assert.equal(product.packaging?.outerCartonGrossWeightG, 12500)
   })
@@ -471,6 +483,7 @@ test.group('Connecteur Inspirion', (group) => {
     })
     assert.deepEqual(cup.markingPositions, [
       {
+        ...blankMarkingPositionExtras(),
         name: 'Sur le côté',
         // Plus grande surface parmi les codes (6 × 4 cm).
         maxWidthMm: 60,
@@ -480,6 +493,7 @@ test.group('Connecteur Inspirion', (group) => {
             label: 'Gravure laser',
             maxColors: 1,
             setupCharge: 30,
+            isDefault: false,
             priceTiers: [
               { minQuantity: 100, unitPrice: 1.98 },
               { minQuantity: 500, unitPrice: 1.5 },
@@ -603,6 +617,7 @@ test.group('Connecteur Makito', (group) => {
     assert.equal(pen.brand, 'FIXBRAND')
     assert.deepEqual(scarf.materialLabels, ['Coton Organique 70 g/ m2'])
     assert.deepEqual(scarf.packaging, {
+      ...blankPackagingExtras(),
       packageType: null,
       unitGrossWeightG: 78,
       outerCartonQty: 100,
@@ -613,14 +628,19 @@ test.group('Connecteur Makito', (group) => {
     })
 
     // Stock immédiat seulement, points de milliers (« 24.000 » = 24 000) ;
-    // la taille « S/T » (sans taille) n'apparaît pas dans le libellé.
+    // la taille est portée à part (`sizeLabel`), « S/T » (sans taille) = `null`.
     assert.deepEqual(
       scarf.variants.map((variant) => [variant.sku, variant.colorLabel, variant.stockQuantity]),
       [
         ['19001008000', 'GRIS', 24000],
-        ['19001002004', 'NOIR / XL', 0],
+        ['19001002004', 'NOIR', 0],
       ]
     )
+    assert.deepEqual(
+      scarf.variants.map((variant) => variant.sizeLabel),
+      [null, 'XL']
+    )
+    assert.isTrue(scarf.variants.every((variant) => variant.colorCode !== null))
     // Sans déclinaison dans le flux : la fiche seule.
     assert.deepEqual(
       pen.variants.map((variant) => variant.sku),
@@ -660,6 +680,7 @@ test.group('Connecteur Makito', (group) => {
       label: 'TRANSFERT SÉRIGRAPHIQUE',
       maxColors: 8,
       setupCharge: 30,
+      isDefault: false,
       // Bornes hautes « 250, 500, 2000 » → dès 1, 251, 501.
       priceTiers: [
         { minQuantity: 1, unitPrice: 0.5 },
@@ -669,6 +690,7 @@ test.group('Connecteur Makito', (group) => {
     }
     assert.deepEqual(scarf.markingPositions, [
       {
+        ...blankMarkingPositionExtras(),
         name: 'Sur le devant',
         maxWidthMm: 80,
         maxHeightMm: 50,
@@ -679,12 +701,19 @@ test.group('Connecteur Makito', (group) => {
             label: 'DIGITAL W1 (-5  cm2) (FULLCOLOR)',
             maxColors: 1,
             setupCharge: null,
+            isDefault: false,
             priceTiers: [],
           },
         ],
       },
       // Zone sans traduction : libellé de repli.
-      { name: 'Zone 777', maxWidthMm: 280, maxHeightMm: 400, techniques: [transfer] },
+      {
+        ...blankMarkingPositionExtras(),
+        name: 'Zone 777',
+        maxWidthMm: 280,
+        maxHeightMm: 400,
+        techniques: [transfer],
+      },
     ])
     // Délai export le plus court des techniques de la fiche.
     assert.equal(scarf.leadTimeDays, 5)

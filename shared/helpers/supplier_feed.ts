@@ -1,8 +1,18 @@
 /**
  * Utilitaires purs des connecteurs fournisseurs (parsing de valeurs hétérogènes).
  */
-import type { NormalizedPriceTier } from '#shared/types/supplier_feed'
-import type { ProductStockStatus } from '#shared/types/product'
+import type {
+  NormalizedMarkingPositionExtras,
+  NormalizedPackaging,
+  NormalizedPackagingExtras,
+  NormalizedPriceTier,
+  NormalizedProductExtras,
+  NormalizedProductSpecs,
+  NormalizedVariant,
+  NormalizedVariantExtras,
+  SupplierPackagingColumns,
+} from '#shared/types/supplier_feed'
+import type { ProductStockStatus, ProductVariantInput } from '#shared/types/product'
 
 /**
  * Nombre depuis une valeur de flux : `17,5`, `"0.62"`, `150`, `""`, `null`.
@@ -77,12 +87,17 @@ export function nextTierStart(mode: 'from' | 'upTo', bound: number, previousBoun
   return previousBound + 1
 }
 
-/** Statut de stock d'une variante depuis la quantité du flux (`null` : inconnu). */
+/**
+ * Statut de stock d'une variante depuis la quantité du flux (`null` : inconnu).
+ * Stock à zéro avec un réassort annoncé (`hasNextArrival`) : `on_order`.
+ */
 export function stockStatusFromQuantity(
-  quantity: number | null
-): Extract<ProductStockStatus, 'in_stock' | 'out_of_stock'> | null {
+  quantity: number | null,
+  hasNextArrival = false
+): ProductStockStatus | null {
   if (quantity === null) return null
-  return quantity > 0 ? 'in_stock' : 'out_of_stock'
+  if (quantity > 0) return 'in_stock'
+  return hasNextArrival ? 'on_order' : 'out_of_stock'
 }
 
 /** Chaîne nettoyée, `null` si vide. */
@@ -90,6 +105,129 @@ export function cleanString(value: unknown): string | null {
   if (typeof value !== 'string' && typeof value !== 'number') return null
   const trimmed = String(value).trim()
   return trimmed === '' ? null : trimmed
+}
+
+/** Chaîne nettoyée et tronquée à `max` caractères, `null` si vide. */
+export function truncated(value: unknown, max: number): string | null {
+  return cleanString(value)?.slice(0, max) ?? null
+}
+
+/**
+ * Date calendaire `AAAA-MM-JJ` depuis une date ou un horodatage ISO
+ * (`2026-03-01`, `2026-03-01T00:00:00Z`). `null` si vide, mal formée ou
+ * inexistante (`2026-02-30`).
+ */
+export function isoDate(value: unknown): string | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})(?:$|[T ])/.exec(cleanString(value) ?? '')
+  if (!match) return null
+  const [year, month, day] = match.slice(1).map(Number)
+  const date = new Date(Date.UTC(year, month - 1, day))
+  const exists = date.getUTCMonth() === month - 1 && date.getUTCDate() === day
+  return exists ? `${match[1]}-${match[2]}-${match[3]}` : null
+}
+
+/**
+ * Champs de fiche que seuls les flux les plus complets fournissent, à vide :
+ * un connecteur les étale puis surcharge ceux dont il dispose.
+ */
+export function blankProductExtras(): NormalizedProductExtras {
+  return {
+    releasedAt: null,
+    lengthMm: null,
+    widthMm: null,
+    heightMm: null,
+    diameterMm: null,
+    dimensionsRaw: null,
+    netWeightG: null,
+    capacityMl: null,
+    gender: null,
+    certificationLabels: [],
+    documents: [],
+  }
+}
+
+/** Champs de déclinaison que seuls les flux les plus complets fournissent, à vide. */
+export function blankVariantExtras(): NormalizedVariantExtras {
+  return {
+    colorCode: null,
+    pantone: null,
+    sizeLabel: null,
+    nextArrivalDate: null,
+    nextArrivalQty: null,
+  }
+}
+
+/** Champs de conditionnement que seuls les flux les plus complets fournissent, à vide. */
+export function blankPackagingExtras(): NormalizedPackagingExtras {
+  return { innerCartonQty: null, outerCartonVolumeM3: null }
+}
+
+/** Photos et gabarit d'une position de marquage, à vide. */
+export function blankMarkingPositionExtras(): NormalizedMarkingPositionExtras {
+  return { imageWithAreaUrl: null, imageWithoutAreaUrl: null, templateUrl: null }
+}
+
+/**
+ * Caractéristiques physiques d'une fiche normalisée, prêtes pour les colonnes
+ * de même nom de `products` (textes tronqués à la taille des colonnes).
+ */
+export function productSpecColumns(specs: NormalizedProductSpecs): NormalizedProductSpecs {
+  return {
+    lengthMm: specs.lengthMm,
+    widthMm: specs.widthMm,
+    heightMm: specs.heightMm,
+    diameterMm: specs.diameterMm,
+    dimensionsRaw: truncated(specs.dimensionsRaw, 255),
+    netWeightG: specs.netWeightG,
+    capacityMl: specs.capacityMl,
+    gender: truncated(specs.gender, 50),
+  }
+}
+
+/**
+ * Champs de `product_variants` propres au flux (couleur brute, Pantone,
+ * réassort), tronqués à la taille des colonnes. Une date de réassort invalide
+ * est écartée ; la quantité est arrondie à l'entier.
+ */
+export function variantFeedFields(
+  variant: Pick<
+    NormalizedVariant,
+    'colorLabel' | 'colorCode' | 'pantone' | 'nextArrivalDate' | 'nextArrivalQty'
+  >
+): Pick<
+  ProductVariantInput,
+  'colorLabel' | 'colorCode' | 'pantone' | 'nextArrivalDate' | 'nextArrivalQty'
+> {
+  return {
+    colorLabel: truncated(variant.colorLabel, 255),
+    colorCode: truncated(variant.colorCode, 50),
+    pantone: truncated(variant.pantone, 100),
+    nextArrivalDate: isoDate(variant.nextArrivalDate),
+    nextArrivalQty: variant.nextArrivalQty === null ? null : Math.round(variant.nextArrivalQty),
+  }
+}
+
+/**
+ * Conditionnement normalisé → colonnes de `product_packagings` (type tronqué,
+ * volume décimal en chaîne). `null` si le flux ne renseigne aucun champ : la
+ * ligne existante n'est alors pas touchée.
+ */
+export function packagingColumns(
+  packaging: NormalizedPackaging | null
+): SupplierPackagingColumns | null {
+  if (!packaging || Object.values(packaging).every((value) => value === null)) return null
+  const volume = packaging.outerCartonVolumeM3
+  return {
+    packageType: truncated(packaging.packageType, 100),
+    unitGrossWeightG: packaging.unitGrossWeightG,
+    innerCartonQty: packaging.innerCartonQty,
+    outerCartonQty: packaging.outerCartonQty,
+    outerCartonLengthMm: packaging.outerCartonLengthMm,
+    outerCartonWidthMm: packaging.outerCartonWidthMm,
+    outerCartonHeightMm: packaging.outerCartonHeightMm,
+    outerCartonGrossWeightG: packaging.outerCartonGrossWeightG,
+    outerCartonVolumeM3: volume === null ? null : String(volume),
+  }
 }
 
 /** Centimètres → millimètres arrondis. */

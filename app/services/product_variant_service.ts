@@ -1,10 +1,13 @@
 import { inject } from '@adonisjs/core'
+import { DateTime } from 'luxon'
 import AttributeValue from '#models/attribute_value'
 import ProductImage from '#models/product_image'
 import ProductPriceTier from '#models/product_price_tier'
 import ProductVariant from '#models/product_variant'
 import ProductVariantAttribute from '#models/product_variant_attribute'
 import { invalidVariantInput } from '#exceptions/catalogue_errors'
+import { pickDefined } from '#shared/helpers/collections'
+import { isoDate } from '#shared/helpers/supplier_feed'
 import type Product from '#models/product'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import type { ProductPriceTierInput, ProductVariantInput } from '#shared/types/product'
@@ -72,6 +75,7 @@ export default class ProductVariantService {
           stockQuantity:
             input.stockQuantity === undefined ? variant.stockQuantity : input.stockQuantity,
           stockStatus: input.stockStatus === undefined ? variant.stockStatus : input.stockStatus,
+          ...this.feedColumns(input),
         })
         await variant.save()
       } else {
@@ -85,6 +89,7 @@ export default class ProductVariantService {
             // Stock (plan L98) : absent = inconnu (`null`).
             stockQuantity: input.stockQuantity ?? null,
             stockStatus: input.stockStatus ?? null,
+            ...this.feedColumns(input),
           },
           { client: trx }
         )
@@ -99,6 +104,26 @@ export default class ProductVariantService {
     if (removed.length > 0) {
       await ProductVariant.query({ client: trx }).whereIn('id', removed).delete()
     }
+  }
+
+  /**
+   * Colonnes alimentées par les flux fournisseurs (couleur brute, Pantone,
+   * réassort), limitées aux champs **fournis** : `undefined` = inchangé (les
+   * formulaires ne les envoient pas), `null` = effacé. La date de réassort
+   * (`AAAA-MM-JJ`) devient une date Lucid ; invalide, elle est effacée.
+   * Reste ici (et non dans `shared/helpers/`) : produit un `DateTime` luxon.
+   */
+  private feedColumns(input: ProductVariantInput) {
+    const { nextArrivalDate, ...columns } = pickDefined(input, [
+      'colorLabel',
+      'colorCode',
+      'pantone',
+      'nextArrivalDate',
+      'nextArrivalQty',
+    ])
+    if (nextArrivalDate === undefined) return columns
+    const date = isoDate(nextArrivalDate)
+    return { ...columns, nextArrivalDate: date === null ? null : DateTime.fromISO(date) }
   }
 
   /**

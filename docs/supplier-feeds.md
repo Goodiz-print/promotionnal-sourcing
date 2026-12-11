@@ -85,16 +85,42 @@ shared/helpers/reference_matcher.ts     rapprochement libellé brut → référe
 
 Un connecteur **ne fait que lire** : il traduit le flux en `NormalizedProduct[]`. Tout l'écrit en base passe par `SupplierCatalogueImporter`, commun à tous les fournisseurs.
 
+### Modèle normalisé
+
+`NormalizedProduct` (`shared/types/supplier_feed.ts`) est calé sur le flux **le plus complet**, celui de Midocean, fournisseur de référence : le modèle et la base savent porter tout ce que son API expose. Un connecteur qui ne dispose pas d'une donnée la laisse à `null` (ou tableau vide) ; les helpers `blankProductExtras()`, `blankVariantExtras()`, `blankPackagingExtras()` et `blankMarkingPositionExtras()` (`shared/helpers/supplier_feed.ts`) fournissent ces valeurs vides, que le connecteur étale puis surcharge.
+
+| Champ normalisé                                                     | Persisté dans                                                                 |
+| ------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `lengthMm`, `widthMm`, `heightMm`, `diameterMm`                     | `products.length_mm`, `width_mm`, `height_mm`, `diameter_mm` (mm)             |
+| `dimensionsRaw` (texte brut, « 38X42CM »)                           | `products.dimensions_raw`                                                     |
+| `netWeightG`, `capacityMl`                                          | `products.net_weight_g` (g), `products.capacity_ml` (ml)                      |
+| `gender` (libellé brut, « Hommes »)                                 | `products.gender`                                                             |
+| `releasedAt` (`AAAA-MM-JJ`)                                         | `products.released_at`                                                        |
+| Variante : `colorLabel`, `colorCode`, `pantone`                     | `product_variants.color_label`, `color_code`, `pantone`                       |
+| Variante : `nextArrivalDate` (`AAAA-MM-JJ`), `nextArrivalQty`       | `product_variants.next_arrival_date`, `next_arrival_qty`                      |
+| Conditionnement : `innerCartonQty`, `outerCartonVolumeM3`           | `product_packagings.inner_carton_qty`, `outer_carton_volume_m3`               |
+| Technique d'une position : `isDefault`                              | `product_marking_position_techniques.is_default`                              |
+| Variante : `sizeLabel`                                              | **Pas encore persisté** (attribut `size` du référentiel, lot 3)               |
+| `certificationLabels`                                               | **Pas encore persisté** (rapprochement des certifications, lot 4)             |
+| `documents` (URL, type `ProductDocumentType`, nom)                  | **Pas encore persisté** (copie des PDF dans Cellar, lot 4)                    |
+| Position : `imageWithAreaUrl`, `imageWithoutAreaUrl`, `templateUrl` | **Pas encore persisté** (photos de zone et gabarit copiés dans Cellar, lot 4) |
+
+Les champs « pas encore persistés » sont déclarés pour que les connecteurs les renseignent dès maintenant ; l'importeur les ignore. Aucun de ces champs n'est exposé au frontend ni indexé dans Meilisearch à ce stade.
+
+Ce que les connecteurs existants renseignent déjà : PF Concept le `colorCode` ; Makito le `colorCode` et la taille dans `sizeLabel` (le libellé couleur ne contient plus la taille) ; Inspirion le `netWeightG`. Passot laisse tous ces champs vides.
+
 ### Persistance
 
 - **Fournisseur** créé / mis à jour par slug (`pf-concept`, `passot-innovation`, `inspirion`, `makito`), sans organisation rattachée. Son préfixe de référence interne (`reference_prefix`, ex. `PFC`) est attribué à la création, d'après le nom du flux, puis figé ; `reference_counter` numérote ses produits.
 - **Références** : `supplier_reference` reprend `external_id` tel quel (jamais montrée aux acheteurs) ; la référence interne `reference` vaut `<reference_prefix>-<numéro>` (`PFC-000123`), attribuée par le modèle `Product` à la création de la fiche puis figée (un ré-import ne la change pas).
 - **Produit** rapproché par `(supplier_id, external_id)` : la colonne `products.external_id` (code modèle PF Concept, SKU parent Passot, `sku` Inspirion, `ref` Makito) porte un index unique. Slug `<fournisseur>-<external_id>`, suffixé `-2`, `-3`… si deux codes donnent le même slug (`AB 12` / `AB-12`) : le premier suffixe libre est calculé en mémoire après **une seule** lecture (`slug = base OR (slug LIKE 'base-%' AND slug ~ '^base-[0-9]+$')`, helper `firstFreeSlug`) : le `LIKE` est servi par l'index `products_slug_pattern_index` (`varchar_pattern_ops`), la regex écarte les codes voisins (`…-ab-12-extra`). La base est tronquée à 247 caractères pour que le suffixe tienne dans la colonne (`truncateSlugBase`) ; un code sans caractère sluggable garde la base `<fournisseur>-`. Une violation d'unicité sur le slug ou sur `(supplier_id, external_id)`, due à un import concurrent, est journalisée (`warn`) et relance une fois la transaction de la fiche ; toute autre violation (SKU en double…) est comptée en échec sans nouvel essai.
 - **Activation** : une fiche est active à sa création ; un import ne touche plus jamais `is_active` ensuite (une fiche désactivée par un admin n'est pas republiée). Sur un flux **complet** (`--full`, ou moins de `--limit` produits récupérés ; et au moins un produit), les fiches du fournisseur absentes du flux sont désactivées (`deactivated` au bilan). Un flux à `--limit` pile peut être tronqué : rien n'est désactivé. Une fiche réapparue dans le flux reste désactivée : la réactiver à la main. **Garde-fou** : seul Makito annonce le total de son catalogue ; pour les autres, un JSON valide mais amputé ne se distingue pas d'un catalogue réduit. Si plus de 10 fiches **et** plus de 20 % des fiches actives du fournisseur devaient être désactivées d'un coup (`massDeactivation` dans `config/supplier_feeds.ts`), rien n'est désactivé, le bilan l'indique (`deactivationSkipped`) et la commande sort en code 1 ; après vérification, relancer avec `--allow-mass-deactivation`.
+- **Caractéristiques et date de sortie** : dimensions, poids net, contenance et genre sont réécrits à chaque import (un champ que le flux ne donne plus repasse à `null`). `released_at` prend la date du flux quand elle est fournie et valide ; sinon la date déjà en base est conservée, et une nouveauté (`lifecycleStatus = new`) sans date reçoit la date d'import à sa création.
+- **Conditionnement** : la ligne `product_packagings` est créée ou mise à jour dès qu'un champ est renseigné ; un conditionnement entièrement vide dans le flux laisse la ligne existante intacte.
 - **Une transaction par produit** : une fiche invalide est comptée en échec (bilan) sans bloquer les autres.
 - Traduction dans la langue du flux (`is_auto = false`), `source_locale` = cette langue.
-- Variantes, paliers et marquage via `ProductVariantService` / `ProductMarkingService`, avec la sémantique « remplace l'ensemble » des formulaires fournisseur. Les paliers propres à une variante ne sont écrits que s'ils diffèrent de ceux de la fiche. `price_min` / `price_max` sont recalculés.
-- Colonnes dérivées recalculées comme ailleurs : `origin_zone` (`ProductOriginService`), `is_eco` (`ProductEcoService`, en tenant compte des labels éco saisis au back-office), `stock_status` (`ProductStockService` : stock > 0 → `in_stock`, 0 → `out_of_stock`, inconnu → `null`).
+- Variantes, paliers et marquage via `ProductVariantService` / `ProductMarkingService`, avec la sémantique « remplace l'ensemble » des formulaires fournisseur. Les champs de flux d'une variante (`color_label`, `color_code`, `pantone`, réassort) suivent la règle des autres champs optionnels : absents de la saisie = inchangés, `null` = effacés. Un formulaire fournisseur, qui ne les envoie pas, ne les modifie donc pas ; l'import les envoie toujours, donc les efface quand le flux ne les donne plus. Les positions de marquage étant réécrites en entier, une position ressaisie au formulaire perd l'indicateur `is_default` (remis à `false`). Les paliers propres à une variante ne sont écrits que s'ils diffèrent de ceux de la fiche. `price_min` / `price_max` sont recalculés.
+- Colonnes dérivées recalculées comme ailleurs : `origin_zone` (`ProductOriginService`), `is_eco` (`ProductEcoService`, en tenant compte des labels éco saisis au back-office), `stock_status` (`ProductStockService` : stock > 0 → `in_stock`, 0 → `out_of_stock`, 0 avec une date de réassort connue → `on_order`, inconnu → `null`).
 - Réindexation Meilisearch par l'événement `ProductChanged`, jamais d'appel direct.
 - **Images** : au plus 5 par produit (galerie puis images de variantes). L'URL d'origine est gardée dans `product_images.source_url`. Les images sont **toujours copiées dans Cellar** : aucune URL fournisseur n'est servie (`secure_url` pointe vers la copie, `storage_object_id` renseigné). Chaque image passe par `StorageService.storeContent`, **sauf** si elle a déjà été copiée pour cette fiche (même `source_url`) : l'objet existant est réutilisé, sans re-téléchargement. Un téléchargement en échec (timeout, 5xx) laisse la galerie existante **intacte** (le prochain import réessaie) ; une réponse qui n'est pas une image est seulement écartée. Une galerie modifiée est remplacée dans la transaction : nouvelles lignes d'abord, puis `release` des anciens objets (un objet dédoublonné encore référencé n'est jamais libéré), et purge après commit. Après le commit, `GenerateImageVariantsJob` est mis en file pour chaque nouvelle image (miniatures `card` / `detail` / `zoom`, comme un upload, voir `docs/storage.md`) ; une galerie inchangée dont une variante manque est replanifiée au prochain import. Un échec de mise en file est seulement loggé. Le worker de la queue doit tourner pour que les miniatures soient produites.
 
@@ -175,7 +201,7 @@ Langues : `fr` → 4, `en` → 2, `de` → 6, `es` → 1. Seul `/products` est p
 | `descriptionslang/<langue>`                 | `type` (« Foulard ») préfixe le nom de modèle (« Betty ») ; `comp` = matière ; `info` complète la description               |
 | `descriptionextlang/<langue>`               | `desc` + `commercial_desc` → description                                                                                    |
 | `keywords/<langue>`, `categories/<langue>`  | Mots-clés ; rubriques → catégorie brute (« Nouveautés » → nouveauté, « Destockage » / « Outlet » → fin de série)            |
-| `variants`, `colors/<langue>`               | `matnr` = SKU de déclinaison ; libellé couleur + taille (sauf `S/T`, sans taille) ; `img100`                                |
+| `variants`, `colors/<langue>`               | `matnr` = SKU de déclinaison ; libellé et code couleur ; taille dans `sizeLabel` (sauf `S/T`, sans taille) ; `img100`       |
 | `stockVariants`                             | Une ligne par date : seul `stock_availability = immediately` compte ; `"24.000"` = 24 000 (points de milliers)              |
 | `prices`                                    | `section_n` / `price_n` : seuils **bas** (`-500, 500, 2000` = dès 1, 500, 2 000 pièces)                                     |
 | `imgResources`                              | Dossier `principal` → principale, `bodegones` → ambiance, `detalles` → vue ; `variantes`, `areas`, `cajas` ignorés          |
@@ -197,7 +223,7 @@ Un connecteur ne fait que **lire** les flux (authentification, pagination, flux 
 - `<fournisseur>_feed_index.ts` : une fonction par flux annexe (`indexMakitoStock`, `indexInspirionPrices`…), assemblées par `build<Fournisseur>Index` ;
 - `<fournisseur>_feed_mapper.ts` : une fonction par morceau de fiche (déclinaison, conditionnement, marquage…), assemblées par `normalize<Fournisseur>Product`.
 
-Ce qui sert à plusieurs fournisseurs va dans `shared/helpers/supplier_feed.ts` (parsing, conversions d'unités, `sortedPriceTiers`, `indexBy`, `groupBy`, `lowestByKey`, `sumByKey`) ou `feed_tree.ts` (parcours des nœuds) ; ce qui encode le format d'un seul fournisseur reste dans ses modules.
+Ce qui sert à plusieurs fournisseurs va dans `shared/helpers/supplier_feed.ts` (parsing, conversions d'unités, `isoDate`, `sortedPriceTiers`, `indexBy`, `groupBy`, `lowestByKey`, `sumByKey`, valeurs vides `blank*Extras`) ou `feed_tree.ts` (parcours des nœuds) ; ce qui encode le format d'un seul fournisseur reste dans ses modules.
 
 ## Tests
 

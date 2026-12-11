@@ -1876,6 +1876,7 @@ export class ProductMarkingPositionTechniqueSchema extends BaseModel {
     'createdAt',
     'defaultSetupCharge',
     'id',
+    'isDefault',
     'markingPositionId',
     'markingTechniqueId',
     'maxColors',
@@ -1888,6 +1889,8 @@ export class ProductMarkingPositionTechniqueSchema extends BaseModel {
   declare defaultSetupCharge: string | null
   @column({ isPrimary: true })
   declare id: number
+  @column()
+  declare isDefault: boolean
   @column()
   declare markingPositionId: number
   @column()
@@ -2101,11 +2104,16 @@ export class ProductVariantAttributeSchema extends BaseModel {
 
 export class ProductVariantSchema extends BaseModel {
   static $columns = [
+    'colorCode',
+    'colorLabel',
     'createdAt',
     'gtin',
     'id',
     'imageId',
     'isActive',
+    'nextArrivalDate',
+    'nextArrivalQty',
+    'pantone',
     'productId',
     'sku',
     'stockQuantity',
@@ -2113,6 +2121,10 @@ export class ProductVariantSchema extends BaseModel {
     'updatedAt',
   ] as const
   $columns = ProductVariantSchema.$columns
+  @column()
+  declare colorCode: string | null
+  @column()
+  declare colorLabel: string | null
   @column.dateTime({ autoCreate: true })
   declare createdAt: DateTime
   @column()
@@ -2123,6 +2135,12 @@ export class ProductVariantSchema extends BaseModel {
   declare imageId: number | null
   @column()
   declare isActive: boolean
+  @column.date()
+  declare nextArrivalDate: DateTime | null
+  @column()
+  declare nextArrivalQty: number | null
+  @column()
+  declare pantone: string | null
   @column()
   declare productId: number
   @column()
@@ -2138,12 +2156,17 @@ export class ProductVariantSchema extends BaseModel {
 export class ProductSchema extends BaseModel {
   static $columns = [
     'brand',
+    'capacityMl',
     'cardImageUrl',
     'categoryId',
     'cautionComment',
     'createdAt',
     'currency',
+    'diameterMm',
+    'dimensionsRaw',
     'externalId',
+    'gender',
+    'heightMm',
     'hsCode',
     'id',
     'imageUrl',
@@ -2152,9 +2175,11 @@ export class ProductSchema extends BaseModel {
     'isEco',
     'isPubliclyVisible',
     'leadTimeDays',
+    'lengthMm',
     'lifecycleStatus',
     'madeInEurope',
     'minQuantity',
+    'netWeightG',
     'originCountry',
     'originZone',
     'priceMax',
@@ -2173,10 +2198,13 @@ export class ProductSchema extends BaseModel {
     'supplierReference',
     'updatedAt',
     'videoUrl',
+    'widthMm',
   ] as const
   $columns = ProductSchema.$columns
   @column()
   declare brand: string | null
+  @column()
+  declare capacityMl: number | null
   @column()
   declare cardImageUrl: string | null
   @column()
@@ -2188,7 +2216,15 @@ export class ProductSchema extends BaseModel {
   @column()
   declare currency: string
   @column()
+  declare diameterMm: number | null
+  @column()
+  declare dimensionsRaw: string | null
+  @column()
   declare externalId: string | null
+  @column()
+  declare gender: string | null
+  @column()
+  declare heightMm: number | null
   @column()
   declare hsCode: string | null
   @column({ isPrimary: true })
@@ -2206,11 +2242,15 @@ export class ProductSchema extends BaseModel {
   @column()
   declare leadTimeDays: number | null
   @column()
+  declare lengthMm: number | null
+  @column()
   declare lifecycleStatus: string
   @column()
   declare madeInEurope: boolean
   @column()
   declare minQuantity: number | null
+  @column()
+  declare netWeightG: number | null
   @column()
   declare originCountry: string | null
   @column()
@@ -2247,6 +2287,8 @@ export class ProductSchema extends BaseModel {
   declare updatedAt: DateTime | null
   @column()
   declare videoUrl: string | null
+  @column()
+  declare widthMm: number | null
 }
 
 export class QueueJobSchema extends BaseModel {
