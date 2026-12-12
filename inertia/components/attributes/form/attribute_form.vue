@@ -9,9 +9,15 @@ import {
   DEFAULT_CONTENT_LOCALE,
   type ContentLocale,
 } from '#shared/types/i18n'
-import { ATTRIBUTE_DATA_TYPES, type AttributeEditType } from '#shared/types/attribute'
+import {
+  ATTRIBUTE_DATA_TYPES,
+  type AttributeEditType,
+  type AttributeFilterMode,
+} from '#shared/types/attribute'
+import { isListAttribute } from '#shared/helpers/attribute_settings'
 import { useVisibleContentLocales } from '~/composables/use_visible_content_locales'
 import FlagIcon from '~/components/flag_icon.vue'
+import AttributeFilterSettings from '~/components/attributes/form/attribute_filter_settings.vue'
 import BaseButton from '~/components/base/base_button.vue'
 import BaseCheckbox from '~/components/base/base_checkbox.vue'
 import BaseInput from '~/components/base/base_input.vue'
@@ -31,6 +37,9 @@ interface AttributeFormState {
   type: string
   unit: string
   isFilterable: boolean
+  isMultiple: boolean
+  filterMode: AttributeFilterMode
+  isVariantAxis: boolean
   names: Record<ContentLocale, string>
 }
 
@@ -47,6 +56,9 @@ const form = useForm<AttributeFormState>({
   type: props.attribute?.type ?? 'enum',
   unit: props.attribute?.unit ?? '',
   isFilterable: props.attribute?.isFilterable ?? true,
+  isMultiple: props.attribute?.isMultiple ?? false,
+  filterMode: props.attribute?.filterMode ?? 'any',
+  isVariantAxis: props.attribute?.isVariantAxis ?? false,
   names: initialNames(),
 })
 
@@ -66,28 +78,34 @@ function errorFor(key: string): string | undefined {
   return (form.errors as Record<string, string | undefined>)[key]
 }
 
+/**
+ * Saisie envoyée au serveur. Langue source toujours envoyée ; les autres
+ * seulement si renseignées (sinon générées automatiquement par le serveur).
+ * Lit l'état du composant (langue source, mode) : reste ici.
+ */
+function toPayload(data: AttributeFormState): Record<string, unknown> {
+  const translations = Object.fromEntries(
+    CONTENT_LOCALES.filter((current) => current === sourceLocale.value || data.names[current]).map(
+      (current) => [current, { name: data.names[current] }]
+    )
+  )
+  // Réglages réservés aux listes : neutres pour tout autre type (le type a pu
+  // changer dans le formulaire de création après une case cochée).
+  const isList = isListAttribute(data.type)
+  const settings = {
+    unit: data.unit.trim() || null,
+    isFilterable: data.isFilterable,
+    isMultiple: isList && data.isMultiple,
+    filterMode: isList ? data.filterMode : 'any',
+    isVariantAxis: data.isVariantAxis,
+    sourceLocale: sourceLocale.value,
+    translations,
+  }
+  return props.mode === 'create' ? { ...settings, slug: data.slug, type: data.type } : settings
+}
+
 function submit() {
-  form.transform((data) => {
-    // Langue source toujours envoyée ; les autres seulement si renseignées (sinon
-    // générées automatiquement par le serveur).
-    const translations: Partial<Record<ContentLocale, { name: string }>> = {}
-    for (const current of CONTENT_LOCALES) {
-      if (current === sourceLocale.value || data.names[current]) {
-        translations[current] = { name: data.names[current] }
-      }
-    }
-    const payload: Record<string, unknown> = {
-      unit: data.unit.trim() || null,
-      isFilterable: data.isFilterable,
-      sourceLocale: sourceLocale.value,
-      translations,
-    }
-    if (props.mode === 'create') {
-      payload.slug = data.slug
-      payload.type = data.type
-    }
-    return payload
-  })
+  form.transform(toPayload)
 
   if (props.mode === 'create') {
     form.post(urlFor('admin.attributes.store', { locale: locale.value }), { preserveScroll: true })
@@ -148,6 +166,14 @@ function submit() {
         />
       </div>
     </BaseSection>
+
+    <AttributeFilterSettings
+      v-model:is-multiple="form.isMultiple"
+      v-model:filter-mode="form.filterMode"
+      v-model:is-variant-axis="form.isVariantAxis"
+      :type="form.type"
+      :errors="form.errors"
+    />
 
     <BaseSelect
       id="other-locale"

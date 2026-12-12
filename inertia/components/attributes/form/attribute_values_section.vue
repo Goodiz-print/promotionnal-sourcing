@@ -5,8 +5,9 @@ import AttributeValueForm from '~/components/attributes/form/attribute_value_for
 import BaseSection from '~/components/base/base_section.vue'
 
 /**
- * Valeurs d'une facette énumérée, éditées en ligne : une ligne par valeur, puis
- * le formulaire d'ajout.
+ * Valeurs d'une facette énumérée, éditées en ligne : une ligne par valeur, dans
+ * l'ordre d'affichage (modifiable d'un cran par les flèches), puis le formulaire
+ * d'ajout.
  */
 defineProps<{ attribute: AttributeEditType }>()
 
@@ -23,11 +24,13 @@ const { t } = useI18n()
         {{ t('attributes.values.empty') }}
       </p>
       <AttributeValueForm
-        v-for="value in attribute.values"
+        v-for="(value, index) in attribute.values"
         :key="value.id"
         :attribute-id="attribute.id"
         :source-locale="attribute.sourceLocale"
         :value="value"
+        :can-move-up="index > 0"
+        :can-move-down="index < attribute.values.length - 1"
       />
 
       <div class="border-t border-hairline pt-6">

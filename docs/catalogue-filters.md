@@ -10,7 +10,7 @@ Chantier décidé dans l'[ADR 0009](adr/0009-filtres-catalogue-par-categorie.md)
 | 4         | Barre de filtres de l'acheteur                               | livré   |
 | 5         | Formulaire fournisseur piloté par la catégorie               | à venir |
 | 6         | Connecteurs de flux                                          | à venir |
-| 7         | Réglages dans le back-office                                 | à venir |
+| 7         | Réglages dans le back-office                                 | livré   |
 | 8         | Nettoyage (champs d'index morts, liens couleur / matière)    | à venir |
 
 ## Socle de données (incrément 1)
@@ -290,3 +290,47 @@ L'intervalle libre d'un nombre sans tranches réutilise `attributeRanges` : aucu
 - Services : `tests/functional/reference_data_version_store.spec.ts` (catégories disponibles et parents), `tests/functional/search_interpretation.spec.ts` (libellés et pastilles).
 - Écran : `tests/inertia/{catalogue_filters,catalogue_filter_components,products,use_catalogue_filters,search_filter_chips}.spec.ts`.
 - Navigateur : `tests/browser/products/catalogue_filter_bar.spec.ts` (« Écriture > Stylos », « Bille » puis « Roller », rechargement ; prix minimum et pastille ; « plus de filtres ») et `catalogue_filters.spec.ts`. Le seed de démo n'a pas de produit dans « Écriture > Stylos » : la spec crée ses stylos avec les factories.
+
+## Réglages dans le back-office (incrément 7)
+
+Les colonnes du socle se règlent depuis les écrans d'administration des attributs et des catégories. Aucune migration, aucune réindexation.
+
+| Réglage            | Colonne                                  | Écran                                             | Route                                                                             |
+| ------------------ | ---------------------------------------- | ------------------------------------------------- | --------------------------------------------------------------------------------- |
+| Liste multiple     | `attributes.is_multiple`                 | attribut, section « Filtre et déclinaisons »      | `POST admin/attributes`, `PATCH admin/attributes/:id`                             |
+| Mode de filtre     | `attributes.filter_mode`                 | idem (OU = `any`, ET = `all`)                     | idem                                                                              |
+| Axe de déclinaison | `attributes.is_variant_axis`             | idem                                              | idem                                                                              |
+| Ordre des valeurs  | `attribute_values.position`              | attribut, flèches monter / descendre d'une valeur | `PATCH admin/attributes/:id/values/:valueId/move` (`admin.attribute_values.move`) |
+| Affiché par défaut | `category_attributes.is_default_visible` | catégorie, tableau « Attributs associés »         | `POST` et `PATCH admin/categories/:categoryId/attributes[/:id]`                   |
+
+Droits : les abilities existantes, `canManageAttributes` et `canManageCategories` (admin plateforme). Chaque écriture est tracée dans le journal d'audit : `attribute.updated` et `category_attribute.updated` portent les réglages avant / après, `attribute_value.reordered` (nouvelle action) porte l'ordre des identifiants avant / après.
+
+### Règles
+
+- **« Liste multiple » et le mode ET sont réservés aux listes de valeurs** (`type = enum`). Le validateur refuse `isMultiple = true` ou `filterMode = all` sur un nombre, un texte ou un oui / non (`shared/helpers/attribute_settings.ts`, règle `listAttributeOnly` de `app/validators/attribute.ts`, message `validator.shared.messages.listAttributeOnly` dans les 9 langues). À l'écran, les deux contrôles sont désactivés pour ces types, avec la raison. Les valeurs neutres (`false`, `any`) et l'axe de déclinaison sont acceptés pour tout type. Les deux réglages restent indépendants l'un de l'autre : couleur et matière sont multiples en OU.
+- **Ordre des valeurs** : `AttributeService.moveValue` échange la valeur avec sa voisine dans l'ordre affiché (`position` puis slug), puis renumérote toutes les valeurs de l'attribut de `0` à `n − 1`. Un attribut jamais ordonné (positions toutes à `0`) le devient donc au premier déplacement. En bout de liste, rien n'est écrit ni tracé. Une valeur ajoutée depuis le back-office naît en position `0` : elle se range ensuite avec les flèches.
+- **« Affiché par défaut »** décoché range le filtre sous « plus de filtres » de la barre de l'acheteur. La bascule enregistre immédiatement, comme « obligatoire » et « filtre ». Un lien ajouté depuis le back-office est affiché par défaut.
+- **`managed_by` ne change pas** : une ligne `spec` modifiée reste `spec`. Les champs ne sont pas masqués pour elle ; le badge et l'encart d'avertissement préviennent qu'en mode `authoritative` le prochain déploiement réécrira la valeur du référentiel.
+- **Caches et index** : une modification d'attribut invalide le cache `attributes`, un déplacement de valeur le cache `attributeValues` (process courant, les autres rechargent à expiration). Les liens de catégorie ne sont pas en cache. Aucun de ces réglages ne touche l'index de recherche : ni les documents ni les réglages Meilisearch ne sont rafraîchis.
+
+### Passer en mode `bootstrap`
+
+Tant que `CATALOGUE_REFERENTIAL_MODE` vaut `authoritative` (défaut), chaque déploiement réécrit les lignes `spec` : un réglage saisi dans le back-office sur une de ces lignes est perdu au déploiement suivant.
+
+Quand le client a validé le référentiel, **Malo** pose `CATALOGUE_REFERENTIAL_MODE=bootstrap` sur l'application web (variable d'environnement Clever Cloud), puis redéploie. C'est une action manuelle, à faire une fois ; rien dans le code ne la déclenche.
+
+À partir de là :
+
+- le déploiement ne crée plus que ce qui manque (attributs, valeurs, liens absents), en `managed_by = admin` ;
+- il n'écrase plus et ne retire plus rien : les réglages saisis dans le back-office font foi ;
+- les lignes déjà marquées `spec` ne sont plus réécrites, mais gardent leur marquage : le badge et l'encart d'avertissement restent affichés alors qu'ils ne s'appliquent plus. Limite connue, à traiter si le mode `bootstrap` devient définitif.
+
+Revenir à `authoritative` réapplique le référentiel au déploiement suivant et écrase les réglages saisis sur les lignes qu'il décrit.
+
+### Tests
+
+- `tests/unit/attribute_settings.spec.ts`, `tests/unit/collections.spec.ts` (`moveItem`).
+- `tests/functional/attribute_service.spec.ts`, `tests/functional/category_attribute_service.spec.ts` : services contre la base.
+- `tests/functional/admin_attribute_settings.spec.ts` : routes (nominal, refus d'autorisation, erreurs de validation et message traduit).
+- `tests/inertia/admin_attribute_settings.spec.ts`, `tests/inertia/admin_category_attributes.spec.ts`.
+- `tests/browser/admin/attribute_settings.spec.ts` : les trois parcours, avec rechargement et relecture en base.

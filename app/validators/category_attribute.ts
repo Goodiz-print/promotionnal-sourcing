@@ -13,6 +13,7 @@ export const addCategoryAttributeValidator = vine.create({
   attributeId: vine.number().positive().withoutDecimals(),
   isRequiredForPublication: vine.boolean().optional(),
   isFilter: vine.boolean().optional(),
+  isDefaultVisible: vine.boolean().optional(),
   position: vine.number().withoutDecimals().min(0).max(MAX_POSITION).optional(),
 })
 
@@ -22,6 +23,7 @@ export const addCategoryAttributeValidator = vine.create({
 export const updateCategoryAttributeValidator = vine.create({
   isRequiredForPublication: vine.boolean().optional(),
   isFilter: vine.boolean().optional(),
+  isDefaultVisible: vine.boolean().optional(),
   position: vine.number().withoutDecimals().min(0).max(MAX_POSITION).optional(),
 })
 

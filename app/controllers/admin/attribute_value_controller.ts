@@ -7,7 +7,11 @@ import {
   AttributeValueInUseException,
   AttributeValueNotFoundException,
 } from '#exceptions/catalogue_errors'
-import { createAttributeValueValidator, updateAttributeValueValidator } from '#validators/attribute'
+import {
+  createAttributeValueValidator,
+  moveAttributeValueValidator,
+  updateAttributeValueValidator,
+} from '#validators/attribute'
 
 /**
  * Valeurs d'une facette (#48), éditées en ligne dans l'écran d'édition de
@@ -41,6 +45,22 @@ export default class AttributeValueController {
     await this.service.updateValue(value, payload, adminActionContext(ctx))
 
     session.flash('success', i18n.t('attributes.flash.valueUpdated'))
+    return response.redirect().back()
+  }
+
+  /**
+   * Déplace la valeur d'un cran dans l'ordre d'affichage de son attribut. Sans
+   * effet (ni audit, ni message) si elle est déjà en bout de liste.
+   */
+  async move(ctx: HttpContext) {
+    const { bouncer, request, response, params, i18n, session } = ctx
+    await bouncer.authorize('canManageAttributes')
+
+    const value = await this.findValue(params.id, params.valueId)
+    const { direction } = await request.validateUsing(moveAttributeValueValidator)
+    const moved = await this.service.moveValue(value, direction, adminActionContext(ctx))
+
+    if (moved) session.flash('success', i18n.t('attributes.flash.valueMoved'))
     return response.redirect().back()
   }
 

@@ -235,6 +235,8 @@ export interface AddCategoryAttributeData {
   attributeId: number
   isRequiredForPublication?: boolean
   isFilter?: boolean
+  /** Faux : le filtre est rangé sous « plus de filtres ». Vrai par défaut. */
+  isDefaultVisible?: boolean
   position?: number
 }
 
@@ -244,6 +246,7 @@ export interface AddCategoryAttributeData {
 export interface UpdateCategoryAttributeData {
   isRequiredForPublication?: boolean
   isFilter?: boolean
+  isDefaultVisible?: boolean
   position?: number
 }
 

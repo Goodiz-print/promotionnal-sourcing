@@ -42,6 +42,13 @@
     "unitPlaceholder": "bijv. g/m²",
     "isFilterable": "Filterbaar",
     "isFilterableHint": "Toont het attribuut in de catalogusfilters.",
+    "isMultiple": "Meervoudige lijst",
+    "isMultipleHint": "Een product kan meerdere waarden van dit attribuut hebben.",
+    "filterMode": "Filtermodus",
+    "filterModeHint": "Hoe twee aangevinkte waarden in dit filter worden gecombineerd.",
+    "isVariantAxis": "Variantas",
+    "isVariantAxisHint": "Aangeboden bij elke variant van een product (kleur, tint, maat).",
+    "listOnlyHint": "Alleen voor attributen van het type ‘Lijst met waarden’.",
     "name": "Naam"
   },
   "types": {
@@ -50,9 +57,15 @@
     "boolean": "Ja / nee",
     "enum": "Lijst met waarden"
   },
+  "filterModes": {
+    "any": "Een van de aangevinkte waarden (OF)",
+    "all": "Alle aangevinkte waarden (EN)"
+  },
   "form": {
     "identity": "Identificatie",
     "identityDescription": "Technische identificatie, type en eenheid van het facet.",
+    "filter": "Filter en varianten",
+    "filterDescription": "Gedrag van het attribuut in de catalogusfilters en bij de varianten van een product.",
     "content": "Inhoud in {language}",
     "otherLocale": "Andere taal om te tonen"
   },
@@ -69,6 +82,8 @@
     "add": "Toevoegen",
     "delete": "Waarde verwijderen",
     "confirmDelete": "Deze waarde verwijderen?",
+    "moveUp": "{name} omhoog",
+    "moveDown": "{name} omlaag",
     "productsCount": "{count, plural, one {# product} other {# producten}}"
   },
   "flash": {
@@ -81,6 +96,7 @@
     },
     "valueCreated": "Waarde toegevoegd.",
     "valueUpdated": "Waarde bijgewerkt.",
+    "valueMoved": "Volgorde van de waarden bijgewerkt.",
     "valueDeleted": "Waarde verwijderd.",
     "valueInUse": {
       "products": "Verwijderen niet mogelijk: producten hebben deze waarde.",

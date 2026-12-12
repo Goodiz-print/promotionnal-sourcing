@@ -64,6 +64,7 @@
       "type": "Typ",
       "required": "Wymagany",
       "filter": "Filtr",
+      "defaultVisible": "Widoczny domyślnie",
       "position": "Pozycja",
       "ranges": "Zakresy",
       "actions": "Akcje"
@@ -84,6 +85,7 @@
     "noRanges": "Brak zakresów",
     "requiredFor": "Wymagany dla: {name}",
     "filterFor": "Filtr dla: {name}",
+    "defaultVisibleFor": "Widoczny domyślnie dla {name}",
     "positionFor": "Pozycja: {name}",
     "ranges": {
       "min": "Minimum",

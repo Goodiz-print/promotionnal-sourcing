@@ -42,6 +42,13 @@
     "unitPlaceholder": "e.g. g/m²",
     "isFilterable": "Filterable",
     "isFilterableHint": "Shows the attribute in the catalogue filters.",
+    "isMultiple": "Multiple list",
+    "isMultipleHint": "A product can carry several values of this attribute.",
+    "filterMode": "Filter mode",
+    "filterModeHint": "How two values ticked in this filter are combined.",
+    "isVariantAxis": "Variant axis",
+    "isVariantAxisHint": "Offered on each variant of a product (colour, shade, size).",
+    "listOnlyHint": "Only for attributes of type “List of values”.",
     "name": "Name"
   },
   "types": {
@@ -50,9 +57,15 @@
     "boolean": "Yes / no",
     "enum": "List of values"
   },
+  "filterModes": {
+    "any": "Any of the ticked values (OR)",
+    "all": "All the ticked values (AND)"
+  },
   "form": {
     "identity": "Identification",
     "identityDescription": "Technical identifier, type and unit of the facet.",
+    "filter": "Filter and variants",
+    "filterDescription": "How the attribute behaves in the catalogue filters and on a product’s variants.",
     "content": "Content in {language}",
     "otherLocale": "Other language to show"
   },
@@ -69,6 +82,8 @@
     "add": "Add",
     "delete": "Delete value",
     "confirmDelete": "Delete this value?",
+    "moveUp": "Move {name} up",
+    "moveDown": "Move {name} down",
     "productsCount": "{count, plural, one {# product} other {# products}}"
   },
   "flash": {
@@ -81,6 +96,7 @@
     },
     "valueCreated": "Value added.",
     "valueUpdated": "Value updated.",
+    "valueMoved": "Value order updated.",
     "valueDeleted": "Value deleted.",
     "valueInUse": {
       "products": "Cannot delete: products carry this value.",

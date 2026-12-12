@@ -15,14 +15,29 @@ import {
   duplicateAttributeValueSlug,
 } from '#exceptions/catalogue_errors'
 import { missingSourceTranslation } from '#exceptions/translation_errors'
+import { moveItem, pickDefined } from '#shared/helpers/collections'
 import { CONTENT_LOCALES, type ContentLocale } from '#shared/types/i18n'
 import type { AdminActionContext } from '#shared/types/admin_audit'
 import type {
+  AttributeValueMoveDirection,
   CreateAttributeData,
   CreateAttributeValueData,
   UpdateAttributeData,
   UpdateAttributeValueData,
 } from '#shared/types/attribute'
+
+/**
+ * Réglages d'un attribut modifiables depuis le back-office : unité,
+ * filtrabilité et réglages de filtre (ADR 0009). `managed_by` n'en fait pas
+ * partie : une ligne du référentiel reste `spec` après une modification.
+ */
+const ATTRIBUTE_SETTINGS = [
+  'unit',
+  'isFilterable',
+  'isMultiple',
+  'filterMode',
+  'isVariantAxis',
+] as const
 
 /**
  * Administration des facettes du catalogue (#48) : attributs (couleur, matière,
@@ -116,16 +131,7 @@ export default class AttributeService {
     if (!data.translations[data.sourceLocale]) throw missingSourceTranslation(data.sourceLocale)
 
     const attribute = await db.transaction(async (trx) => {
-      const created = await Attribute.create(
-        {
-          slug: data.slug,
-          type: data.type,
-          unit: data.unit ?? null,
-          isFilterable: data.isFilterable ?? true,
-          sourceLocale: data.sourceLocale,
-        },
-        { client: trx }
-      )
+      const created = await Attribute.create(this.newAttributeRow(data), { client: trx })
       await this.writeAttributeTranslations(created, data.translations, trx)
       await this.audit.record(
         {
@@ -145,9 +151,24 @@ export default class AttributeService {
     return attribute
   }
 
+  /** Colonnes d'un nouvel attribut : les réglages absents prennent le défaut de la base. */
+  private newAttributeRow(data: CreateAttributeData) {
+    return {
+      slug: data.slug,
+      type: data.type,
+      unit: data.unit ?? null,
+      isFilterable: data.isFilterable ?? true,
+      isMultiple: data.isMultiple ?? false,
+      filterMode: data.filterMode ?? 'any',
+      isVariantAxis: data.isVariantAxis ?? false,
+      sourceLocale: data.sourceLocale,
+    }
+  }
+
   /**
-   * Mise à jour partielle (unité, filtrabilité, traductions). Seul ce qui est
-   * fourni est modifié.
+   * Mise à jour partielle (unité, filtrabilité, réglages de filtre,
+   * traductions). Seul ce qui est fourni est modifié. La cohérence « liste
+   * multiple / mode ET ⇒ liste de valeurs » est contrôlée par le validateur.
    */
   async update(
     attribute: Attribute,
@@ -166,6 +187,9 @@ export default class AttributeService {
     const snapshot = (source: Attribute) => ({
       unit: source.unit,
       isFilterable: source.isFilterable,
+      isMultiple: source.isMultiple,
+      filterMode: source.filterMode,
+      isVariantAxis: source.isVariantAxis,
       sourceLocale: source.sourceLocale,
     })
     const before = snapshot(attribute)
@@ -173,8 +197,7 @@ export default class AttributeService {
     await db.transaction(async (trx) => {
       attribute.useTransaction(trx)
       attribute.sourceLocale = sourceLocale
-      if (data.unit !== undefined) attribute.unit = data.unit
-      if (data.isFilterable !== undefined) attribute.isFilterable = data.isFilterable
+      attribute.merge(pickDefined(data, ATTRIBUTE_SETTINGS))
       await attribute.save()
       await this.writeAttributeTranslations(attribute, data.translations, trx)
       await this.audit.record(
@@ -299,6 +322,74 @@ export default class AttributeService {
     // Les noms et synonymes de valeur d'attribut alimentent la map de synonymes de l'index.
     await this.searchSync.queueSettings()
     return value
+  }
+
+  /**
+   * Déplace la valeur d'un cran dans l'ordre d'affichage de son attribut
+   * (`position` puis `slug`, comme l'écran d'édition). Les valeurs de l'attribut
+   * sont verrouillées (`FOR UPDATE`) puis renumérotées 0..n-1, ce qui départage
+   * aussi les positions en doublon (toutes à 0 tant que rien n'a été ordonné).
+   * Retourne `false`, sans écriture ni audit, si la valeur est déjà en bout de
+   * liste dans ce sens.
+   *
+   * L'ordre ne touche pas l'index de recherche (ni document ni synonymes) :
+   * seul le cache des valeurs est invalidé.
+   */
+  async moveValue(
+    value: AttributeValue,
+    direction: AttributeValueMoveDirection,
+    context: AdminActionContext
+  ): Promise<boolean> {
+    const moved = await db.transaction(async (trx) => {
+      const siblings = await this.lockedValues(value.attributeId, trx)
+      const index = siblings.findIndex((sibling) => sibling.id === value.id)
+      const reordered = moveItem(siblings, index, direction)
+      if (!reordered) return false
+
+      await this.renumberValues(reordered, trx)
+      const order = (rows: AttributeValue[]) => rows.map((row) => row.id).join(',')
+      const changes = {
+        before: { order: order(siblings) },
+        after: { order: order(reordered), direction },
+      }
+      await this.audit.record(
+        {
+          action: 'attribute_value.reordered',
+          targetType: 'attribute_value',
+          targetId: value.id,
+          changes,
+        },
+        { ...context, client: trx }
+      )
+      return true
+    })
+    if (moved) this.referenceData.invalidate('attributeValues')
+    return moved
+  }
+
+  /** Valeurs d'un attribut dans l'ordre d'affichage, verrouillées pour la transaction. */
+  private lockedValues(
+    attributeId: number,
+    trx: TransactionClientContract
+  ): Promise<AttributeValue[]> {
+    return AttributeValue.query({ client: trx })
+      .where('attributeId', attributeId)
+      .forUpdate()
+      .orderBy('position')
+      .orderBy('slug')
+  }
+
+  /** Écrit `position = rang` sur les seules valeurs dont le rang a changé. */
+  private async renumberValues(
+    ordered: AttributeValue[],
+    trx: TransactionClientContract
+  ): Promise<void> {
+    await Promise.all(
+      ordered.map(async (row, position) => {
+        if (row.position === position) return
+        await row.useTransaction(trx).merge({ position }).save()
+      })
+    )
   }
 
   /**

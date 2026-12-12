@@ -31,7 +31,8 @@
       "notSameAs": "The new {field} must be different from the current one",
       "regex": "The {field} field format is invalid",
       "accepted": "You must tick “{field}”",
-      "url": "The {field} field must be a valid URL"
+      "url": "The {field} field must be a valid URL",
+      "listAttributeOnly": "This setting only applies to attributes of type list of values"
     }
   }
 }

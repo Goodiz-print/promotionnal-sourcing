@@ -42,6 +42,13 @@
     "unitPlaceholder": "ex. g/m²",
     "isFilterable": "Filtrable",
     "isFilterableHint": "Affiche l’attribut dans les filtres du catalogue.",
+    "isMultiple": "Liste multiple",
+    "isMultipleHint": "Un produit peut porter plusieurs valeurs de cet attribut.",
+    "filterMode": "Mode de filtre",
+    "filterModeHint": "Façon de combiner deux valeurs cochées dans ce filtre.",
+    "isVariantAxis": "Axe de déclinaison",
+    "isVariantAxisHint": "Proposé sur chaque déclinaison d’un produit (couleur, nuance, taille).",
+    "listOnlyHint": "Réservé aux attributs de type « Liste de valeurs ».",
     "name": "Nom"
   },
   "types": {
@@ -50,9 +57,15 @@
     "boolean": "Oui / non",
     "enum": "Liste de valeurs"
   },
+  "filterModes": {
+    "any": "L’une des valeurs cochées (OU)",
+    "all": "Toutes les valeurs cochées (ET)"
+  },
   "form": {
     "identity": "Identification",
     "identityDescription": "Identifiant technique, type et unité de la facette.",
+    "filter": "Filtre et déclinaisons",
+    "filterDescription": "Comportement de l’attribut dans les filtres du catalogue et sur les déclinaisons d’un produit.",
     "content": "Contenu en {language}",
     "otherLocale": "Autre langue à afficher"
   },
@@ -69,6 +82,8 @@
     "add": "Ajouter",
     "delete": "Supprimer la valeur",
     "confirmDelete": "Supprimer cette valeur ?",
+    "moveUp": "Monter {name}",
+    "moveDown": "Descendre {name}",
     "productsCount": "{count, plural, one {# produit} other {# produits}}"
   },
   "flash": {
@@ -81,6 +96,7 @@
     },
     "valueCreated": "Valeur ajoutée.",
     "valueUpdated": "Valeur mise à jour.",
+    "valueMoved": "Ordre des valeurs mis à jour.",
     "valueDeleted": "Valeur supprimée.",
     "valueInUse": {
       "products": "Impossible de supprimer : des produits portent cette valeur.",

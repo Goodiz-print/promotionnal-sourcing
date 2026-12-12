@@ -42,6 +42,13 @@
     "unitPlaceholder": "z. B. g/m²",
     "isFilterable": "Filterbar",
     "isFilterableHint": "Zeigt das Attribut in den Katalogfiltern an.",
+    "isMultiple": "Mehrfachliste",
+    "isMultipleHint": "Ein Produkt kann mehrere Werte dieses Attributs tragen.",
+    "filterMode": "Filtermodus",
+    "filterModeHint": "Wie zwei in diesem Filter angekreuzte Werte kombiniert werden.",
+    "isVariantAxis": "Variantenachse",
+    "isVariantAxisHint": "Wird bei jeder Variante eines Produkts angeboten (Farbe, Farbton, Größe).",
+    "listOnlyHint": "Nur für Attribute vom Typ „Werteliste“.",
     "name": "Name"
   },
   "types": {
@@ -50,9 +57,15 @@
     "boolean": "Ja / Nein",
     "enum": "Werteliste"
   },
+  "filterModes": {
+    "any": "Einer der angekreuzten Werte (ODER)",
+    "all": "Alle angekreuzten Werte (UND)"
+  },
   "form": {
     "identity": "Identifikation",
     "identityDescription": "Technische Kennung, Typ und Einheit der Facette.",
+    "filter": "Filter und Varianten",
+    "filterDescription": "Verhalten des Attributs in den Katalogfiltern und bei den Varianten eines Produkts.",
     "content": "Inhalt auf {language}",
     "otherLocale": "Weitere anzuzeigende Sprache"
   },
@@ -69,6 +82,8 @@
     "add": "Hinzufügen",
     "delete": "Wert löschen",
     "confirmDelete": "Diesen Wert löschen?",
+    "moveUp": "{name} nach oben",
+    "moveDown": "{name} nach unten",
     "productsCount": "{count, plural, one {# Produkt} other {# Produkte}}"
   },
   "flash": {
@@ -81,6 +96,7 @@
     },
     "valueCreated": "Wert hinzugefügt.",
     "valueUpdated": "Wert aktualisiert.",
+    "valueMoved": "Reihenfolge der Werte aktualisiert.",
     "valueDeleted": "Wert gelöscht.",
     "valueInUse": {
       "products": "Löschen nicht möglich: Produkte tragen diesen Wert.",

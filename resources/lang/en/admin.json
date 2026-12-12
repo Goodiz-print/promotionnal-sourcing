@@ -525,6 +525,7 @@
       "attribute_value.created": "Attribute value created",
       "attribute_value.updated": "Attribute value updated",
       "attribute_value.deleted": "Attribute value deleted",
+      "attribute_value.reordered": "Attribute values reordered",
       "certification.created": "Certification created",
       "certification.updated": "Certification updated",
       "certification.deleted": "Certification deleted",

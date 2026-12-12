@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { useForm } from '@inertiajs/vue3'
-import { Trash2 } from 'lucide-vue-next'
+import { computed, ref } from 'vue'
+import { router, useForm } from '@inertiajs/vue3'
+import { ArrowDown, ArrowUp, Trash2 } from 'lucide-vue-next'
 import { useI18n } from '~/i18n'
 import { useConfirm } from '~/composables/use_confirm'
 import { urlFor } from '~/client'
 import type { ContentLocale } from '#shared/types/i18n'
-import type { AttributeValueEditType } from '#shared/types/attribute'
+import type { AttributeValueEditType, AttributeValueMoveDirection } from '#shared/types/attribute'
 import ManagedByBadge from '~/components/admin/managed_by_badge.vue'
 import BaseButton from '~/components/base/base_button.vue'
 import BaseIconButton from '~/components/base/base_icon_button.vue'
@@ -14,13 +15,19 @@ import BaseInput from '~/components/base/base_input.vue'
 /**
  * Une valeur de facette, éditée en ligne : libellé de sa langue source et
  * synonymes. Sans `value`, le formulaire sert à en ajouter une (avec son slug,
- * figé ensuite) ; les autres langues sont générées.
+ * figé ensuite) ; les autres langues sont générées. Une valeur existante se
+ * déplace d'un cran dans l'ordre d'affichage (`canMoveUp` / `canMoveDown`).
  */
-const props = defineProps<{
-  attributeId: number
-  sourceLocale: ContentLocale
-  value?: AttributeValueEditType
-}>()
+const props = withDefaults(
+  defineProps<{
+    attributeId: number
+    sourceLocale: ContentLocale
+    value?: AttributeValueEditType
+    canMoveUp?: boolean
+    canMoveDown?: boolean
+  }>(),
+  { value: undefined, canMoveUp: false, canMoveDown: false }
+)
 
 const { t, locale } = useI18n()
 const { confirm } = useConfirm()
@@ -68,6 +75,26 @@ function submit() {
   }
 }
 
+const moving = ref(false)
+const displayName = computed(() => props.value?.label || props.value?.slug || '')
+
+function move(direction: AttributeValueMoveDirection) {
+  if (!props.value) return
+  router.patch(
+    urlFor('admin.attribute_values.move', {
+      locale: locale.value,
+      id: props.attributeId,
+      valueId: props.value.id,
+    }),
+    { direction },
+    {
+      preserveScroll: true,
+      onStart: () => (moving.value = true),
+      onFinish: () => (moving.value = false),
+    }
+  )
+}
+
 async function destroy() {
   if (!props.value) return
   const confirmed = await confirm({
@@ -100,7 +127,9 @@ async function destroy() {
       required
     />
     <p v-else class="pt-2 text-body-sm text-text-secondary">
-      <span class="font-semibold text-text-primary">{{ value.slug }}</span>
+      <span class="font-semibold text-text-primary" data-testid="attribute-value-slug">
+        {{ value.slug }}
+      </span>
       <span v-if="value.productsCount > 0" class="block text-caption text-text-muted">
         {{ t('attributes.values.productsCount', { count: value.productsCount }) }}
       </span>
@@ -125,9 +154,25 @@ async function destroy() {
       <BaseButton type="submit" size="sm" :loading="form.processing">
         {{ value ? t('attributes.save') : t('attributes.values.add') }}
       </BaseButton>
-      <BaseIconButton v-if="value" :label="t('attributes.values.delete')" @click="destroy">
-        <Trash2 :size="18" aria-hidden="true" />
-      </BaseIconButton>
+      <template v-if="value">
+        <BaseIconButton
+          :label="t('attributes.values.moveUp', { name: displayName })"
+          :disabled="!canMoveUp || moving"
+          @click="move('up')"
+        >
+          <ArrowUp :size="18" aria-hidden="true" />
+        </BaseIconButton>
+        <BaseIconButton
+          :label="t('attributes.values.moveDown', { name: displayName })"
+          :disabled="!canMoveDown || moving"
+          @click="move('down')"
+        >
+          <ArrowDown :size="18" aria-hidden="true" />
+        </BaseIconButton>
+        <BaseIconButton :label="t('attributes.values.delete')" @click="destroy">
+          <Trash2 :size="18" aria-hidden="true" />
+        </BaseIconButton>
+      </template>
     </div>
   </form>
 </template>

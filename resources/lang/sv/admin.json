@@ -525,6 +525,7 @@
       "attribute_value.created": "Attributvärde skapat",
       "attribute_value.updated": "Attributvärde ändrat",
       "attribute_value.deleted": "Attributvärde borttaget",
+      "attribute_value.reordered": "Attributvärden omordnade",
       "moderation.approved": "Godkänd i modereringen",
       "moderation.rejected": "Avvisad i modereringen",
       "agency_review.approved": "Byråregistrering godkänd",

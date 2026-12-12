@@ -296,9 +296,11 @@ test.group('Journal d’audit — actions sur les attributs', (group) => {
       ]
     )
     for (const entry of entries) assert.equal(entry.actorUserId, admin.id)
+    // Les réglages de filtre (ADR 0009) font partie de l'avant / après.
+    const filterSettings = { isMultiple: false, filterMode: 'any', isVariantAxis: false }
     assert.deepEqual(entries[1].changes, {
-      before: { unit: 'g/m²', isFilterable: true, sourceLocale: 'fr' },
-      after: { unit: 'kg/m²', isFilterable: false, sourceLocale: 'fr' },
+      before: { unit: 'g/m²', isFilterable: true, ...filterSettings, sourceLocale: 'fr' },
+      after: { unit: 'kg/m²', isFilterable: false, ...filterSettings, sourceLocale: 'fr' },
     })
   })
 

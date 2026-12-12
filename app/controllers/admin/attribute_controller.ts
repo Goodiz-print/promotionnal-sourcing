@@ -6,6 +6,7 @@ import AttributeAdminTransformer from '#transformers/attribute_admin_transformer
 import AttributeEditTransformer from '#transformers/attribute_edit_transformer'
 import { AttributeInUseException, AttributeNotFoundException } from '#exceptions/catalogue_errors'
 import { createAttributeValidator, updateAttributeValidator } from '#validators/attribute'
+import type { AttributeDataType } from '#shared/types/attribute'
 import type { Locale } from '#shared/types/i18n'
 
 /**
@@ -71,7 +72,10 @@ export default class AttributeController {
     const attribute = await this.service.findById(Number(params.id))
     if (!attribute) throw new AttributeNotFoundException()
 
-    const payload = await request.validateUsing(updateAttributeValidator)
+    // Le type est figé : le validateur en a besoin pour les réglages réservés aux listes.
+    const payload = await request.validateUsing(updateAttributeValidator, {
+      meta: { attributeType: attribute.type as AttributeDataType },
+    })
     await this.service.update(attribute, payload, adminActionContext(ctx))
 
     session.flash('success', i18n.t('attributes.flash.updated'))
