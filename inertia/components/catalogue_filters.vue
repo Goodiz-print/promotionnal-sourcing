@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { useI18n } from '~/i18n'
 import BaseSelect from '~/components/base/base_select.vue'
 import BaseCheckbox from '~/components/base/base_checkbox.vue'
@@ -6,14 +7,13 @@ import BaseButton from '~/components/base/base_button.vue'
 import FacetSection from '~/components/catalogue/facet_section.vue'
 import FacetGroup from '~/components/catalogue/facet_group.vue'
 import CertificationFacet from '~/components/catalogue/certification_facet.vue'
-import MarkingFacet from '~/components/catalogue/marking_facet.vue'
 import SupplierFacet from '~/components/catalogue/supplier_facet.vue'
 import NumericFacetGroup from '~/components/catalogue/numeric_facet_group.vue'
 import EnumFacetGroup from '~/components/catalogue/enum_facet_group.vue'
 import { CATALOGUE_FLAGS, useCatalogueFilters } from '~/composables/use_catalogue_filters'
+import { moqThresholdOptions } from '#shared/helpers/catalogue_filters'
 import type { CategoryType, CategoryFacetBarType } from '#shared/types/category'
 import type { CertificationFacetBarType } from '#shared/types/certification'
-import type { MarkingFacetBarType } from '#shared/types/marking'
 import type { SupplierFacetBarType } from '#shared/types/supplier'
 import {
   ORIGIN_ZONES,
@@ -28,8 +28,6 @@ const props = defineProps<{
   categories: CategoryType[]
   facetBar: CategoryFacetBarType
   certificationFacet: CertificationFacetBarType
-  // Techniques de marquage ; absente = facette non affichée.
-  markingFacet?: MarkingFacetBarType
   // Fournisseurs les plus fournis ; absente = facette non affichée.
   supplierFacet?: SupplierFacetBarType
   numericFacets: CatalogueNumericFacetsType
@@ -45,6 +43,15 @@ const { t } = useI18n()
 
 const originLabel = (zone: OriginZone) => t(`products.index.origin.${zone}`)
 
+// Seuils de quantité minimum proposés, plus le plafond en place s'il vient
+// d'ailleurs (requête interprétée, lien) : il doit rester visible et retirable.
+const moqOptions = computed(() =>
+  moqThresholdOptions(
+    props.numericFacets.moq.thresholds.map((threshold) => threshold.value),
+    props.filters.moqMax
+  )
+)
+
 // Copie locale des filtres pilotée par le composable : la barre remonte l'état
 // complet au parent via `apply`, et se resynchronise avec les filtres du serveur.
 const {
@@ -55,9 +62,9 @@ const {
   toggleOriginZone,
   toggleValue,
   toggleCertification,
-  toggleMarkingTechnique,
   toggleSupplier,
   toggleBucket,
+  setMoqMax,
   toggleAttributeRange,
   reset,
 } = useCatalogueFilters(
@@ -87,7 +94,7 @@ const {
       </option>
     </BaseSelect>
 
-    <!-- Interrupteurs booléens transverses (made-in-Europe, nouveautés, éco). -->
+    <!-- Interrupteurs booléens transverses (nouveautés, éco). -->
     <FacetSection :title="t('products.index.quickFilters')">
       <BaseCheckbox
         v-for="flag in CATALOGUE_FLAGS"
@@ -111,22 +118,26 @@ const {
     />
     <!-- Facette Stock désactivée pour le moment (backend et composable conservés pour la réactiver). -->
 
-    <!-- Prix & MOQ (plan L125) : facettes transverses à buckets, toujours affichées. -->
+    <!-- Prix : tranches, toujours affichées. Quantité minimum : un seuil « ≤ N ». -->
     <NumericFacetGroup
       :title="t('products.index.price.title')"
       id-prefix="price"
       :facet="numericFacets.price"
       :selected-indices="state.priceBuckets"
       :suffix="t('products.index.price.currency')"
-      @toggle="(index, checked) => toggleBucket('priceBuckets', index, checked)"
+      @toggle="toggleBucket"
     />
-    <NumericFacetGroup
-      :title="t('products.index.moq.title')"
-      id-prefix="moq"
-      :facet="numericFacets.moq"
-      :selected-indices="state.moqBuckets"
-      @toggle="(index, checked) => toggleBucket('moqBuckets', index, checked)"
-    />
+    <BaseSelect
+      id="moq-max"
+      :model-value="state.moqMax === null ? '' : String(state.moqMax)"
+      :label="t('products.index.moq.title')"
+      @update:model-value="(value: string | null) => setMoqMax(value ? Number(value) : null)"
+    >
+      <option value="">{{ t('products.index.moq.any') }}</option>
+      <option v-for="threshold in moqOptions" :key="threshold" :value="String(threshold)">
+        {{ t('products.index.moq.atMost', { max: threshold }) }}
+      </option>
+    </BaseSelect>
 
     <!-- Labels de conformité (écart 4, ÉTAPE 6) : facette transverse aux
          catégories, donc toujours affichée (indépendante de la sélection). -->
@@ -134,13 +145,6 @@ const {
       :facet="certificationFacet"
       :selected-ids="state.certificationIds"
       @toggle="toggleCertification"
-    />
-
-    <MarkingFacet
-      v-if="markingFacet"
-      :facet="markingFacet"
-      :selected-ids="state.markingTechniqueIds"
-      @toggle="toggleMarkingTechnique"
     />
 
     <SupplierFacet

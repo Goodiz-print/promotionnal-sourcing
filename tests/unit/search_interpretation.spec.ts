@@ -26,7 +26,6 @@ const VOCABULARY: SearchVocabulary = {
   materials: [{ id: 10, label: 'Céramique' }],
   colors: [{ id: 20, label: 'Bleu' }],
   certifications: [{ id: 30, label: 'OEKO-TEX' }],
-  markingTechniques: [{ id: 40, label: 'Gravure laser' }],
   originZones: ['france', 'europe', 'other'],
 }
 
@@ -38,7 +37,6 @@ const NO_FILTERS: SearchInterpretation['filters'] = {
   originZones: [],
   attributeValueIds: [],
   certificationIds: [],
-  markingTechniqueIds: [],
   ecoOnly: false,
 }
 
@@ -115,7 +113,6 @@ test.group('Interprétation de requête — helpers', () => {
         materialIds: [10],
         colorIds: [20],
         certificationIds: [30],
-        markingTechniqueIds: [40],
         ecoOnly: true,
       }),
       VOCABULARY
@@ -132,7 +129,6 @@ test.group('Interprétation de requête — helpers', () => {
         originZones: ['france', 'europe'],
         attributeValueIds: [10, 20],
         certificationIds: [30],
-        markingTechniqueIds: [40],
         ecoOnly: true,
       },
     })
@@ -150,7 +146,6 @@ test.group('Interprétation de requête — helpers', () => {
         materialIds: [10, 10, 11, '10'],
         colorIds: 'bleu',
         certificationIds: [31],
-        markingTechniqueIds: null,
         ecoOnly: 'true',
       }),
       VOCABULARY

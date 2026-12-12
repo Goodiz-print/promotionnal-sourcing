@@ -94,7 +94,7 @@ test.group('Recherche sans résultat', (group) => {
       .firstOrFail()
     const name = category.translations.find((translation) => translation.locale === 'fr')!.name
     handle.engine.respond = ({ filter }) =>
-      filter.categoryId ? { ids: [productId], total: 1 } : { ids: [], total: 0 }
+      filter.categoryIds?.length ? { ids: [productId], total: 1 } : { ids: [], total: 0 }
     handle.engine.distribution = { categoryId: { [category.id]: 3 } }
     await browserContext.loginAs(await seededDevUser('promotionnal-sourcing'))
     const page = await visit('/fr/products?search=crayon&ecoOnly=true')

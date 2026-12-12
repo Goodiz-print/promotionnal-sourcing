@@ -13,7 +13,6 @@ const translations: Record<string, string> = {
   'products.index.filtersButton': '{count, plural, =0 {Filtres} other {Filtres (#)}}',
   'products.index.filtersTitle': 'Filtres',
   'products.index.closeFilters': 'Fermer les filtres',
-  'products.index.marking.title': 'Techniques de marquage',
   'products.index.supplier.title': 'Fournisseur',
   'products.index.supplier.search': 'Rechercher un fournisseur',
   'products.index.supplier.empty': 'Aucun fournisseur ne correspond.',
@@ -26,7 +25,6 @@ vi.mock('@inertiajs/vue3', async () => {
 
 const { default: CatalogueToolbar } = await import('~/components/catalogue/catalogue_toolbar.vue')
 const { default: BaseDrawer } = await import('~/components/base/base_drawer.vue')
-const { default: MarkingFacet } = await import('~/components/catalogue/marking_facet.vue')
 const { default: SupplierFacet } = await import('~/components/catalogue/supplier_facet.vue')
 
 describe('CatalogueToolbar', () => {
@@ -105,58 +103,6 @@ describe('BaseDrawer', () => {
     await wrapper.get('button[aria-label="Fermer les filtres"]').trigger('click')
     await panel.trigger('keydown', { key: 'Escape' })
     expect(wrapper.emitted('close')).toHaveLength(3)
-  })
-})
-
-describe('MarkingFacet', () => {
-  const technique = (id: number, name: string | null, count: number | null) => ({
-    id,
-    slug: `technique-${id}`,
-    name,
-    family: 'print',
-    count,
-  })
-
-  it('masque les techniques sans produit, sauf celles déjà cochées', () => {
-    const wrapper = mount(MarkingFacet, {
-      props: {
-        facet: {
-          techniques: [
-            technique(1, 'Sérigraphie', 4),
-            technique(2, 'Broderie', 0),
-            technique(3, null, 0),
-          ],
-          hasCounts: true,
-        },
-        selectedIds: [3],
-      },
-    })
-
-    expect(wrapper.find('#marking-1').exists()).toBe(true)
-    expect(wrapper.find('#marking-2').exists()).toBe(false)
-    expect(wrapper.find('#marking-3').exists()).toBe(true)
-    expect(wrapper.text()).toContain('technique-3')
-  })
-
-  it('sans compteur, affiche tout et remonte la coche', async () => {
-    const wrapper = mount(MarkingFacet, {
-      props: {
-        facet: { techniques: [technique(1, 'Sérigraphie', null)], hasCounts: false },
-        selectedIds: [],
-      },
-    })
-
-    await wrapper.get('#marking-1').setValue(true)
-
-    expect(wrapper.emitted('toggle')).toEqual([[1, true]])
-  })
-
-  it("ne rend rien quand aucune technique n'est proposée", () => {
-    const wrapper = mount(MarkingFacet, {
-      props: { facet: { techniques: [], hasCounts: true }, selectedIds: [] },
-    })
-
-    expect(wrapper.find('fieldset').exists()).toBe(false)
   })
 })
 

@@ -1,5 +1,6 @@
 import app from '@adonisjs/core/services/app'
 import env from '#start/env'
+import { newProductWindowMonths } from '#shared/helpers/catalogue_filters'
 import type { ReferentialOptions } from '#shared/types/catalogue_spec'
 
 /**
@@ -21,6 +22,13 @@ const referential: ReferentialOptions = {
   mode: env.get('CATALOGUE_REFERENTIAL_MODE') ?? 'authoritative',
 }
 
-const catalogueConfig = { referential }
+const catalogueConfig = {
+  referential,
+  /**
+   * Fenêtre du filtre « Nouveautés », en mois : un produit est une nouveauté
+   * tant que sa date de sortie a moins de N mois (`new_product_window.ts`).
+   */
+  newProductWindowMonths: newProductWindowMonths(env.get('CATALOGUE_NEW_PRODUCT_MONTHS')),
+}
 
 export default catalogueConfig

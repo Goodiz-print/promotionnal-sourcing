@@ -3,7 +3,11 @@ import { mount } from '@vue/test-utils'
 import { router } from '@inertiajs/vue3'
 import type { CategoryFacetBarType } from '#shared/types/category'
 import type { CertificationFacetBarType } from '#shared/types/certification'
-import { MOQ_BUCKETS, PRICE_BUCKETS, type CatalogueNumericFacetsType } from '#shared/types/product'
+import {
+  MOQ_THRESHOLDS,
+  PRICE_BUCKETS,
+  type CatalogueNumericFacetsType,
+} from '#shared/types/product'
 
 const translations = {
   'products.index.title': 'Catalogue produits',
@@ -15,10 +19,8 @@ const translations = {
   'products.index.sort.moq_asc': 'Quantité minimum',
   'products.index.filtersButton': '{count, plural, =0 {Filtres} other {Filtres (#)}}',
   'products.index.closeFilters': 'Fermer les filtres',
-  'products.index.marking.title': 'Techniques de marquage',
   'products.index.category': 'Catégorie',
   'products.index.allCategories': 'Toutes les catégories',
-  'products.index.madeInEurope': 'Fabriqué en Europe',
   'products.index.resultsCount':
     '{count, plural, =0 {Aucun produit} one {# produit} other {# produits}}',
   'products.index.empty': 'Aucun produit ne correspond à votre recherche.',
@@ -45,6 +47,8 @@ const translations = {
   'products.index.price.title': 'Prix',
   'products.index.price.currency': '€',
   'products.index.moq.title': 'Quantité minimum',
+  'products.index.moq.any': 'Toutes les quantités',
+  'products.index.moq.atMost': '≤ {max}',
   'products.index.stock.title': 'Stock',
   'products.index.stock.in_stock': 'Disponible',
   'products.index.stock.out_of_stock': 'Épuisé',
@@ -159,6 +163,10 @@ const facetBar: CategoryFacetBarType = {
       type: 'enum',
       unit: null,
       position: 1,
+      isDefaultVisible: true,
+      isMultiple: true,
+      filterMode: 'any',
+      flagCount: null,
       values: [
         facetValue(10, 'Bleu', '#1F5FBF', 3),
         // Compteur 0 : masquée dans la barre quand les compteurs sont dispo.
@@ -185,8 +193,8 @@ const emptyCertificationFacet: CertificationFacetBarType = {
   hasCounts: false,
 }
 
-// Facettes prix / MOQ (plan L125) : toutes les tranches avec un compteur > 0 pour
-// qu'aucune ne soit masquée dans la barre.
+// Facettes prix / quantité minimum : toutes les tranches avec un compteur > 0 pour
+// qu'aucune ne soit masquée dans la barre ; la quantité minimum est un seuil « ≤ N ».
 const numericFacets: CatalogueNumericFacetsType = {
   price: {
     hasCounts: true,
@@ -194,7 +202,7 @@ const numericFacets: CatalogueNumericFacetsType = {
   },
   moq: {
     hasCounts: true,
-    buckets: MOQ_BUCKETS.map((bucket, index) => ({ ...bucket, index, count: 1 })),
+    thresholds: MOQ_THRESHOLDS.map((value) => ({ value, count: 1 })),
   },
 }
 
@@ -209,6 +217,10 @@ const facetBarWithRange: CategoryFacetBarType = {
       type: 'number',
       unit: 'g',
       position: 1,
+      isDefaultVisible: true,
+      isMultiple: false,
+      filterMode: 'any',
+      flagCount: null,
       values: [],
       ranges: [{ minValue: 400, maxValue: 600, count: 4 }],
     },
@@ -219,15 +231,14 @@ const meta = { total: 2, perPage: 12, currentPage: 1, lastPage: 1 }
 const emptyFilters = {
   search: null,
   categoryId: 1,
-  madeInEurope: false,
+  attributeFlagIds: [],
   attributeValueIds: [],
   certificationIds: [],
-  markingTechniqueIds: [],
   supplierIds: [],
   originZones: [],
   stockStatuses: [],
   priceBuckets: [],
-  moqBuckets: [],
+  priceFrom: null,
   attributeRanges: [],
   newOnly: false,
   ecoOnly: false,
@@ -304,7 +315,9 @@ describe('products/index.vue', () => {
     // Le terme se saisit dans la barre de recherche globale, plus dans les filtres.
     expect(wrapper.find('#search').exists()).toBe(false)
     expect(wrapper.find('#category').findAll('option')).toHaveLength(2)
-    expect(wrapper.find('#madeInEurope').exists()).toBe(true)
+    // La case « Fabriqué en Europe » a disparu : la provenance « Europe » la remplace.
+    expect(wrapper.find('#madeInEurope').exists()).toBe(false)
+    expect(wrapper.find('#origin-europe').exists()).toBe(true)
     // La valeur avec compteur > 0 est rendue, avec son badge ; celle à 0 masquée.
     expect(wrapper.find('#attr-10').exists()).toBe(true)
     expect(wrapper.find('#attr-11').exists()).toBe(false)
@@ -446,15 +459,14 @@ describe('products/index.vue', () => {
         filters: {
           search: null,
           categoryId: null,
-          madeInEurope: false,
+          attributeFlagIds: [],
           attributeValueIds: [],
           certificationIds: [],
-          markingTechniqueIds: [],
           supplierIds: [],
           originZones: [],
           stockStatuses: [],
           priceBuckets: [],
-          moqBuckets: [],
+          priceFrom: null,
           attributeRanges: [],
           newOnly: false,
           ecoOnly: false,
@@ -494,7 +506,7 @@ describe('products/index.vue', () => {
     expect(router.get).not.toHaveBeenCalled()
   })
 
-  it('affiche les facettes Prix et MOQ et pousse l’index du bucket coché', async () => {
+  it('affiche les tranches de prix et pousse l’index de la tranche cochée', async () => {
     vi.mocked(router.get).mockClear()
     const wrapper = mount(Index, {
       props: {
@@ -512,10 +524,7 @@ describe('products/index.vue', () => {
     // Facettes transverses toujours affichées, libellés rendus depuis les bornes.
     expect(wrapper.text()).toContain('Prix')
     expect(wrapper.text()).toContain('Quantité minimum')
-    // Les id de cases MOQ utilisent le préfixe slug stable (pas le titre localisé
-    // « Quantité minimum » qui donnerait un id HTML invalide avec espace).
-    expect(wrapper.find('#numeric-moq-0').exists()).toBe(true)
-    // Premier bucket prix (« < 1 € ») cliquable ; on coche le 3ᵉ (index 2 : 2–5 €).
+    // Premier bucket prix (« < 1 € ») cliquable ; on coche le 3ᵉ (index 2 : 3–5 €).
     // L'id utilise un préfixe slug stable (`price`), jamais le titre localisé.
     expect(wrapper.find('#numeric-price-0').exists()).toBe(true)
     await wrapper.find('#numeric-price-2').setValue(true)
@@ -525,6 +534,46 @@ describe('products/index.vue', () => {
     expect(params.priceBuckets).toEqual([2])
   })
 
+  it('quantité minimum : un seuil « ≤ N » à choisir, le plafond hors liste reste proposé', async () => {
+    vi.mocked(router.get).mockClear()
+    const wrapper = mount(Index, {
+      props: {
+        searchUnavailable: false,
+        sort: 'relevance' as const,
+        products: { data: [], meta: { ...meta, total: 0 } },
+        filters: { ...emptyFilters, moqMax: 60 },
+        categories: [category(1, 'Crayon', 'crayon')],
+        facetBar: emptyFacetBar,
+        certificationFacet: emptyCertificationFacet,
+        numericFacets,
+      },
+    })
+
+    // Plus de tranches de quantité : une liste de seuils, « Toutes » en tête.
+    expect(wrapper.find('#numeric-moq-0').exists()).toBe(false)
+    const select = wrapper.get<HTMLSelectElement>('#moq-max')
+    expect(select.findAll('option').map((option) => option.text())).toEqual([
+      'Toutes les quantités',
+      '≤ 25',
+      '≤ 50',
+      '≤ 60',
+      '≤ 100',
+      '≤ 250',
+      '≤ 500',
+      '≤ 1000',
+    ])
+    expect(select.element.value).toBe('60')
+
+    await select.setValue('100')
+    await select.setValue('')
+
+    const [set, cleared] = vi
+      .mocked(router.get)
+      .mock.calls.map(([, params]) => params as Record<string, unknown>)
+    expect(set.moqMax).toBe(100)
+    expect(cleared.moqMax).toBeUndefined()
+  })
+
   it('change de tri en conservant les filtres, et garde le tri en filtrant', async () => {
     vi.mocked(router.get).mockClear()
     const wrapper = mount(Index, {
@@ -532,7 +581,7 @@ describe('products/index.vue', () => {
         searchUnavailable: false,
         sort: 'price_asc' as const,
         products: { data: [], meta: { ...meta, total: 0 } },
-        filters: { ...emptyFilters, search: 'mug', madeInEurope: true },
+        filters: { ...emptyFilters, search: 'mug', newOnly: true },
         categories: [category(1, 'Crayon', 'crayon')],
         facetBar: emptyFacetBar,
         certificationFacet: emptyCertificationFacet,
@@ -546,7 +595,7 @@ describe('products/index.vue', () => {
     const [sorted, filtered] = vi
       .mocked(router.get)
       .mock.calls.map(([, params]) => params as Record<string, unknown>)
-    expect(sorted).toMatchObject({ sort: 'newest', search: 'mug', madeInEurope: 'true' })
+    expect(sorted).toMatchObject({ sort: 'newest', search: 'mug', newOnly: 'true' })
     // Le tri courant (prop serveur) accompagne tout changement de filtre.
     expect(filtered).toMatchObject({ sort: 'price_asc', search: 'mug', ecoOnly: 'true' })
   })
@@ -567,10 +616,10 @@ describe('products/index.vue', () => {
 
     // Terme changé depuis la barre de recherche globale : nouvelle prop serveur.
     await wrapper.setProps({ filters: { ...emptyFilters, search: 'carnet' } })
-    await wrapper.get('#madeInEurope').setValue(true)
+    await wrapper.get('#newOnly').setValue(true)
 
     const params = vi.mocked(router.get).mock.calls[0][1] as Record<string, unknown>
-    expect(params).toMatchObject({ search: 'carnet', madeInEurope: 'true' })
+    expect(params).toMatchObject({ search: 'carnet', newOnly: 'true' })
     // Tri par défaut : hors de l'URL.
     expect(params.sort).toBeUndefined()
   })
@@ -582,7 +631,7 @@ describe('products/index.vue', () => {
         searchUnavailable: false,
         sort: 'relevance' as const,
         products: { data: [], meta: { ...meta, total: 0 } },
-        filters: { ...emptyFilters, madeInEurope: true, stockStatuses: ['in_stock'] },
+        filters: { ...emptyFilters, newOnly: true, stockStatuses: ['in_stock'] },
         categories: [category(1, 'Crayon', 'crayon')],
         facetBar: emptyFacetBar,
         certificationFacet: emptyCertificationFacet,
@@ -597,7 +646,7 @@ describe('products/index.vue', () => {
     expect(router.get).toHaveBeenCalledTimes(1)
     const params = vi.mocked(router.get).mock.calls[0][1] as Record<string, unknown>
     expect(params.categoryId).toBeUndefined()
-    expect(params.madeInEurope).toBeUndefined()
+    expect(params.newOnly).toBeUndefined()
     expect(params.stockStatuses).toBeUndefined()
     // Première page : le paramètre reste hors de l'URL.
     expect(params.page).toBeUndefined()

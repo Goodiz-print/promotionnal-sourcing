@@ -97,7 +97,7 @@ test.group('Facettes numériques — filtre moteur (transmission)', (group) => {
     return () => handle.restore()
   })
 
-  test('les tranches prix/MOQ/EAV cochées sont transmises au moteur en intervalles', async ({
+  test('tranches de prix et d’attribut, prix minimum et plafond de quantité transmis au moteur', async ({
     client,
     assert,
   }) => {
@@ -105,16 +105,18 @@ test.group('Facettes numériques — filtre moteur (transmission)', (group) => {
       .get('/fr/products')
       .qs({
         search: 'crayon',
-        // Index 2 de PRICE_BUCKETS = 2–5 € ; index 1 de MOQ_BUCKETS = 50–100.
+        // Index 2 de PRICE_BUCKETS = 3–5 €.
         priceBuckets: '2',
-        moqBuckets: '1',
+        priceFrom: '3.5',
+        moqMax: '100',
         attributeRanges: 'cap-weight:400:600',
       })
       .withInertia()
 
     const request = handle.engine.requests.at(-1)
-    assert.deepEqual(request?.filter.priceRanges, [{ min: 2, max: 5 }])
-    assert.deepEqual(request?.filter.moqRanges, [{ min: 50, max: 100 }])
+    assert.deepEqual(request?.filter.priceRanges, [{ min: 3, max: 5 }])
+    assert.equal(request?.filter.priceFrom, 3.5)
+    assert.equal(request?.filter.moqMax, 100)
     assert.deepEqual(request?.filter.attributeRanges, [{ slug: 'cap-weight', min: 400, max: 600 }])
   })
 
@@ -144,20 +146,20 @@ test.group('Facettes numériques — repli PostgreSQL', (group) => {
     client,
     assert,
   }) => {
-    await createProduct(client, 'prix-150', { priceMin: 1.5 }) // bucket 1 (1–2 €)
-    await createProduct(client, 'prix-200', { priceMin: 2 }) // bucket 2 (2–5 €), borne haute du 1 exclue
+    await createProduct(client, 'prix-150', { priceMin: 1.5 }) // bucket 1 (1–3 €)
+    await createProduct(client, 'prix-300', { priceMin: 3 }) // bucket 2 (3–5 €), borne haute du 1 exclue
     await createProduct(client, 'prix-800', { priceMin: 8 }) // bucket 3
 
     const slugs = await catalogueSlugs(client, { priceBuckets: '1' })
 
     assert.include(slugs, 'prix-150')
-    assert.notInclude(slugs, 'prix-200') // 2 € n'appartient pas à [1, 2[
+    assert.notInclude(slugs, 'prix-300') // 3 € n'appartient pas à [1, 3[
     assert.notInclude(slugs, 'prix-800')
   })
 
   test('plusieurs tranches de prix se combinent en OU', async ({ client, assert }) => {
     await createProduct(client, 'prix-ou-sous1', { priceMin: 0.5 }) // bucket 0 (< 1)
-    await createProduct(client, 'prix-ou-3', { priceMin: 3 }) // bucket 2 (2–5)
+    await createProduct(client, 'prix-ou-3', { priceMin: 3 }) // bucket 2 (3–5)
     await createProduct(client, 'prix-ou-15', { priceMin: 15 }) // bucket 4 (10–25)
 
     const slugs = await catalogueSlugs(client, { priceBuckets: ['0', '2'] })
@@ -167,12 +169,32 @@ test.group('Facettes numériques — repli PostgreSQL', (group) => {
     assert.notInclude(slugs, 'prix-ou-15')
   })
 
-  test('une tranche de MOQ filtre sur min_quantity', async ({ client, assert }) => {
-    await createProduct(client, 'moq-75', { minQuantity: 75 }) // bucket 1 (50–100)
-    await createProduct(client, 'moq-300', { minQuantity: 300 }) // bucket 3 (250–500)
+  test('un prix minimum garde les produits à ce prix ou plus cher, borne incluse', async ({
+    client,
+    assert,
+  }) => {
+    await createProduct(client, 'prix-min-2', { priceMin: 2 })
+    await createProduct(client, 'prix-min-4', { priceMin: 4 })
+    await createProduct(client, 'prix-min-9', { priceMin: 9 })
 
-    const slugs = await catalogueSlugs(client, { moqBuckets: '1' })
+    const slugs = await catalogueSlugs(client, { priceFrom: '4', priceMax: '8' })
 
+    assert.include(slugs, 'prix-min-4')
+    assert.notInclude(slugs, 'prix-min-2')
+    assert.notInclude(slugs, 'prix-min-9')
+  })
+
+  test('les anciennes tranches de quantité sont ignorées, le plafond `moqMax` les remplace', async ({
+    client,
+    assert,
+  }) => {
+    await createProduct(client, 'moq-75', { minQuantity: 75 })
+    await createProduct(client, 'moq-300', { minQuantity: 300 })
+
+    const legacy = await catalogueSlugs(client, { moqBuckets: '1' })
+    assert.includeMembers(legacy, ['moq-75', 'moq-300'])
+
+    const slugs = await catalogueSlugs(client, { moqMax: '100' })
     assert.include(slugs, 'moq-75')
     assert.notInclude(slugs, 'moq-300')
   })

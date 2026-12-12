@@ -81,23 +81,90 @@ test.group('Catalogue public produits', (group) => {
     assert.isFalse(response.inertiaProps.facetBar.hasCounts)
   })
 
-  test('le catalogue expose la barre des techniques de marquage', async ({ client, assert }) => {
+  test('le catalogue expose toutes les facettes, sans la barre des techniques de marquage', async ({
+    client,
+    assert,
+  }) => {
     const response = await client.get('/fr/products').withInertia()
 
     response.assertStatus(200)
-    // Barre transverse aux categories : disponible meme sans categorie.
-    assert.property(response.inertiaProps, 'markingFacet')
-    assert.isArray(response.inertiaProps.markingFacet.techniques)
-    assert.isAbove(response.inertiaProps.markingFacet.techniques.length, 0)
-    // Moteur de recherche inerte en test : pas de compteurs.
-    assert.isFalse(response.inertiaProps.markingFacet.hasCounts)
-    // Chaque technique a les champs requis.
-    const technique = response.inertiaProps.markingFacet.techniques[0]
-    assert.property(technique, 'id')
-    assert.property(technique, 'slug')
-    assert.property(technique, 'name')
-    assert.property(technique, 'family')
-    assert.property(technique, 'count')
+    const props = response.inertiaProps
+    assert.notProperty(props, 'markingFacet')
+    // Attributs communs (couleur, nuances, matière) : disponibles sans catégorie.
+    assert.deepEqual(
+      props.commonFacetBar.attributes.map((attribute: { slug: string }) => attribute.slug),
+      ['color', 'color-shade', 'material']
+    )
+    const [color] = props.commonFacetBar.attributes
+    assert.containsSubset(color, { filterMode: 'any', isDefaultVisible: true, flagCount: null })
+    // Moteur de recherche inerte en test : aucune barre n'a de compteur.
+    assert.isFalse(props.commonFacetBar.hasCounts)
+    assert.deepEqual(props.categoryFacet, { counts: {}, hasCounts: false })
+    assert.deepEqual(
+      props.numericFacets.moq.thresholds.map((threshold: { value: number }) => threshold.value),
+      [25, 50, 100, 250, 500, 1000]
+    )
+    assert.lengthOf(props.numericFacets.price.buckets, 6)
+    assert.isFalse(props.enumFacets.origin.hasCounts)
+    assert.isArray(props.certificationFacet.certifications)
+    assert.isArray(props.supplierFacet.suppliers)
+  })
+
+  test('deux valeurs d’un même filtre donnent l’union (OU), deux filtres l’intersection (ET)', async ({
+    client,
+    assert,
+  }) => {
+    const crayon = await Category.findByOrFail('slug', 'crayon')
+    const [blue, red] = [
+      await AttributeValue.findByOrFail('value', 'blue'),
+      await AttributeValue.findByOrFail('value', 'red'),
+    ]
+
+    const response = await client
+      .get('/fr/products')
+      .qs({ categoryId: crayon.id, attributeValueIds: [blue.id, red.id] })
+      .withInertia()
+
+    const slugs = response.inertiaProps.products.data.map((p: { slug: string }) => p.slug).sort()
+    assert.deepEqual(slugs, ['crayon-aquarelle-bleu', 'crayon-hb-bleu', 'crayon-hb-rouge'])
+  })
+
+  test('un ancien lien `madeInEurope=1` est lu comme la provenance Europe', async ({
+    client,
+    assert,
+  }) => {
+    const [legacy, europe] = [
+      await client.get('/fr/products').qs({ madeInEurope: '1' }).withInertia(),
+      await client.get('/fr/products').qs({ originZones: 'europe' }).withInertia(),
+    ]
+
+    assert.deepEqual(legacy.inertiaProps.filters.originZones, ['europe'])
+    assert.notProperty(legacy.inertiaProps.filters, 'madeInEurope')
+    assert.equal(legacy.inertiaProps.products.meta.total, europe.inertiaProps.products.meta.total)
+    assert.isAbove(europe.inertiaProps.products.meta.total, 0)
+    // « Europe » inclut la France.
+    const france = await client.get('/fr/products').qs({ originZones: 'france' }).withInertia()
+    assert.isAtLeast(
+      europe.inertiaProps.products.meta.total,
+      france.inertiaProps.products.meta.total
+    )
+  })
+
+  test('tranche et oui / non d’un attribut inconnu : écartés des filtres lus', async ({
+    client,
+    assert,
+  }) => {
+    const response = await client
+      .get('/fr/products')
+      .qs({ attributeRanges: 'attribut-inconnu:1:5', attributeFlagIds: ['99999999'] })
+      .withInertia()
+
+    response.assertStatus(200)
+    assert.deepEqual(response.inertiaProps.filters.attributeRanges, [])
+    assert.deepEqual(response.inertiaProps.filters.attributeFlagIds, [])
+    // Rien n'est filtré : tout le catalogue.
+    const all = await client.get('/fr/products').withInertia()
+    assert.equal(response.inertiaProps.products.meta.total, all.inertiaProps.products.meta.total)
   })
 
   test('la fiche produit expose fournisseur, catégorie et facettes', async ({ client, assert }) => {

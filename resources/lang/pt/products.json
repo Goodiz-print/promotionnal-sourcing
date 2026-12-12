@@ -4,7 +4,6 @@
     "subtitle": "Pesquise e filtre os produtos promocionais dos fornecedores europeus.",
     "category": "Categoria",
     "allCategories": "Todas as categorias",
-    "madeInEurope": "Fabricado na Europa",
     "resultsCount": "{count, plural, =0 {Nenhum produto} one {# produto} other {# produtos}}",
     "empty": "Nenhum produto corresponde à sua pesquisa.",
     "searchUnavailable": "A pesquisa está temporariamente indisponível. Tente novamente daqui a pouco ou explore as categorias.",
@@ -34,7 +33,9 @@
       "currency": "€"
     },
     "moq": {
-      "title": "Quantidade mínima"
+      "title": "Quantidade mínima",
+      "any": "Todas as quantidades",
+      "atMost": "≤ {max}"
     },
     "certifications": {
       "title": "Selos de conformidade",
@@ -62,9 +63,6 @@
     },
     "filtersButton": "{count, plural, =0 {Filtros} other {Filtros (#)}}",
     "closeFilters": "Fechar os filtros",
-    "marking": {
-      "title": "Técnicas de marcação"
-    },
     "supplier": {
       "title": "Fornecedor",
       "search": "Procurar um fornecedor",

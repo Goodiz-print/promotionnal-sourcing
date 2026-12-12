@@ -4,7 +4,6 @@
     "subtitle": "Suchen und filtern Sie die Werbeartikel europäischer Lieferanten.",
     "category": "Kategorie",
     "allCategories": "Alle Kategorien",
-    "madeInEurope": "In Europa hergestellt",
     "resultsCount": "{count, plural, =0 {Keine Produkte} one {# Produkt} other {# Produkte}}",
     "empty": "Kein Produkt entspricht Ihrer Suche.",
     "searchUnavailable": "Die Suche ist vorübergehend nicht verfügbar. Versuchen Sie es gleich erneut oder durchsuchen Sie die Kategorien.",
@@ -34,7 +33,9 @@
       "currency": "€"
     },
     "moq": {
-      "title": "Mindestmenge"
+      "title": "Mindestmenge",
+      "any": "Alle Mengen",
+      "atMost": "≤ {max}"
     },
     "certifications": {
       "title": "Konformitätssiegel",
@@ -62,9 +63,6 @@
     },
     "filtersButton": "{count, plural, =0 {Filter} other {Filter (#)}}",
     "closeFilters": "Filter schließen",
-    "marking": {
-      "title": "Veredelungstechniken"
-    },
     "supplier": {
       "title": "Lieferant",
       "search": "Lieferanten suchen",

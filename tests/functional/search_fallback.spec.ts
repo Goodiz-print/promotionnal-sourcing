@@ -430,8 +430,10 @@ test.group('Recherche — zéro résultat (page catalogue)', (group) => {
     assert.deepEqual(response.inertiaProps.searchFallback, NO_SEARCH_FALLBACK)
     // La recherche de la page (et celle des produits sponsorisés) : aucun comptage de variante.
     assert.isTrue(handle.engine.requests.every((request) => request.perPage !== 1))
+    // Les compteurs de la barre comptent `categoryId` parmi d'autres champs ; la
+    // piste « catégories proches », elle, ne demande que ce champ.
     assert.isFalse(
-      handle.engine.facetRequests.some((request) => request.facets.includes('categoryId'))
+      handle.engine.facetRequests.some((request) => request.facets.join() === 'categoryId')
     )
   })
 

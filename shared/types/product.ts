@@ -59,10 +59,11 @@ export const PRODUCT_IMAGE_ROLES = ['primary', 'view', 'lifestyle', 'marked'] as
 export type ProductImageRole = (typeof PRODUCT_IMAGE_ROLES)[number]
 
 /**
- * Fenêtre « Nouveautés » : un produit est neuf tant que `releasedAt` est à moins
- * de N jours. Sert à construire le seuil `releasedAfter` du filtre (écart 5).
+ * Fenêtre « Nouveautés » par défaut, en mois : un produit est neuf tant que
+ * `releasedAt` est à moins de N mois. Réglable par `CATALOGUE_NEW_PRODUCT_MONTHS`
+ * (`config/catalogue.ts`) ; le seuil est calculé par `new_product_window.ts`.
  */
-export const NEW_PRODUCT_WINDOW_DAYS = 90
+export const DEFAULT_NEW_PRODUCT_WINDOW_MONTHS = 6
 
 /**
  * Tranche numérique fermée (plan L125). Sémantique `[minValue, maxValue[` : borne
@@ -87,25 +88,18 @@ export interface NumericBucket {
  */
 export const PRICE_BUCKETS: NumericBucket[] = [
   { minValue: null, maxValue: 1 },
-  { minValue: 1, maxValue: 2 },
-  { minValue: 2, maxValue: 5 },
+  { minValue: 1, maxValue: 3 },
+  { minValue: 3, maxValue: 5 },
   { minValue: 5, maxValue: 10 },
   { minValue: 10, maxValue: 25 },
   { minValue: 25, maxValue: null },
 ]
 
 /**
- * Tranches de **quantité minimum de commande** (facette transverse à buckets,
- * plan L125) sur `products.min_quantity`. Bornes **partagées** codées ici.
+ * Seuils de **quantité minimum de commande** proposés à l'acheteur (« ≤ 25 » …
+ * « ≤ 1 000 ») : un seul choix, porté par le plafond `moqMax` (borne incluse).
  */
-export const MOQ_BUCKETS: NumericBucket[] = [
-  { minValue: null, maxValue: 50 },
-  { minValue: 50, maxValue: 100 },
-  { minValue: 100, maxValue: 250 },
-  { minValue: 250, maxValue: 500 },
-  { minValue: 500, maxValue: 1000 },
-  { minValue: 1000, maxValue: null },
-]
+export const MOQ_THRESHOLDS = [25, 50, 100, 250, 500, 1000] as const
 
 /**
  * Sélection d'une tranche d'attribut numérique EAV (plan L125) : le slug de
@@ -122,8 +116,8 @@ export type AttributeRangeSelectionType = {
 }
 
 /**
- * Tranche numérique d'une facette à buckets (prix/MOQ) prête pour l'UI : son
- * `index` dans la liste fermée partagée (`PRICE_BUCKETS`/`MOQ_BUCKETS`) — c'est lui
+ * Tranche numérique de la facette prix prête pour l'UI : son
+ * `index` dans la liste fermée partagée (`PRICE_BUCKETS`) — c'est lui
  * que l'UI renvoie pour cocher/décocher —, ses bornes (pour le libellé) et son
  * **compteur** (somme de la distribution de facette sur la tranche). `count` vaut
  * `null` quand le moteur est indisponible (l'UI affiche la tranche sans badge).
@@ -137,7 +131,7 @@ export type NumericFacetBucketType = {
 }
 
 /**
- * Facette à buckets (prix ou MOQ) : les tranches de la liste fermée partagée
+ * Facette à buckets (prix) : les tranches de la liste fermée partagée
  * enrichies de compteurs. `hasCounts` est `false` quand le moteur de recherche
  * est indisponible (compteurs `null`). Déclaré en `type` (contrainte props Inertia).
  */
@@ -147,19 +141,35 @@ export type NumericFacetBarType = {
 }
 
 /**
- * Facettes numériques **transverses** du catalogue (plan L125) : prix (palier le
- * plus bas) et MOQ. Transverses aux catégories (comme certifications / stock),
- * donc disponibles **sans catégorie sélectionnée**. Déclaré en `type` (contrainte
- * props Inertia).
+ * Seuil de quantité minimum prêt pour l'UI : `value` est le plafond `moqMax` à
+ * poser, `count` le nombre de produits commandables à cette quantité (MOQ ≤
+ * seuil), `null` sans moteur. Déclaré en `type` (contrainte props Inertia).
+ */
+export type MoqThresholdType = {
+  value: number
+  count: number | null
+}
+
+/** Seuils de quantité minimum avec leurs compteurs. */
+export type MoqThresholdBarType = {
+  thresholds: MoqThresholdType[]
+  hasCounts: boolean
+}
+
+/**
+ * Facettes numériques **transverses** du catalogue : tranches de prix (palier le
+ * plus bas) et seuils de quantité minimum. Disponibles **sans catégorie
+ * sélectionnée**. Déclaré en `type` (contrainte props Inertia).
  */
 export type CatalogueNumericFacetsType = {
   price: NumericFacetBarType
-  moq: NumericFacetBarType
+  moq: MoqThresholdBarType
 }
 
 /**
  * Compteurs d'une facette d'énumération fermée (provenance, stock), indexés par
- * valeur de l'enum. `hasCounts` est `false` quand le moteur de recherche est
+ * valeur de l'enum. Provenance : « Europe » compte aussi la France. Stock :
+ * facette masquée, jamais comptée (`hasCounts: false`). `hasCounts` est `false` quand le moteur de recherche est
  * indisponible (l'UI affiche alors toutes les options). Déclaré en `type`
  * (contrainte props Inertia).
  */
@@ -265,51 +275,43 @@ export interface ProductAttributeValueType {
 }
 
 /**
- * Filtres du catalogue public. `attributeValueIds` combine les facettes en
- * ET fiable (un produit doit porter *toutes* les valeurs sélectionnées).
+ * Filtres du catalogue public (ADR 0009) : **OU dans un filtre, ET entre
+ * filtres**. Exceptions en ET : les certifications et les attributs dont le
+ * `filter_mode` vaut `all`. Leur traduction vers le moteur et vers PostgreSQL
+ * est unique : `toEngineFilter` (`#shared/helpers/catalogue_engine_filter`).
  */
 export type ProductDirectoryFilters = {
   search: string | null
+  // Catégorie : une catégorie parente inclut ses sous-catégories.
   categoryId: number | null
-  madeInEurope: boolean
+  // Valeurs d'attribut cochées, en liste plate. Regroupées par attribut à partir
+  // du référentiel : OU dans un attribut (ET s'il est en mode `all`), ET entre
+  // attributs ; familles et nuances de couleur forment un seul groupe en OU.
   attributeValueIds: number[]
-  // Labels de conformité (écart 4, ÉTAPE 6) : facette transverse aux catégories,
-  // combinée en ET fiable (le produit doit porter *tous* les labels cochés).
-  // Vide = pas de filtre certifications.
+  // Attributs oui / non cochés (identifiants d'attribut) : le produit doit
+  // porter « oui » pour chacun.
+  attributeFlagIds: number[]
+  // Labels de conformité : ET (le produit porte *tous* les labels cochés).
   certificationIds: number[]
-  // Techniques de marquage : facette transverse, combinée en ET fiable (le
-  // produit doit proposer *toutes* les techniques cochées). Vide = pas de filtre.
-  markingTechniqueIds: number[]
-  // Fournisseurs : facette transverse. Un produit n'a qu'un fournisseur, donc les
-  // fournisseurs cochés se combinent en OU. Vide = pas de filtre fournisseur.
+  // Fournisseurs : OU (un produit n'a qu'un fournisseur).
   supplierIds: number[]
-  // Provenance à 3 états (écart 9) : les zones cochées se combinent en OU
-  // (France OU Europe). Vide = pas de filtre de provenance.
+  // Provenance : OU entre les zones cochées ; « Europe » inclut la France.
   originZones: OriginZone[]
-  // Statut de stock (plan L98) : facette transverse aux catégories, agrégée au
-  // niveau produit. Les statuts cochés se combinent en OU (disponible OU sur
-  // commande). Vide = pas de filtre de stock.
+  // Statut de stock : OU entre les statuts cochés. Facette masquée à l'écran.
   stockStatuses: ProductStockStatus[]
-  // Tranches de prix (plan L125) : facette transverse à buckets. Indices dans
-  // `PRICE_BUCKETS` (liste fermée partagée) ; plusieurs tranches cochées se
-  // combinent en OU. Vide = pas de filtre prix.
+  // Tranches de prix : indices dans `PRICE_BUCKETS`, combinées en OU.
   priceBuckets: number[]
-  // Tranches de MOQ (plan L125) : idem, indices dans `MOQ_BUCKETS`.
-  moqBuckets: number[]
-  // Tranches d'attributs numériques EAV (plan L125) : dépendantes de la catégorie
-  // (slug + bornes). Plusieurs tranches d'un même attribut se combinent en OU, des
-  // attributs différents en ET. Vide = pas de filtre de tranche EAV.
+  // Tranches d'attributs numériques (slug + bornes) : OU dans un attribut, ET
+  // entre attributs.
   attributeRanges: AttributeRangeSelectionType[]
-  // Filtre « Nouveautés » (écart 5) : produits sortis dans la fenêtre récente.
+  // Filtre « Nouveautés » : produits sortis dans la fenêtre récente.
   newOnly: boolean
-  // Filtre dérivé « Éco-responsable » (écart 4) : ne garde que les produits
-  // `is_eco`. `false` = pas de filtre éco.
+  // Filtre dérivé « Éco-responsable » : ne garde que les produits `is_eco`.
   ecoOnly: boolean
-  // Plafonds libres (lot 2 de la recherche) : « moins de 2 € », « à partir de 50
-  // pièces », « livré sous 10 jours ». Bornes **incluses**, `null` = pas de plafond.
-  // Posés par l'interprétation de la requête ou par l'URL ; indépendants des
-  // tranches à buckets (`priceBuckets`, `moqBuckets`), avec lesquelles ils se
-  // combinent en ET.
+  // Intervalle de prix libre et plafonds (« moins de 2 € », « à partir de 50
+  // pièces », « livré sous 10 jours »). Bornes **incluses**, `null` = pas de
+  // borne. Se combinent en ET avec les tranches de prix.
+  priceFrom: number | null
   priceMax: number | null
   moqMax: number | null
   leadTimeMax: number | null

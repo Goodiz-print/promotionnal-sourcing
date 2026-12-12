@@ -3,9 +3,8 @@ import type { ContentLocale } from './i18n.js'
 /**
  * Technique de marquage (écart 2) sérialisée pour le frontend. Référentiel fermé
  * (~18 canoniques) ; `name` est déjà résolu dans la locale active par le
- * transformer. La technique est un **filtre transverse** aux catégories (facette
- * `markingTechniqueIds`, comme les certifications). Déclaré en `type` — contrainte
- * props Inertia.
+ * transformer. Donnée de fiche (positions et grille de marquage) : ce n'est plus
+ * un filtre du catalogue (ADR 0009). Déclaré en `type` — contrainte props Inertia.
  */
 export type MarkingTechniqueType = {
   id: number
@@ -13,32 +12,6 @@ export type MarkingTechniqueType = {
   name: string | null
   /** Famille de procédé (impression, transfert, gravure, broderie…). */
   family: string
-}
-
-/**
- * Technique de marquage exposée à la **barre de filtres du catalogue**, avec son
- * **compteur** issu de la distribution de facettes du moteur (`facetDistribution`
- * sur `markingTechniqueIds`). `count` vaut `null` quand les compteurs ne sont pas
- * disponibles (moteur de recherche inerte ou injoignable) : l'UI affiche alors la
- * technique sans badge. Déclaré en `type` (contrainte props Inertia).
- */
-export type MarkingFacetType = {
-  id: number
-  slug: string
-  name: string | null
-  family: string
-  count: number | null
-}
-
-/**
- * Barre de filtres **techniques de marquage** du catalogue. Transverse aux
- * catégories (comme les certifications) : disponible **sans catégorie
- * sélectionnée**. `hasCounts` est `false` quand le moteur de recherche est
- * indisponible (compteurs `null`). Déclaré en `type` (contrainte props Inertia).
- */
-export type MarkingFacetBarType = {
-  techniques: MarkingFacetType[]
-  hasCounts: boolean
 }
 
 /** Donnée de référence d'une technique (seed) : libellé bilingue + synonymes d'import. */

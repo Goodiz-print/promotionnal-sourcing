@@ -29,17 +29,27 @@ import {
   RELEASED_AT_FIELD,
   facetField,
   FACET_FIELD_PATTERN,
+  FLAG_FACET_VALUE,
+  CATEGORY_FACET_FIELD,
+  ORIGIN_FACET_FIELD,
   SEARCH_EMBEDDER,
   type ProductSearchSort,
   type SynonymMap,
   type FacetDistribution,
   type FacetDistributionRequest,
+  type AttributeRangeFilter,
   type NumericRangeFilter,
   type ProductSearchDocument,
   type ProductSearchFilter,
   type ProductSearchHits,
   type ProductSearchRequest,
 } from '#shared/types/search'
+import {
+  COLOR_ATTRIBUTE_SLUG,
+  COLOR_SHADE_ATTRIBUTE_SLUG,
+  type AttributeValueGroup,
+  type ColorFilterGroup,
+} from '#shared/types/catalogue_filters'
 import {
   IMAGE_EMBEDDER,
   IMAGE_VECTOR_FIELD,
@@ -250,12 +260,13 @@ export function productIndexSettings(input: ProductIndexSettingsInput = {}): Set
     filterableAttributes: [
       // Restriction à une liste de produits (produits sponsorisés, `docs/ads.md`).
       'id',
-      'categoryId',
+      CATEGORY_FACET_FIELD,
       'supplierId',
+      // Plus interrogé (ADR 0009, incrément 3) ; retiré à l'incrément 8.
       'madeInEurope',
       'originCountry',
       // Provenance à 3 états (écart 9) et filtre « Nouveautés » (écart 5).
-      'originZone',
+      ORIGIN_FACET_FIELD,
       RELEASED_AT_FIELD,
       // Filtre dérivé « Éco-responsable » (écart 4).
       'isEco',
@@ -269,7 +280,8 @@ export function productIndexSettings(input: ProductIndexSettingsInput = {}): Set
       // buckets — filtre d'intervalle + distribution par valeur agrégée en tranches.
       PRICE_FACET_FIELD,
       MOQ_FACET_FIELD,
-      // Techniques de marquage : facette transverse, ET exact comme les labels.
+      // Techniques de marquage : plus interrogé (ADR 0009, incrément 3) ; retiré à
+      // l'incrément 8.
       MARKING_TECHNIQUE_FACET_FIELD,
       // Délai de production (jours) : filtre « livré en moins de N jours ».
       'leadTimeDays',
@@ -349,86 +361,131 @@ export function ceilingClauses(filter: ProductSearchFilter): string[] {
  * cochées se combinent en OU (`IN`). Identifiants entiers, jamais du texte.
  */
 export function supplierClauses(supplierIds: number[] | undefined): string[] {
-  const ids = (supplierIds ?? []).map((id) => Number(id)).filter((id) => Number.isInteger(id))
-  return ids.length > 0 ? [`${SUPPLIER_FACET_FIELD} IN [${ids.join(', ')}]`] : []
+  return inClause(SUPPLIER_FACET_FIELD, supplierIds)
+}
+
+/** Slug d'attribut admis dans un nom de champ : jamais de texte libre dans le filtre. */
+const FACET_SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
+
+/** Entiers d'une liste d'identifiants, prêts à écrire dans un filtre. */
+function integerIds(ids: readonly number[] | undefined): number[] {
+  return (ids ?? []).map((id) => Number(id)).filter((id) => Number.isInteger(id))
+}
+
+/** `field IN [a, b]` ; aucune clause pour une liste vide. */
+function inClause(field: string, ids: readonly number[] | undefined): string[] {
+  const values = integerIds(ids)
+  return values.length > 0 ? [`${field} IN [${values.join(', ')}]`] : []
 }
 
 /**
- * Filtre Meilisearch d'une recherche : une clause par critère, jointes par `AND`.
- * Les valeurs sont des entiers et des booléens construits ici — jamais du texte
- * de l'utilisateur —, donc sans échappement à prévoir. `attributeValueIds = 3
- * AND attributeValueIds = 7` exige les **deux** valeurs : le ET fiable.
+ * Restriction à une liste de produits (produits sponsorisés). Une liste vide ne
+ * doit rien renvoyer : `id < 0` n'est vrai pour aucun document (les identifiants
+ * sont positifs), sans dépendre de la syntaxe d'un `IN []`.
+ */
+function idClauses(ids: readonly number[] | undefined): string[] {
+  if (!ids) return []
+  return ids.length > 0 ? inClause('id', ids) : ['id < 0']
+}
+
+/**
+ * Valeurs cochées d'un attribut : `attributes.<slug> IN [ids]` en OU, une clause
+ * `attributes.<slug> = id` par valeur en ET.
+ */
+export function attributeGroupClauses(groups: readonly AttributeValueGroup[] = []): string[] {
+  return groups
+    .filter((group) => FACET_SLUG.test(group.slug))
+    .flatMap((group) => {
+      const field = facetField(group.slug)
+      return group.mode === 'all'
+        ? integerIds(group.valueIds).map((id) => `${field} = ${id}`)
+        : inClause(field, group.valueIds)
+    })
+}
+
+/**
+ * Couleur : familles **ou** nuances cochées. L'index émet déjà la famille d'une
+ * nuance sous `attributes.color` : une famille cochée retient ses nuances.
+ */
+export function colorClauses(color: ColorFilterGroup | null | undefined): string[] {
+  if (!color) return []
+  const parts = [
+    ...inClause(facetField(COLOR_ATTRIBUTE_SLUG), color.familyIds),
+    ...inClause(facetField(COLOR_SHADE_ATTRIBUTE_SLUG), color.shadeIds),
+  ]
+  if (parts.length === 0) return []
+  return [parts.length > 1 ? `(${parts.join(' OR ')})` : parts[0]]
+}
+
+/** Zones de provenance et statuts de stock : littéraux d'enums fermés, en OU. */
+function enumClause<T extends string>(
+  field: string,
+  values: readonly T[] | undefined,
+  allowed: readonly T[]
+): string[] {
+  const known = (values ?? []).filter((value) => allowed.includes(value))
+  return known.length > 0 ? [`${field} IN [${known.map((value) => `'${value}'`).join(', ')}]`] : []
+}
+
+/** Tranches d'attributs numériques : OU dans un slug, ET entre slugs. */
+function attributeRangeClauses(ranges: readonly AttributeRangeFilter[] = []): string[] {
+  const bySlug = Map.groupBy(
+    ranges.filter((range) => FACET_SLUG.test(range.slug)),
+    (range) => range.slug
+  )
+  return [...bySlug].flatMap(([slug, entries]) => {
+    const clause = rangeFieldClause(facetField(slug), entries)
+    return clause ? [clause] : []
+  })
+}
+
+/** Prix : tranches cochées (OU) et prix minimum, borne incluse. */
+function priceClauses(filter: ProductSearchFilter): string[] {
+  const ranges = rangeFieldClause(PRICE_FACET_FIELD, filter.priceRanges ?? [])
+  const from = filter.priceFrom
+  const floor = typeof from === 'number' && Number.isFinite(from)
+  return [...(ranges ? [ranges] : []), ...(floor ? [`${PRICE_FACET_FIELD} >= ${from}`] : [])]
+}
+
+/** Critères d'attributs : groupes, couleur, valeurs hors référentiel, oui / non, tranches. */
+function attributeClauses(filter: ProductSearchFilter): string[] {
+  return [
+    ...attributeGroupClauses(filter.attributeGroups),
+    ...colorClauses(filter.color),
+    ...integerIds(filter.attributeValueIds).map((id) => `attributeValueIds = ${id}`),
+    ...(filter.attributeFlags ?? [])
+      .filter((slug) => FACET_SLUG.test(slug))
+      .map((slug) => `${facetField(slug)} = ${FLAG_FACET_VALUE}`),
+    ...attributeRangeClauses(filter.attributeRanges),
+  ]
+}
+
+/**
+ * Filtre Meilisearch d'une recherche : une clause par critère, jointes par `AND`
+ * (OU dans un filtre, ET entre filtres — ADR 0009). Les valeurs sont des
+ * entiers, des littéraux d'enums et des slugs du référentiel validés ici —
+ * jamais du texte de l'utilisateur —, donc sans échappement à prévoir.
+ *
+ * Seule entrée : un `ProductSearchFilter` construit par `toEngineFilter`. La
+ * requête PostgreSQL équivalente est `applyProductFilter`.
  */
 export function buildProductFilter(filter: ProductSearchFilter): string | undefined {
-  const clauses: string[] = []
-  // Restriction à une liste de produits (produits sponsorisés). Une liste vide
-  // ne doit rien renvoyer : `id < 0` n'est vrai pour aucun document (les
-  // identifiants sont positifs), sans dépendre de la syntaxe d'un `IN []`.
-  if (filter.ids) {
-    const ids = filter.ids.map((id) => Number(id))
-    clauses.push(ids.length > 0 ? `id IN [${ids.join(', ')}]` : 'id < 0')
-  }
-  if (filter.categoryId) clauses.push(`categoryId = ${Number(filter.categoryId)}`)
-  if (filter.madeInEurope) clauses.push('madeInEurope = true')
-  // Éco-responsable (écart 4) : filtre dérivé booléen.
-  if (filter.isEco) clauses.push('isEco = true')
-  for (const valueId of filter.attributeValueIds ?? []) {
-    clauses.push(`attributeValueIds = ${Number(valueId)}`)
-  }
-  // Labels de conformité (écart 4, ÉTAPE 6) : ET exact comme les facettes —
-  // une clause par label, `certificationIds = X AND certificationIds = Y` exige
-  // les deux. Valeurs entières construites ici, jamais du texte utilisateur.
-  for (const certificationId of filter.certificationIds ?? []) {
-    clauses.push(`${CERTIFICATION_FACET_FIELD} = ${Number(certificationId)}`)
-  }
-  // Techniques de marquage : ET exact, une clause par technique cochée.
-  clauses.push(
-    ...(filter.markingTechniqueIds ?? []).map(
-      (techniqueId) => `${MARKING_TECHNIQUE_FACET_FIELD} = ${Number(techniqueId)}`
-    )
-  )
-  clauses.push(...supplierClauses(filter.supplierIds))
-  // Provenance (écart 9) : les zones cochées se combinent en OU (France OU
-  // Europe), groupées pour rester en ET avec les autres critères. Les valeurs
-  // sont des littéraux de l'enum construits ici, jamais du texte utilisateur.
-  const zones = (filter.originZones ?? []).filter((zone) => ORIGIN_ZONES.includes(zone))
-  if (zones.length > 0) {
-    clauses.push(`(${zones.map((zone) => `originZone = '${zone}'`).join(' OR ')})`)
-  }
-  // Stock (plan L98) : les statuts cochés se combinent en OU (disponible OU sur
-  // commande), groupés pour rester en ET avec les autres critères. Littéraux de
-  // l'enum construits ici, jamais du texte utilisateur.
-  const statuses = (filter.stockStatuses ?? []).filter((status) =>
-    PRODUCT_STOCK_STATUSES.includes(status)
-  )
-  if (statuses.length > 0) {
-    clauses.push(`(${statuses.map((status) => `${STOCK_FACET_FIELD} = '${status}'`).join(' OR ')})`)
-  }
-  // Tranches numériques (plan L125) : prix (palier le plus bas) et MOQ, facettes
-  // transverses à buckets ; OU entre tranches d'un même champ, groupé.
-  const priceClause = rangeFieldClause(PRICE_FACET_FIELD, filter.priceRanges ?? [])
-  if (priceClause) clauses.push(priceClause)
-  const moqClause = rangeFieldClause(MOQ_FACET_FIELD, filter.moqRanges ?? [])
-  if (moqClause) clauses.push(moqClause)
-  // Plafonds libres (prix, MOQ, délai) : ET avec les tranches.
-  clauses.push(...ceilingClauses(filter))
-  // Tranches d'attributs EAV (plan L125) : regroupées par slug (OU interne entre
-  // tranches d'un même attribut, ET entre attributs). Champ tableau
-  // `attributes.<slug>` — cf. `rangeFieldClause`.
-  const rangesBySlug = new Map<string, NumericRangeFilter[]>()
-  for (const range of filter.attributeRanges ?? []) {
-    const list = rangesBySlug.get(range.slug) ?? []
-    list.push({ min: range.min, max: range.max })
-    rangesBySlug.set(range.slug, list)
-  }
-  for (const [slug, ranges] of rangesBySlug) {
-    const clause = rangeFieldClause(facetField(slug), ranges)
-    if (clause) clauses.push(clause)
-  }
-  // Nouveautés (écart 5) : sorti depuis le seuil (timestamp Unix en secondes).
-  if (typeof filter.releasedAfter === 'number') {
-    clauses.push(`releasedAt >= ${Math.trunc(filter.releasedAfter)}`)
-  }
+  const released = filter.releasedAfter
+  const clauses = [
+    ...idClauses(filter.ids),
+    ...inClause(CATEGORY_FACET_FIELD, filter.categoryIds),
+    ...(filter.isEco ? ['isEco = true'] : []),
+    ...attributeClauses(filter),
+    // Labels de conformité : ET exact, une clause par label.
+    ...integerIds(filter.certificationIds).map((id) => `${CERTIFICATION_FACET_FIELD} = ${id}`),
+    ...supplierClauses(filter.supplierIds),
+    ...enumClause(ORIGIN_FACET_FIELD, filter.originZones, ORIGIN_ZONES),
+    ...enumClause(STOCK_FACET_FIELD, filter.stockStatuses, PRODUCT_STOCK_STATUSES),
+    ...priceClauses(filter),
+    ...ceilingClauses(filter),
+    // Nouveautés : sorti depuis le seuil (timestamp Unix en secondes).
+    ...(typeof released === 'number' ? [`${RELEASED_AT_FIELD} >= ${Math.trunc(released)}`] : []),
+  ]
   return clauses.length > 0 ? clauses.join(' AND ') : undefined
 }
 

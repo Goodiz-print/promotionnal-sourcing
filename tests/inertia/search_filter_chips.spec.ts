@@ -12,7 +12,6 @@ const translations: Record<string, string> = {
   'common.search.chips.category': 'Catégorie',
   'common.search.chips.attributeValue': 'Caractéristique',
   'common.search.chips.certification': 'Certification',
-  'common.search.chips.markingTechnique': 'Marquage',
   'common.search.chips.eco': 'Éco-responsable',
   'common.search.chips.origin.france': 'Fabriqué en France',
   'common.search.chips.origin.europe': 'Fabriqué en Europe',

@@ -66,7 +66,6 @@ export function interpretationSchema(): JsonSchema {
     materialIds: listOf({ type: 'integer' }),
     colorIds: listOf({ type: 'integer' }),
     certificationIds: listOf({ type: 'integer' }),
-    markingTechniqueIds: listOf({ type: 'integer' }),
     ecoOnly: { type: 'boolean' },
     suggestedTerms: listOf({ type: 'string' }),
   }
@@ -107,13 +106,13 @@ export function interpretationInstructions(locale: string): string {
     '  this number. Else null.',
     '- "leadTimeMaxDays": maximum production lead time in days when stated ("within 2',
     '  weeks" = 14), else null.',
-    '- "originZones": "france" = made in France; "europe" = made in Europe outside',
-    '  France; "other" = rest of the world. "Made in Europe" is ["france", "europe"].',
+    '- "originZones": "france" = made in France; "europe" = made in Europe, France',
+    '  included; "other" = rest of the world. "Made in Europe" is ["europe"] only.',
     '  Empty when no origin is requested.',
     '- "materialIds", "colorIds": only when the phrase makes it a strict requirement',
     '  ("only", "100 %", "uniquement en") and an entry matches exactly; otherwise leave',
     '  empty and keep the word in "term".',
-    '- "certificationIds", "markingTechniqueIds": entries explicitly requested.',
+    '- "certificationIds": entries explicitly requested.',
     '- "ecoOnly": true only when an eco-friendly / sustainable product is requested.',
     ...SUGGESTED_TERMS_INSTRUCTIONS,
     'Use only identifiers present in the vocabulary. When in doubt, do not set a filter.',
@@ -173,7 +172,6 @@ export function sanitizeInterpretation(
       ...knownIds(raw.colorIds, vocabulary.colors),
     ],
     certificationIds: knownIds(raw.certificationIds, vocabulary.certifications),
-    markingTechniqueIds: knownIds(raw.markingTechniqueIds, vocabulary.markingTechniques),
     ecoOnly: raw.ecoOnly === true,
   }
   const term = residualTerm(raw.term)
@@ -218,12 +216,7 @@ export function searchExpansion(
 
 /** L'interprétation pose-t-elle au moins un filtre ? */
 export function hasInterpretedFilters({ filters }: SearchInterpretation): boolean {
-  const lists = [
-    filters.originZones,
-    filters.attributeValueIds,
-    filters.certificationIds,
-    filters.markingTechniqueIds,
-  ]
+  const lists = [filters.originZones, filters.attributeValueIds, filters.certificationIds]
   const scalars = [filters.categoryId, filters.priceMax, filters.moqMax, filters.leadTimeMax]
   return (
     filters.ecoOnly ||
@@ -244,10 +237,11 @@ const union = <T>(current: readonly T[], added: readonly T[]): T[] => [
 function categoryFacets(
   filters: ProductDirectoryFilters,
   extractedCategoryId: number | null
-): Pick<ProductDirectoryFilters, 'attributeValueIds' | 'attributeRanges'> {
+): Pick<ProductDirectoryFilters, 'attributeValueIds' | 'attributeFlagIds' | 'attributeRanges'> {
   const changed = extractedCategoryId !== null && extractedCategoryId !== filters.categoryId
   return {
     attributeValueIds: changed ? [] : filters.attributeValueIds,
+    attributeFlagIds: changed ? [] : filters.attributeFlagIds,
     attributeRanges: changed ? [] : filters.attributeRanges,
   }
 }
@@ -290,6 +284,7 @@ export function applyInterpretation(
     ...filters,
     ...term,
     attributeRanges: facets.attributeRanges,
+    attributeFlagIds: facets.attributeFlagIds,
     categoryId: extracted.categoryId ?? filters.categoryId,
     priceMax: extracted.priceMax ?? filters.priceMax,
     moqMax: extracted.moqMax ?? filters.moqMax,
@@ -297,7 +292,6 @@ export function applyInterpretation(
     originZones: union(filters.originZones, extracted.originZones),
     attributeValueIds: union(facets.attributeValueIds, extracted.attributeValueIds),
     certificationIds: union(filters.certificationIds, extracted.certificationIds),
-    markingTechniqueIds: union(filters.markingTechniqueIds, extracted.markingTechniqueIds),
     ecoOnly: filters.ecoOnly || extracted.ecoOnly,
   }
 }

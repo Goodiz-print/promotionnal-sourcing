@@ -26,8 +26,8 @@ import type { SponsoredProductType } from '#shared/types/ads'
 import type { Paginated } from '#shared/types/pagination'
 import type { CategoryType, CategoryFacetBarType } from '#shared/types/category'
 import type { CertificationFacetBarType } from '#shared/types/certification'
-import type { MarkingFacetBarType } from '#shared/types/marking'
 import type { SupplierFacetBarType } from '#shared/types/supplier'
+import type { CategoryFacetCountsType } from '#shared/types/catalogue_filters'
 import type { ProductSearchSort } from '#shared/types/search'
 import type { SearchFallbackType } from '#shared/types/search_fallback'
 import type { SearchExpansionType, SearchFilterChipType } from '#shared/types/search_interpretation'
@@ -50,9 +50,12 @@ defineProps<{
   // Recherche par image attachée à l'URL (`image=<uuid>`) : mode, ou jeton périmé.
   imageSearch?: ImageSearchStateType
   categories: CategoryType[]
+  // Compteurs de l'arbre des catégories (un parent compte ses sous-catégories).
+  categoryFacet?: CategoryFacetCountsType
   facetBar: CategoryFacetBarType
+  // Couleur (familles, nuances) et matière, disponibles sans catégorie.
+  commonFacetBar?: CategoryFacetBarType
   certificationFacet: CertificationFacetBarType
-  markingFacet?: MarkingFacetBarType
   supplierFacet?: SupplierFacetBarType
   numericFacets: CatalogueNumericFacetsType
   enumFacets?: CatalogueEnumFacetsType
@@ -99,7 +102,6 @@ function visit(filters: ProductDirectoryFilters, sort: ProductSearchSort, page =
               :categories="categories"
               :facet-bar="facetBar"
               :certification-facet="certificationFacet"
-              :marking-facet="markingFacet"
               :supplier-facet="supplierFacet"
               :numeric-facets="numericFacets"
               :enum-facets="enumFacets"

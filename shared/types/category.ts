@@ -96,6 +96,17 @@ export type CategoryFacetType = {
   type: AttributeDataType
   unit: string | null
   position: number
+  /** Faux : le filtre est rangé sous « plus de filtres ». */
+  isDefaultVisible: boolean
+  /** Liste multiple : un produit peut porter plusieurs valeurs. */
+  isMultiple: boolean
+  /** `any` : valeurs cochées en OU ; `all` : en ET (« tous les critères cochés »). */
+  filterMode: AttributeFilterMode
+  /**
+   * Attribut oui / non : nombre de produits qui valent « oui » (`null` pour un
+   * autre type, ou sans compteurs). Se coche par `attributeFlagIds`.
+   */
+  flagCount: number | null
   values: CategoryFacetValueType[]
   ranges: CategoryFacetRangeType[]
 }

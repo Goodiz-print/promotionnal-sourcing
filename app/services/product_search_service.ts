@@ -5,11 +5,10 @@ import type { ModelPaginatorContract } from '@adonisjs/lucid/types/model'
 import searchConfig from '#config/search'
 import Product from '#models/product'
 import SearchEngine from '#services/search/search_engine'
-import { applyProductCeilings, applyProductRangeFilters } from '#services/product_range_filters'
-import { newProductThreshold } from '#services/new_product_window'
-import { MOQ_BUCKETS, PRICE_BUCKETS, type ProductDirectoryFilters } from '#shared/types/product'
-import { attributeSelectionsToFilters, bucketsToRanges } from '#shared/helpers/numeric_ranges'
-import { countActiveFilters, pickCeilings } from '#shared/helpers/catalogue_filters'
+import CatalogueFilterService from '#services/catalogue_filter_service'
+import { applyProductFilter } from '#services/product_filter_query'
+import type { ProductDirectoryFilters } from '#shared/types/product'
+import { countActiveFilters } from '#shared/helpers/catalogue_filters'
 import { relaxationVariants } from '#shared/helpers/search_chips'
 import { topCategories } from '#shared/helpers/search_fallback'
 import type { CategoryCount, SearchRelaxationType } from '#shared/types/search_fallback'
@@ -19,11 +18,11 @@ import {
   DEFAULT_PRODUCT_SEARCH_SORT,
   type FacetDistribution,
   type FacetDistributionRequest,
-  type ProductSearchFilter,
   type ProductSearchHits,
   type ProductSearchRequest,
   type ProductSearchSort,
 } from '#shared/types/search'
+import type { SearchReloadOptions } from '#shared/types/search'
 import type { SearchTrace } from '#shared/types/search_event'
 import { scoresById } from '#shared/helpers/search_evaluation'
 
@@ -49,8 +48,8 @@ export interface SearchPreview {
  * Ce que le moteur renvoie n'est qu'une liste ordonnée d'identifiants. La base
  * reste juge de ce qu'on affiche : un produit retiré, rejeté ou d'une
  * organisation archivée depuis la dernière synchronisation est écarté ici, et
- * les facettes demandées sont revérifiées sur la page rechargée (le ET est donc
- * garanti deux fois, par le filtre du moteur puis par la base).
+ * les filtres demandés sont revérifiés sur la page rechargée : le même filtre
+ * résolu (`CatalogueFilterService`) est appliqué par le moteur puis par la base.
  *
  * Les méthodes renvoient `null` quand la recherche n'est pas disponible — moteur
  * inerte (pas de `MEILISEARCH_HOST`) ou injoignable : l'appelant affiche alors
@@ -58,7 +57,10 @@ export interface SearchPreview {
  */
 @inject()
 export default class ProductSearchService {
-  constructor(private engine: SearchEngine) {}
+  constructor(
+    private engine: SearchEngine,
+    private catalogueFilters: CatalogueFilterService
+  ) {}
 
   get enabled(): boolean {
     return this.engine.enabled
@@ -79,10 +81,11 @@ export default class ProductSearchService {
       return null
     }
 
+    const filter = await this.catalogueFilters.engineFilter(options)
     const hits = await this.query(
       {
         ...this.rankedRequest(query),
-        filter: this.engineFilter(options),
+        filter,
         page: options.page,
         perPage: options.perPage,
         sort: options.sort ?? DEFAULT_PRODUCT_SEARCH_SORT,
@@ -91,7 +94,7 @@ export default class ProductSearchService {
     )
     if (!hits) return null
 
-    const products = await this.reload(hits.ids, options)
+    const products = await this.reload(hits.ids, { filter })
     return new ModelPaginator(hits.total, options.perPage, options.page, ...products)
   }
 
@@ -111,13 +114,14 @@ export default class ProductSearchService {
       return null
     }
 
+    const filter = await this.catalogueFilters.engineFilter(options)
     const hits = await this.query(
       {
         query: '',
         semanticRatio: 1,
         vector,
         rankingScoreThreshold: searchConfig.imageEmbedder.scoreThreshold,
-        filter: this.engineFilter(options),
+        filter,
         page: options.page,
         perPage: options.perPage,
         sort: options.sort ?? DEFAULT_PRODUCT_SEARCH_SORT,
@@ -126,7 +130,7 @@ export default class ProductSearchService {
     )
     if (!hits) return null
 
-    const products = await this.reload(hits.ids, options)
+    const products = await this.reload(hits.ids, { filter })
     return new ModelPaginator(hits.total, options.perPage, options.page, ...products)
   }
 
@@ -147,7 +151,7 @@ export default class ProductSearchService {
     })
     if (!hits) return null
 
-    return { products: await this.reload(hits.ids, null), total: hits.total }
+    return { products: await this.reload(hits.ids), total: hits.total }
   }
 
   /**
@@ -189,15 +193,16 @@ export default class ProductSearchService {
     const query = filters.search?.trim()
     if (!this.enabled || !query) return []
 
+    const filter = await this.catalogueFilters.engineFilter(filters)
     const hits = await this.query({
       ...this.rankedRequest(query),
       rankingScoreThreshold: searchConfig.nearbyScoreThreshold,
-      filter: this.engineFilter(filters),
+      filter,
       page: 1,
       perPage: limit + excludeIds.length,
     })
     const ids = (hits?.ids ?? []).filter((id) => !excludeIds.includes(id)).slice(0, limit)
-    return this.reload(ids, filters)
+    return this.reload(ids, { filter })
   }
 
   /**
@@ -251,7 +256,7 @@ export default class ProductSearchService {
     const hits = await this.query({
       ...this.rankedRequest(query),
       semanticRatio: 0,
-      filter: this.engineFilter(filters),
+      filter: await this.catalogueFilters.engineFilter(filters),
       page: 1,
       perPage: 1,
     })
@@ -284,45 +289,17 @@ export default class ProductSearchService {
     if (!this.enabled || !query) return null
     if (productIds.length === 0) return []
 
+    const filter = await this.catalogueFilters.engineFilter(filters)
     const hits = await this.query({
       query,
       semanticRatio: 0,
-      filter: { ...this.engineFilter(filters), ids: productIds },
+      filter: { ...filter, ids: productIds },
       page: 1,
       perPage: productIds.length,
     })
     if (!hits) return null
 
-    return this.reload(hits.ids, filters)
-  }
-
-  /** Filtres exacts du moteur pour ces filtres de catalogue. */
-  private engineFilter(options: ProductDirectoryFilters): ProductSearchFilter {
-    const threshold = newProductThreshold(options.newOnly)
-    return {
-      categoryId: options.categoryId,
-      madeInEurope: options.madeInEurope,
-      attributeValueIds: options.attributeValueIds,
-      // Labels de conformité (écart 4, ÉTAPE 6) : ET exact.
-      certificationIds: options.certificationIds,
-      // Techniques de marquage : ET exact.
-      markingTechniqueIds: options.markingTechniqueIds,
-      // Fournisseurs : OU entre les fiches cochées.
-      supplierIds: options.supplierIds,
-      originZones: options.originZones,
-      // Statut de stock (plan L98) : OU entre les statuts cochés.
-      stockStatuses: options.stockStatuses,
-      // Tranches numériques (plan L125) : prix, MOQ (buckets → intervalles) et
-      // attributs EAV. OU entre tranches d'un même champ, ET entre champs.
-      priceRanges: bucketsToRanges(options.priceBuckets, PRICE_BUCKETS),
-      moqRanges: bucketsToRanges(options.moqBuckets, MOQ_BUCKETS),
-      attributeRanges: attributeSelectionsToFilters(options.attributeRanges),
-      releasedAfter: threshold ? Math.trunc(threshold.toSeconds()) : null,
-      // Éco-responsable (écart 4).
-      isEco: options.ecoOnly,
-      // Plafonds libres (prix, MOQ, délai), bornes incluses.
-      ...pickCeilings(options),
-    }
+    return this.reload(hits.ids, { filter })
   }
 
   /**
@@ -343,7 +320,7 @@ export default class ProductSearchService {
     })
     if (!hits) return null
 
-    return this.reload(hits.ids, null, true)
+    return this.reload(hits.ids, { withSupplier: true })
   }
 
   /**
@@ -378,62 +355,21 @@ export default class ProductSearchService {
 
   /**
    * Recharge les produits retournés par le moteur depuis PostgreSQL, dans l'ordre
-   * du moteur. Un identifiant dont le produit n'est plus visible, ou ne porte
-   * plus les facettes demandées, disparaît de la page.
+   * du moteur. Un identifiant dont le produit n'est plus visible, ou ne respecte
+   * plus le filtre demandé (le **même** filtre résolu que celui envoyé au moteur,
+   * rendu par `applyProductFilter`), disparaît de la page.
    */
-  private async reload(
-    ids: number[],
-    filters: ProductDirectoryFilters | null,
-    withSupplier = false
-  ): Promise<Product[]> {
+  private async reload(ids: number[], options: SearchReloadOptions = {}): Promise<Product[]> {
     if (ids.length === 0) return []
 
     const query = this.visible().whereIn('products.id', ids).preload('translations')
-    if (filters?.categoryId) query.where('categoryId', filters.categoryId)
-    if (filters?.madeInEurope) query.where('madeInEurope', true)
-    for (const valueId of filters?.attributeValueIds ?? []) {
-      query.whereHas('attributeValues', (av) => av.where('attribute_values.id', valueId))
+    if (options.filter) applyProductFilter(query, options.filter)
+    if (options.withSupplier) {
+      query.preload('supplier', (supplier) => supplier.preload('organization'))
     }
-    // Labels de conformité (écart 4, ÉTAPE 6) : ET fiable, revérifié sur la base
-    // (un `whereHas` par label → chaque contrainte est combinée en AND).
-    for (const certificationId of filters?.certificationIds ?? []) {
-      query.whereHas('certifications', (c) => c.where('certifications.id', certificationId))
-    }
-    // Techniques de marquage : ET fiable, revérifié sur la base.
-    ;(filters?.markingTechniqueIds ?? []).forEach((techniqueId) =>
-      query.whereHas('markingPositions', (positions) =>
-        positions.whereHas('techniques', (rows) => rows.where('marking_technique_id', techniqueId))
-      )
-    )
-    // Fournisseurs : OU entre les fiches cochées ; revérifié sur la base.
-    const supplierIds = filters?.supplierIds ?? []
-    if (supplierIds.length > 0) query.whereIn('supplierId', supplierIds)
-    // Provenance (écart 9) : OU entre zones cochées ; revérifié sur la base.
-    const zones = filters?.originZones ?? []
-    if (zones.length > 0) query.whereIn('originZone', zones)
-    // Statut de stock (plan L98) : OU entre statuts cochés ; revérifié sur la base.
-    const statuses = filters?.stockStatuses ?? []
-    if (statuses.length > 0) query.whereIn('stockStatus', statuses)
-    // Tranches numériques (plan L125) : prix, MOQ, attributs EAV ; `[min, max[`
-    // revérifié sur la base (le ET est garanti deux fois, comme les autres facettes).
-    if (filters) {
-      applyProductRangeFilters(query, {
-        priceBuckets: filters.priceBuckets,
-        moqBuckets: filters.moqBuckets,
-        attributeRanges: filters.attributeRanges,
-      })
-      // Plafonds libres (prix, MOQ, délai) : revérifiés sur la base.
-      applyProductCeilings(query, pickCeilings(filters))
-    }
-    // Nouveautés (écart 5) : sorti depuis le seuil.
-    const threshold = newProductThreshold(filters?.newOnly ?? false)
-    if (threshold) query.where('releasedAt', '>=', threshold.toSQLDate()!)
-    // Éco-responsable (écart 4) : revérifié sur la base.
-    if (filters?.ecoOnly) query.where('isEco', true)
-    if (withSupplier) query.preload('supplier', (supplier) => supplier.preload('organization'))
 
-    const found = await query
-    const byId = new Map(found.map((product) => [product.id, product]))
+    const products = await query
+    const byId = new Map(products.map((product) => [product.id, product]))
     return ids.flatMap((id) => {
       const product = byId.get(id)
       return product ? [product] : []

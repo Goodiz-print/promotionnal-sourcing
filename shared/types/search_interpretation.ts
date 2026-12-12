@@ -62,17 +62,11 @@ export interface SearchVocabulary {
   materials: SearchVocabularyEntry[]
   colors: SearchVocabularyEntry[]
   certifications: SearchVocabularyEntry[]
-  markingTechniques: SearchVocabularyEntry[]
   originZones: readonly OriginZone[]
 }
 
 /** Listes d'identifiants du référentiel, telles que le modèle les rend. */
-export const SEARCH_VOCABULARY_ID_LISTS = [
-  'materialIds',
-  'colorIds',
-  'certificationIds',
-  'markingTechniqueIds',
-] as const
+export const SEARCH_VOCABULARY_ID_LISTS = ['materialIds', 'colorIds', 'certificationIds'] as const
 
 /** Filtres que l'interprétation peut poser — sous-ensemble des filtres du catalogue. */
 export type InterpretedFilters = Pick<
@@ -84,7 +78,6 @@ export type InterpretedFilters = Pick<
   | 'categoryId'
   | 'attributeValueIds'
   | 'certificationIds'
-  | 'markingTechniqueIds'
   | 'ecoOnly'
 >
 
@@ -132,7 +125,6 @@ export const SEARCH_CHIP_KINDS = [
   'originZone',
   'attributeValue',
   'certification',
-  'markingTechnique',
   'supplier',
   'eco',
 ] as const
@@ -143,7 +135,7 @@ export type SearchFilterChipType = {
   kind: SearchChipKind
   param: string
   value: string | null
-  /** Libellé localisé issu du référentiel (catégorie, valeur, label, technique). */
+  /** Libellé localisé issu du référentiel (catégorie, valeur, label). */
   label: string | null
   /** Valeur numérique d'un plafond (prix, MOQ, délai) ; `null` pour les autres pastilles. */
   amount: number | null
@@ -154,7 +146,6 @@ export interface SearchFilterLabels {
   categories: Record<number, string>
   attributeValues: Record<number, string>
   certifications: Record<number, string>
-  markingTechniques: Record<number, string>
   /** Fiches fournisseur publiées seulement : une fiche masquée n'a pas de libellé. */
   suppliers: Record<number, string>
 }
@@ -180,7 +171,7 @@ export interface SupplierLabelScope {
 /** Filtres qui référencent des entités du référentiel (leurs libellés font les pastilles). */
 export type LabelledFilters = Pick<
   ProductDirectoryFilters,
-  'categoryId' | 'attributeValueIds' | 'certificationIds' | 'markingTechniqueIds' | 'supplierIds'
+  'categoryId' | 'attributeValueIds' | 'certificationIds' | 'supplierIds'
 >
 
 /** Suivi d'un appel au modèle d'interprétation : tokens à remplir, signal d'interruption. */

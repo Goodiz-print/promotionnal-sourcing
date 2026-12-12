@@ -20,7 +20,6 @@ const VOCABULARY: SearchVocabulary = {
   materials: [{ id: 7, label: 'Inox' }],
   colors: [{ id: 9, label: 'Bleu' }],
   certifications: [{ id: 20, label: 'FSC' }],
-  markingTechniques: [{ id: 30, label: 'Gravure' }],
   originZones: ['france', 'europe', 'other'],
 }
 const UUID = '0b0f7c1e-5a52-4c7e-9d0a-2f6f3f1c9a10'

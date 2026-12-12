@@ -13,7 +13,6 @@ const interpretation = (term: string): SearchInterpretation => ({
     originZones: [],
     attributeValueIds: [],
     certificationIds: [],
-    markingTechniqueIds: [],
     ecoOnly: false,
   },
 })

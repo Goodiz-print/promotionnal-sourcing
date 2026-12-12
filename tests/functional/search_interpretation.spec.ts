@@ -68,7 +68,6 @@ test.group('Recherche — référentiel de l’interprétation', (group) => {
       color.values.map((value) => value.id)
     )
     assert.lengthOf(vocabulary.certifications, certifications.length)
-    assert.isAbove(vocabulary.markingTechniques.length, 0)
     assert.deepEqual(vocabulary.originZones, ['france', 'europe', 'other'])
     assert.isTrue(vocabulary.categories.every((entry) => typeof entry.label === 'string'))
   })
@@ -99,7 +98,6 @@ test.group('Recherche — référentiel de l’interprétation', (group) => {
         categoryId: category.id,
         attributeValueIds: [],
         certificationIds: [certification.id],
-        markingTechniqueIds: [],
         supplierIds: [],
       },
       'fr'
@@ -108,7 +106,6 @@ test.group('Recherche — référentiel de l’interprétation', (group) => {
     assert.deepEqual(labels.categories, { [category.id]: category.label })
     assert.deepEqual(Object.keys(labels.certifications), [String(certification.id)])
     assert.deepEqual(labels.attributeValues, {})
-    assert.deepEqual(labels.markingTechniques, {})
   })
 
   test('chips libelle les pastilles des filtres actifs', async ({ assert }) => {
@@ -172,7 +169,6 @@ test.group('Recherche — interprétation de la requête (service)', (group) => 
         originZones: ['france', 'europe'],
         attributeValueIds: [],
         certificationIds: [],
-        markingTechniqueIds: [],
         ecoOnly: false,
       },
     })
@@ -484,7 +480,7 @@ test.group('Recherche — interprétation à la validation (catalogue)', (group)
       (candidate) => candidate.perPage === CATALOGUE_PER_PAGE
     )!
     assert.equal(request.query, 'crayon')
-    assert.equal(request.filter.categoryId, crayons)
+    assert.include(request.filter.categoryIds, crayons)
     assert.equal(request.filter.priceMax, 2)
     assert.deepEqual(request.filter.originZones, ['france', 'europe'])
     // Seule la recherche aboutie est journalisée, avec le terme résiduel.

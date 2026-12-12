@@ -3,12 +3,8 @@ import { inject } from '@adonisjs/core'
 import ActivityEventService from '#services/activity_event_service'
 import ProductCatalogueService from '#services/product_catalogue_service'
 import ProductSearchService, { type CatalogueSearchOptions } from '#services/product_search_service'
-import CatalogueFacetBarService from '#services/catalogue_facet_bar_service'
-import CatalogueCertificationFacetService from '#services/catalogue_certification_facet_service'
-import CatalogueMarkingFacetService from '#services/catalogue_marking_facet_service'
-import CatalogueSupplierFacetService from '#services/catalogue_supplier_facet_service'
-import CatalogueEnumFacetService from '#services/catalogue_enum_facet_service'
-import CatalogueNumericFacetService from '#services/catalogue_numeric_facet_service'
+import CatalogueFacetCountService from '#services/catalogue_facet_count_service'
+import CatalogueFilterService from '#services/catalogue_filter_service'
 import DocumentService from '#services/document_service'
 import OrganizationContextService from '#services/organization_context_service'
 import ImageSearchService from '#services/image_search_service'
@@ -27,11 +23,7 @@ import { ProductNotFoundException } from '#exceptions/catalogue_errors'
 import { NoCurrentOrganizationException } from '#exceptions/organization_errors'
 import type { Locale } from '#shared/types/i18n'
 import type { SearchTrace } from '#shared/types/search_event'
-import {
-  parsePage,
-  parseProductDirectoryFilters,
-  parseProductSearchSort,
-} from '#shared/helpers/product_search_params'
+import { parsePage, parseProductSearchSort } from '#shared/helpers/product_search_params'
 import type { ProductRfqContextType } from '#shared/types/rfq'
 import { catalogueQuery } from '#shared/helpers/catalogue_filters'
 import { facetFilters } from '#shared/helpers/image_search'
@@ -44,12 +36,8 @@ export default class ProductsController {
   constructor(
     private service: ProductCatalogueService,
     private productSearch: ProductSearchService,
-    private facetBar: CatalogueFacetBarService,
-    private certificationFacets: CatalogueCertificationFacetService,
-    private markingFacets: CatalogueMarkingFacetService,
-    private supplierFacets: CatalogueSupplierFacetService,
-    private numericFacets: CatalogueNumericFacetService,
-    private enumFacets: CatalogueEnumFacetService,
+    private catalogueFilters: CatalogueFilterService,
+    private facetCounts: CatalogueFacetCountService,
     private documents: DocumentService,
     private organizations: OrganizationContextService,
     private quoteCart: QuoteCartService,
@@ -63,16 +51,17 @@ export default class ProductsController {
   ) {}
 
   /**
-   * Catalogue public paginé + filtrable : recherche par terme (Meilisearch),
-   * filtre catégorie / made-in-Europe, facettes attributs en ET fiable.
+   * Catalogue public paginé + filtrable : recherche par terme (Meilisearch) ou
+   * navigation (PostgreSQL), OU dans un filtre et ET entre filtres (ADR 0009).
    */
   async index({ inertia, request, response, session, i18n, auth }: HttpContext) {
     const locale = i18n.locale as Locale
     const qs = request.qs()
 
     // Lecture tolérante : une valeur inconnue ou malformée est ignorée, jamais
-    // une erreur (URL partagée ou mise en favori).
-    const filters = parseProductDirectoryFilters(qs)
+    // une erreur (URL partagée ou mise en favori). Une tranche ou un oui / non
+    // dont l'attribut est inconnu du référentiel est écarté.
+    const filters = await this.catalogueFilters.read(qs)
     const page = parsePage(qs.page)
     const sort = parseProductSearchSort(qs.sort)
     // Validation de la barre (`interpret=1`, jamais pendant la frappe) : la phrase
@@ -117,20 +106,10 @@ export default class ProductsController {
       sessionId: session.sessionId,
     })
 
-    // Lectures indépendantes, exécutées en parallèle (un round-trip Meilisearch
-    // chacune pour les barres de facettes) :
+    // Lectures indépendantes, exécutées en parallèle :
     // - `categories` : catégories disponibles ;
-    // - `facetBar` : barre pilotée par la catégorie sélectionnée — attributs
-    //   filtrables résolus (propres + hérités) + compteurs (distributions de
-    //   facettes). Sans catégorie, pas de filtres d'attributs (bar vide) ;
-    // - `certificationFacet` : barre certifications, transverse aux catégories
-    //   (écart 4, ÉTAPE 6), donc globale — disponible même sans catégorie.
-    // - `markingFacet` : barre techniques de marquage, transverse aux catégories,
-    //   donc globale — disponible même sans catégorie.
-    // - `supplierFacet` : fournisseurs les plus fournis pour ces filtres, globale.
-    // - `numericFacets` : facettes transverses prix / MOQ à buckets (plan L125),
-    //   globales (comme certifications), avec compteurs par tranche.
-    // - `enumFacets` : compteurs provenance / stock, pour masquer les options vides.
+    // - `facets` : toutes les barres de filtres et leurs compteurs, par le
+    //   service de comptage unique (`CatalogueFacetCountService`) ;
     // - `sponsored` : produits sponsorisés en tête de liste (cf. `docs/ads.md`),
     //   uniquement ceux qui respectent le terme cherché et tous les filtres.
     const shown = paginator?.all() ?? []
@@ -138,27 +117,9 @@ export default class ProductsController {
     // Compteurs de facettes : par similarité, le terme saisi est fondu dans le
     // vecteur — le compter par mots-clés décrirait d'autres résultats que la grille.
     const counted = facetFilters(filters, image.vector !== null)
-    const [
-      categories,
-      facetBar,
-      certificationFacet,
-      markingFacet,
-      supplierFacet,
-      numericFacets,
-      enumFacets,
-      sponsored,
-      searchFallback,
-    ] = await Promise.all([
+    const [categories, facets, sponsored, searchFallback] = await Promise.all([
       this.service.availableCategories(),
-      this.facetBar.forCategory(filters.categoryId, locale, {
-        search: counted.search,
-        madeInEurope: filters.madeInEurope,
-      }),
-      this.certificationFacets.forCatalogue(counted, locale),
-      this.markingFacets.forCatalogue(counted, locale),
-      this.supplierFacets.forCatalogue(counted, locale),
-      this.numericFacets.forCatalogue(counted),
-      this.enumFacets.forCatalogue(counted),
+      this.facetCounts.forCatalogue(counted, locale),
       searchUnavailable ? [] : this.sponsoredProducts.forCatalogue(filters, page),
       // Zéro ou peu de résultats : filtres à relâcher, produits proches, catégories.
       this.fallback.forCatalogue({
@@ -195,12 +156,10 @@ export default class ProductsController {
       categories: categories.map((category) =>
         new CategoryTransformer(category, locale).toObject()
       ),
-      facetBar,
-      certificationFacet,
-      markingFacet,
-      supplierFacet,
-      numericFacets,
-      enumFacets,
+      // Barres de filtres : `facetBar` (catégorie), `commonFacetBar` (couleur,
+      // matière), `categoryFacet`, `certificationFacet`, `supplierFacet`,
+      // `numericFacets`, `enumFacets`.
+      ...facets,
       // Pastilles des filtres actifs, dans la barre de recherche.
       searchChips,
       searchExpansion: searchExpansion(filters),

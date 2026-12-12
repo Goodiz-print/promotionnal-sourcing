@@ -157,14 +157,14 @@ test.group('Barre de recherche globale', (group) => {
     await overlay.waitFor({ state: 'detached' })
 
     // Filtres : rangés dans un tiroir, ouvert par le bouton « Filtres ».
-    const madeInEurope = page.getByLabel('Fabriqué en Europe', { exact: true })
-    assert.isFalse(await madeInEurope.isVisible())
+    const ecoOnly = page.getByLabel('Éco-responsable', { exact: true })
+    assert.isFalse(await ecoOnly.isVisible())
     await page.getByTestId('catalogue-open-filters').click()
     await page.getByRole('dialog', { name: 'Filtres' }).waitFor({ state: 'visible' })
     // Le focus entre dans le tiroir : le clavier n'atteint plus la page derrière.
     await page.locator('[role="dialog"] :focus').waitFor({ state: 'attached' })
-    await madeInEurope.check()
-    await page.waitForURL((url) => url.searchParams.get('madeInEurope') === 'true')
+    await ecoOnly.check()
+    await page.waitForURL((url) => url.searchParams.get('ecoOnly') === 'true')
     // Le terme cherché n'est pas perdu en posant un filtre.
     assert.equal(new URL(page.url()).searchParams.get('search'), 'crayon hb')
 

@@ -14,7 +14,6 @@ const CHIP_KEYS: Record<SearchChipKind, string> = {
   originZone: 'common.search.chips.origin',
   attributeValue: 'common.search.chips.attributeValue',
   certification: 'common.search.chips.certification',
-  markingTechnique: 'common.search.chips.markingTechnique',
   supplier: 'common.search.chips.supplier',
   eco: 'common.search.chips.eco',
 }

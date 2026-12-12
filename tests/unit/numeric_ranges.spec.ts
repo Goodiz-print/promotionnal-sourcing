@@ -5,7 +5,7 @@ import {
   rangeContains,
   sumRangeCount,
 } from '#shared/helpers/numeric_ranges'
-import { MOQ_BUCKETS, PRICE_BUCKETS } from '#shared/types/product'
+import { PRICE_BUCKETS } from '#shared/types/product'
 
 /**
  * Logique de tranches numériques `[min, max[` (plan L125), factorisée et partagée
@@ -52,13 +52,13 @@ test.group('numeric_ranges — sumRangeCount', () => {
 
 test.group('numeric_ranges — conversions de sélection', () => {
   test('bucketsToRanges résout les index valides et ignore les autres', ({ assert }) => {
-    // Index 0 (< 1 €) et 2 (2–5 €) de PRICE_BUCKETS ; 99 est hors liste → ignoré.
+    // Index 0 (< 1 €) et 2 (3–5 €) de PRICE_BUCKETS ; 99 est hors liste → ignoré.
     assert.deepEqual(bucketsToRanges([0, 2, 99], PRICE_BUCKETS), [
       { min: null, max: 1 },
-      { min: 2, max: 5 },
+      { min: 3, max: 5 },
     ])
-    // MOQ : dernier bucket ouvert (≥ 1000).
-    assert.deepEqual(bucketsToRanges([5], MOQ_BUCKETS), [{ min: 1000, max: null }])
+    // Dernière tranche ouverte (≥ 25 €).
+    assert.deepEqual(bucketsToRanges([5], PRICE_BUCKETS), [{ min: 25, max: null }])
     assert.deepEqual(bucketsToRanges([], PRICE_BUCKETS), [])
   })
 

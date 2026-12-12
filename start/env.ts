@@ -124,10 +124,12 @@ export default await Env.create(new URL('../', import.meta.url), {
   |----------------------------------------------------------
   | Optionnelles. Portée : `reviewed` (défaut hors développement) ou `all`
   | (défaut en développement). Mode : `authoritative` (défaut) ou `bootstrap`.
-  | Voir `config/catalogue.ts`.
+  | `CATALOGUE_NEW_PRODUCT_MONTHS` : fenêtre du filtre « Nouveautés », en mois
+  | (défaut 6). Voir `config/catalogue.ts`.
   */
   CATALOGUE_REFERENTIAL_SCOPE: Env.schema.enum.optional(REFERENTIAL_SCOPES),
   CATALOGUE_REFERENTIAL_MODE: Env.schema.enum.optional(REFERENTIAL_MODES),
+  CATALOGUE_NEW_PRODUCT_MONTHS: Env.schema.number.optional(),
 
   /*
   |----------------------------------------------------------

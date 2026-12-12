@@ -429,7 +429,7 @@ test.group('Recherche par image — catalogue avec une session', (group) => {
       request.vector,
       combineVectors([1, 0, 0, 0], [0, 1, 0, 0], searchConfig.imageEmbedder.textWeight)
     )
-    assert.equal(request.filter.categoryId, category.id)
+    assert.include(request.filter.categoryIds, category.id)
     // La photo domine : sa composante reste la plus forte.
     assert.isAbove(request.vector![0], request.vector![1])
   })
