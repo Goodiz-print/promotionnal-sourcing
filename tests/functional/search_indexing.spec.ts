@@ -11,8 +11,10 @@ import { ProductMarkingPositionFactory } from '#database/factories/product_marki
 import { ProductMarkingPositionTechniqueFactory } from '#database/factories/product_marking_position_technique_factory'
 import { ProductVariantFactory } from '#database/factories/product_variant_factory'
 import ProductChanged from '#events/product_changed'
+import Attribute from '#models/attribute'
 import Organization from '#models/organization'
 import Product from '#models/product'
+import ProductAttribute from '#models/product_attribute'
 import ModerationService from '#services/moderation_service'
 import OrganizationService from '#services/organization_service'
 import ProductIndexService from '#services/product_index_service'
@@ -264,6 +266,36 @@ test.group('Recherche — documents d’index', (group) => {
     assert.include(lines[lines.length - 1], 'Crayon graphite laque bleu')
     // Seule la description de la langue source entre dans le texte.
     assert.notInclude(fake.engine.upserted[0][0].embeddingText, 'Blue-lacquered')
+  })
+
+  test('un oui / non vrai vaut `[1]` dans le document et cite son attribut dans le texte vectorisé', async ({
+    assert,
+  }) => {
+    const [yes, no] = [
+      await Product.findByOrFail('slug', 'crayon-hb-bleu'),
+      await Product.findByOrFail('slug', 'crayon-hb-rouge'),
+    ]
+    const flag = await Attribute.query()
+      .where('type', 'boolean')
+      .preload('translations')
+      .firstOrFail()
+    const name = flag.translations.find((translation) => translation.locale === 'fr')!.name
+    await ProductAttribute.create({ productId: yes.id, attributeId: flag.id, valueBoolean: true })
+    await ProductAttribute.create({ productId: no.id, attributeId: flag.id, valueBoolean: false })
+
+    const index = await service()
+    await index.sync([yes.id, no.id])
+
+    const documents = fake.engine.upserted.flat()
+    const [withFlag, withoutFlag] = [yes, no].map((product) =>
+      documents.find((document) => document.id === product.id)!
+    )
+    // Oui : `attributes.<slug> = 1` le retrouve ; le nom seul, sans « : valeur ».
+    assert.deepEqual(withFlag.attributes[flag.slug], [1])
+    assert.include(withFlag.embeddingText.split('\n'), name)
+    // Non : ni champ de facette, ni mention dans le texte.
+    assert.notProperty(withoutFlag.attributes, flag.slug)
+    assert.notInclude(withoutFlag.embeddingText.split('\n'), name)
   })
 
   test('le texte vectorisé suit la langue source de la fiche', async ({ assert }) => {

@@ -16,6 +16,7 @@ import { REFERENCE_QUERIES } from '#services/search/reference_queries'
 import type {
   ReferenceQuery,
   ReferenceQueryResult,
+  ReferenceQueryValue,
   SearchEvaluationReport,
 } from '#shared/types/search'
 import type { SearchTrace } from '#shared/types/search_event'
@@ -188,7 +189,7 @@ export default class SearchEvaluationService {
       ...EMPTY_CATALOGUE_FILTERS,
       search: query.query,
       categoryId: await this.categoryId(query.category),
-      madeInEurope: query.madeInEurope ?? false,
+      originZones: query.originZones ?? [],
       attributeValueIds: await this.attributeValueIds(query.attributes ?? []),
       page: 1,
       perPage: RANK_CUTOFF,
@@ -201,9 +202,14 @@ export default class SearchEvaluationService {
     return category.id
   }
 
-  private async attributeValueIds(slugs: string[]): Promise<number[]> {
-    if (slugs.length === 0) return []
-    const values = await AttributeValue.query().whereIn('slug', slugs)
-    return values.map((value) => value.id)
+  /** Identifiants des valeurs désignées par attribut + valeur ; une valeur inconnue fait échouer. */
+  private async attributeValueIds(values: ReferenceQueryValue[]): Promise<number[]> {
+    const found = await sequentially(values, ({ attribute, value }) =>
+      AttributeValue.query()
+        .where('slug', value)
+        .whereHas('attribute', (owner) => owner.where('slug', attribute))
+        .firstOrFail()
+    )
+    return found.map((row) => row.id)
   }
 }

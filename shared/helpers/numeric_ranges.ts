@@ -38,8 +38,8 @@ export function sumRangeCount(
 }
 
 /**
- * Résout des **index** de buckets (liste fermée partagée `PRICE_BUCKETS` /
- * `MOQ_BUCKETS`) en intervalles de filtre, en ignorant tout index hors liste.
+ * Résout des **index** de buckets (liste fermée partagée `PRICE_BUCKETS`) en
+ * intervalles de filtre, en ignorant tout index hors liste.
  */
 export function bucketsToRanges(
   indices: readonly number[],

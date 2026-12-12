@@ -3,7 +3,6 @@ import { parseImageSearchId } from './image_search.js'
 import { IMAGE_SEARCH_PARAM } from '../types/image_search.js'
 import {
   CATALOGUE_CEILING_MAX,
-  MOQ_BUCKETS,
   ORIGIN_ZONES,
   PRICE_BUCKETS,
   PRODUCT_STOCK_STATUSES,
@@ -71,7 +70,7 @@ export function parseEnumValues<T extends string>(raw: unknown, allowed: readonl
 }
 
 /**
- * Facette à buckets (`priceBuckets` / `moqBuckets`) : des **index** dans la liste
+ * Facette à buckets (`priceBuckets`) : des **index** dans la liste
  * fermée partagée, dédoublonnés ; tout index non entier ou hors bornes est ignoré.
  */
 export function parseBucketIndexes(raw: unknown, buckets: readonly NumericBucket[]): number[] {
@@ -122,7 +121,7 @@ export function toCeiling(raw: number, integer = false): number | null {
   return valid ? value : null
 }
 
-/** Plafond libre (`priceMax`, `moqMax`, `leadTimeMax`) lu dans la query string. */
+/** Borne libre (`priceFrom`, `priceMax`, `moqMax`, `leadTimeMax`) lue dans la query string. */
 export function parseCeiling(raw: unknown, integer = false): number | null {
   if (typeof raw !== 'string' && typeof raw !== 'number') return null
   if (typeof raw === 'string' && raw.trim() === '') return null
@@ -141,23 +140,38 @@ export function parsePage(raw: unknown): number {
   return Number.isInteger(page) && page > 0 ? page : 1
 }
 
-/** Filtres du catalogue lus dans la query string. */
+/** Valeurs qui activaient l'ancienne case « Fabriqué en Europe » (`madeInEurope`). */
+const LEGACY_MADE_IN_EUROPE_VALUES: readonly unknown[] = ['true', '1']
+
+/**
+ * Zones de provenance demandées. Un ancien lien `madeInEurope=1` (case retirée,
+ * ADR 0009) est lu comme la zone « Europe », qui inclut la France.
+ */
+export function parseOriginZones(qs: QueryString): OriginZone[] {
+  const zones = parseEnumValues<OriginZone>(qs.originZones, ORIGIN_ZONES)
+  const legacy = LEGACY_MADE_IN_EUROPE_VALUES.includes(qs.madeInEurope)
+  return legacy ? [...new Set<OriginZone>([...zones, 'europe'])] : [...new Set(zones)]
+}
+
+/**
+ * Filtres du catalogue lus dans la query string. Les anciens paramètres
+ * `markingTechniqueIds` et `moqBuckets` (filtres retirés) sont ignorés.
+ */
 export function parseProductDirectoryFilters(qs: QueryString): ProductDirectoryFilters {
   return {
     search: parseSearchTerm(qs.search),
     categoryId: parsePositiveIds(qs.categoryId)[0] ?? null,
-    madeInEurope: qs.madeInEurope === 'true',
     attributeValueIds: parsePositiveIds(qs.attributeValueIds),
+    attributeFlagIds: parsePositiveIds(qs.attributeFlagIds),
     certificationIds: parsePositiveIds(qs.certificationIds),
-    markingTechniqueIds: parsePositiveIds(qs.markingTechniqueIds),
     supplierIds: parsePositiveIds(qs.supplierIds),
-    originZones: parseEnumValues<OriginZone>(qs.originZones, ORIGIN_ZONES),
+    originZones: parseOriginZones(qs),
     stockStatuses: parseEnumValues<ProductStockStatus>(qs.stockStatuses, PRODUCT_STOCK_STATUSES),
     priceBuckets: parseBucketIndexes(qs.priceBuckets, PRICE_BUCKETS),
-    moqBuckets: parseBucketIndexes(qs.moqBuckets, MOQ_BUCKETS),
     attributeRanges: parseAttributeRanges(qs.attributeRanges),
     newOnly: qs.newOnly === 'true',
     ecoOnly: qs.ecoOnly === 'true',
+    priceFrom: parseCeiling(qs.priceFrom),
     priceMax: parseCeiling(qs.priceMax),
     moqMax: parseCeiling(qs.moqMax, true),
     leadTimeMax: parseCeiling(qs.leadTimeMax, true),

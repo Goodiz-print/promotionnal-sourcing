@@ -140,12 +140,12 @@ test.group('Journal des recherches — catalogue', (group) => {
     client,
     assert,
   }) => {
-    await client.get('/fr/products').qs({ madeInEurope: 'true' }).withInertia()
+    await client.get('/fr/products').qs({ originZones: 'europe' }).withInertia()
 
     const event = await SearchEvent.firstOrFail()
     assert.isNull(event.query)
     assert.equal(event.mode, 'browse')
-    assert.deepEqual(event.filters, { madeInEurope: true })
+    assert.deepEqual(event.filters, { originZones: ['europe'] })
   })
 
   test('la page 2 et la simple ouverture du catalogue ne créent aucun événement', async ({

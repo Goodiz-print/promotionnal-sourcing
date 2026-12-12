@@ -1,4 +1,5 @@
 import type { ContentLocale } from './i18n.js'
+import type { AttributeValueGroup, ColorFilterGroup } from './catalogue_filters.js'
 import type { OriginZone, ProductStockStatus } from './product.js'
 
 /**
@@ -111,7 +112,8 @@ export interface ProductSearchDocument {
    * `attributes.color-shade`, `attributes.material`…) : chaque clé porte la ou
    * les valeurs de facette du produit pour cet attribut. Les attributs énumérés
    * (couleur famille N1, nuance N2, matière…) portent les **identifiants** de
-   * valeur (`attribute_values.id`), les attributs numériques la **valeur brute**.
+   * valeur (`attribute_values.id`), les attributs numériques la **valeur brute**,
+   * les attributs oui / non `[1]` quand ils valent oui (`FLAG_FACET_VALUE`).
    *
    * Complète `attributeValueIds` (qui mélange toutes les valeurs sans distinction
    * d'attribut et sert le filtre ET) : la forme aplatie donne les **distributions
@@ -174,9 +176,14 @@ export interface ProductSyncResult {
 }
 
 /**
- * Filtres exacts d'une recherche. Chaque critère est un **pré-filtre booléen**
- * du moteur (ET) appliqué avant le classement — jamais de la pertinence. Les
- * facettes se combinent en ET : le produit doit porter **toutes** les valeurs.
+ * Filtres exacts d'une recherche, **déjà résolus** : chaque critère est un
+ * pré-filtre booléen appliqué avant le classement, jamais de la pertinence. Les
+ * critères se combinent en ET ; à l'intérieur d'un critère, la combinaison est
+ * dite sur chaque champ.
+ *
+ * Construit par `toEngineFilter` à partir des filtres du catalogue et du
+ * référentiel, puis rendu deux fois à l'identique : en filtre Meilisearch
+ * (`buildProductFilter`) et en requête PostgreSQL (`applyProductFilter`).
  */
 export interface ProductSearchFilter {
   /**
@@ -185,64 +192,45 @@ export interface ProductSearchFilter {
    * Absent = pas de restriction ; **tableau vide = aucun produit**.
    */
   ids?: number[]
-  categoryId?: number | null
-  madeInEurope?: boolean
+  /** Catégorie demandée **et ses sous-catégories**, en OU. Vide/absent = toutes. */
+  categoryIds?: number[]
+  /** Valeurs cochées, un groupe par attribut : OU (`any`) ou ET (`all`) dans le groupe. */
+  attributeGroups?: AttributeValueGroup[]
+  /** Couleurs : familles et nuances en un seul groupe OU. */
+  color?: ColorFilterGroup | null
+  /**
+   * Valeurs absentes du référentiel, sur le champ plat `attributeValueIds` : une
+   * contrainte par valeur, en ET.
+   */
   attributeValueIds?: number[]
-  /**
-   * Labels de conformité (écart 4, ÉTAPE 6) : filtre **ET exact** comme
-   * `attributeValueIds` — le produit doit porter **tous** les labels cochés.
-   * Vide/absent = pas de filtre certifications.
-   */
+  /** Attributs oui / non exigés à « oui », par slug. */
+  attributeFlags?: string[]
+  /** Labels de conformité : ET, le produit porte **tous** les labels. */
   certificationIds?: number[]
-  /**
-   * Techniques de marquage : filtre **ET exact** comme les certifications — le
-   * produit doit proposer **toutes** les techniques cochées.
-   */
-  markingTechniqueIds?: number[]
-  /**
-   * Fournisseurs : les fiches demandées se combinent en **OU** (un produit n'a
-   * qu'un fournisseur). Vide/absent = pas de filtre fournisseur.
-   */
+  /** Fournisseurs : OU (un produit n'a qu'un fournisseur). */
   supplierIds?: number[]
-  /**
-   * Provenance à 3 états (écart 9) : les zones demandées se combinent en **OU**
-   * (France OU Europe), car les cases ne s'excluent pas. Vide/absent = pas de
-   * filtre de provenance.
-   */
+  /** Zones de provenance **élargies** (« Europe » inclut la France), en OU. */
   originZones?: OriginZone[]
-  /**
-   * Statut de stock (plan L98) : les statuts demandés se combinent en **OU**
-   * (disponible OU sur commande), car les cases ne s'excluent pas. Vide/absent =
-   * pas de filtre de stock.
-   */
+  /** Statuts de stock, en OU. */
   stockStatuses?: ProductStockStatus[]
-  /**
-   * Tranches de **prix** (plan L125) sur `priceMin` (palier le plus bas). Les
-   * tranches cochées se combinent en **OU** (chaque tranche = `[min, max[`).
-   * Vide/absent = pas de filtre prix.
-   */
+  /** Tranches de prix `[min, max[` sur `priceMin`, en OU. */
   priceRanges?: NumericRangeFilter[]
   /**
-   * Tranches de **MOQ** (plan L125) sur `moq`. OU entre tranches, `[min, max[`.
-   */
-  moqRanges?: NumericRangeFilter[]
-  /**
-   * Tranches d'**attributs numériques EAV** (plan L125) sur `attributes.<slug>`.
-   * Par slug, les tranches se combinent en **OU** ; des slugs différents en **ET**.
+   * Tranches d'attributs numériques sur `attributes.<slug>` : OU dans un slug, ET
+   * entre slugs.
    */
   attributeRanges?: AttributeRangeFilter[]
   /**
-   * Seuil « Nouveautés » (écart 5) en timestamp Unix (secondes) : ne garde que
-   * les produits dont `releasedAt >= releasedAfter`.
+   * Seuil « Nouveautés » en timestamp Unix (secondes) : ne garde que les
+   * produits dont `releasedAt >= releasedAfter`.
    */
   releasedAfter?: number | null
-  /**
-   * Filtre « Éco-responsable » (écart 4) : `true` ne garde que les produits
-   * `is_eco`. Absent/`false` = pas de filtre éco.
-   */
+  /** « Éco-responsable » : `true` ne garde que les produits `is_eco`. */
   isEco?: boolean
+  /** Prix minimum, borne **incluse** (`priceMin >= priceFrom`). */
+  priceFrom?: number | null
   /**
-   * Plafonds libres, bornes **incluses** (`priceMin <= priceMax`, `moq <= moqMax`,
+   * Plafonds, bornes **incluses** (`priceMin <= priceMax`, `moq <= moqMax`,
    * `leadTimeDays <= leadTimeMax`). Un produit sans la donnée est écarté.
    * Absent/`null` = pas de plafond.
    */
@@ -285,6 +273,13 @@ export const FACET_FIELD_PREFIX = 'attributes'
  */
 export const FACET_FIELD_PATTERN = `${FACET_FIELD_PREFIX}.*`
 
+/**
+ * Valeur indexée d'un attribut oui / non qui vaut **oui** (`attributes.<slug>` =
+ * `[1]`) ; un non ou une valeur inconnue n'émet rien. Le filtre est
+ * `attributes.<slug> = 1`.
+ */
+export const FLAG_FACET_VALUE = 1
+
 /** Champ d'index d'une facette aplatie, depuis le slug de l'attribut. */
 export function facetField(slug: string): string {
   return `${FACET_FIELD_PREFIX}.${slug}`
@@ -323,9 +318,9 @@ export const PRICE_FACET_FIELD = 'priceMin'
 export const MOQ_FACET_FIELD = 'moq'
 
 /**
- * Champ d'index de la facette **techniques de marquage** : identifiants des
- * techniques possibles sur le produit. Transverse aux catégories, filtrable et
- * facettable (distribution par technique), comme les certifications.
+ * Champ d'index des identifiants des techniques de marquage du produit. Plus
+ * interrogé depuis l'incrément 3 des filtres du catalogue (ADR 0009) : il reste
+ * émis et filtrable jusqu'au nettoyage de l'index (incrément 8).
  */
 export const MARKING_TECHNIQUE_FACET_FIELD = 'markingTechniqueIds'
 
@@ -340,6 +335,9 @@ export const SUPPLIER_FACET_VISIBLE = 8
 
 /** Champ d'index de la catégorie : filtrable, et facettable pour les catégories suggérées. */
 export const CATEGORY_FACET_FIELD = 'categoryId'
+
+/** Champ d'index de la zone de provenance (facette « Provenance »). */
+export const ORIGIN_FACET_FIELD = 'originZone'
 
 /** Champ d'index du délai de production en jours (`products.lead_time_days`), filtrable. */
 export const LEAD_TIME_FIELD = 'leadTimeDays'
@@ -484,6 +482,14 @@ export interface ProductSearchRequest {
   vector?: number[]
 }
 
+/** Ce que le rechargement PostgreSQL d'une recherche doit recontrôler et précharger. */
+export interface SearchReloadOptions {
+  /** Filtre résolu envoyé au moteur, revérifié sur la base. Absent : visibilité seule. */
+  filter?: ProductSearchFilter
+  /** Précharge la fiche fournisseur et son organisation. */
+  withSupplier?: boolean
+}
+
 /** Réponse du moteur : identifiants ordonnés par pertinence et total. */
 export interface ProductSearchHits {
   ids: number[]
@@ -510,6 +516,12 @@ export const REFERENCE_QUERY_KINDS = [
 
 export type ReferenceQueryKind = (typeof REFERENCE_QUERY_KINDS)[number]
 
+/** Valeur d'attribut d'une requête de référence : slug de l'attribut, slug de la valeur. */
+export interface ReferenceQueryValue {
+  attribute: string
+  value: string
+}
+
 /**
  * Requête du jeu de référence (ADR 0002, décision 8) : une recherche, ses
  * filtres, et les fiches attendues sur le seed `full`.
@@ -531,11 +543,12 @@ export interface ReferenceQuery {
   id: string
   kind: ReferenceQueryKind
   query: string
-  /** Facettes demandées, par slug de valeur (`blue`), résolues en identifiants. */
-  attributes?: string[]
+  /** Valeurs demandées, chacune désignée par le slug de son attribut et le sien. */
+  attributes?: ReferenceQueryValue[]
   /** Catégorie demandée, par slug. */
   category?: string
-  madeInEurope?: boolean
+  /** Zones de provenance demandées (« Europe » inclut la France). */
+  originZones?: OriginZone[]
   expected: string[]
   exact?: boolean
   rank?: number

@@ -98,7 +98,8 @@ test.group('Recherche en langage naturel', (group) => {
     await page.getByRole('button', { name: 'Retirer le filtre « Fabriqué en France »' }).click()
     await page.getByText('Fabriqué en France').waitFor({ state: 'detached' })
     assert.deepEqual(await chipTexts(page), [category.name, 'Fabriqué en Europe'])
-    assert.deepEqual(handle.engine.requests.at(-1)?.filter.originZones, ['europe'])
+    // « Europe » inclut la France dans le filtre du moteur.
+    assert.deepEqual(handle.engine.requests.at(-1)?.filter.originZones, ['europe', 'france'])
 
     // Persistance : après rechargement complet, terme et pastilles restantes sont là.
     await page.reload()
@@ -197,7 +198,8 @@ test.group('Recherche en langage naturel', (group) => {
       .getByText('Fabriqué en France')
       .waitFor({ state: 'detached' })
     assert.deepEqual(await chipTexts(page), ['Fabriqué en Europe', 'Éco-responsable'])
-    assert.deepEqual(handle.engine.requests.at(-1)?.filter.originZones, ['europe'])
+    // « Europe » inclut la France dans le filtre du moteur.
+    assert.deepEqual(handle.engine.requests.at(-1)?.filter.originZones, ['europe', 'france'])
 
     // Persistance : le filtre retiré ne revient pas au rechargement.
     await page.reload()

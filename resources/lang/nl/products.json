@@ -4,7 +4,6 @@
     "subtitle": "Zoek en filter de promotieartikelen van Europese leveranciers.",
     "category": "Categorie",
     "allCategories": "Alle categorieën",
-    "madeInEurope": "Gemaakt in Europa",
     "resultsCount": "{count, plural, =0 {Geen producten} one {# product} other {# producten}}",
     "empty": "Geen enkel product komt overeen met uw zoekopdracht.",
     "searchUnavailable": "Zoeken is tijdelijk niet beschikbaar. Probeer het zo opnieuw of blader door de categorieën.",
@@ -34,7 +33,9 @@
       "currency": "€"
     },
     "moq": {
-      "title": "Minimumhoeveelheid"
+      "title": "Minimumhoeveelheid",
+      "any": "Alle hoeveelheden",
+      "atMost": "≤ {max}"
     },
     "certifications": {
       "title": "Conformiteitslabels",
@@ -62,9 +63,6 @@
     },
     "filtersButton": "{count, plural, =0 {Filters} other {Filters (#)}}",
     "closeFilters": "Filters sluiten",
-    "marking": {
-      "title": "Bedrukkingstechnieken"
-    },
     "supplier": {
       "title": "Leverancier",
       "search": "Leverancier zoeken",

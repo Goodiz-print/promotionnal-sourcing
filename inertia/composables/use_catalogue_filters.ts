@@ -14,13 +14,12 @@ export function cloneCatalogueFilters(filters: ProductDirectoryFilters): Product
   return {
     ...filters,
     attributeValueIds: [...filters.attributeValueIds],
+    attributeFlagIds: [...filters.attributeFlagIds],
     certificationIds: [...filters.certificationIds],
-    markingTechniqueIds: [...filters.markingTechniqueIds],
     supplierIds: [...filters.supplierIds],
     originZones: [...filters.originZones],
     stockStatuses: [...filters.stockStatuses],
     priceBuckets: [...filters.priceBuckets],
-    moqBuckets: [...filters.moqBuckets],
     attributeRanges: filters.attributeRanges.map((range) => ({ ...range })),
   }
 }
@@ -54,6 +53,7 @@ export function useCatalogueFilters(
     // Les facettes dépendent de la catégorie : on repart d'une sélection vide pour
     // ne pas garder des valeurs/tranches qui n'appartiennent pas à la nouvelle catégorie.
     state.attributeValueIds = []
+    state.attributeFlagIds = []
     state.attributeRanges = []
     apply()
   }
@@ -91,10 +91,11 @@ export function useCatalogueFilters(
     apply()
   }
 
-  function toggleMarkingTechnique(techniqueId: number, checked: boolean) {
-    state.markingTechniqueIds = checked
-      ? [...state.markingTechniqueIds, techniqueId]
-      : state.markingTechniqueIds.filter((id) => id !== techniqueId)
+  // Attribut oui / non : coché = le produit doit porter « oui ».
+  function toggleAttributeFlag(attributeId: number, checked: boolean) {
+    state.attributeFlagIds = checked
+      ? [...state.attributeFlagIds, attributeId]
+      : state.attributeFlagIds.filter((id) => id !== attributeId)
     apply()
   }
 
@@ -105,9 +106,24 @@ export function useCatalogueFilters(
     apply()
   }
 
-  // Buckets prix / MOQ (plan L125) : liste d'index cochés dans la liste fermée partagée.
-  function toggleBucket(key: 'priceBuckets' | 'moqBuckets', index: number, checked: boolean) {
-    state[key] = checked ? [...state[key], index] : state[key].filter((value) => value !== index)
+  // Tranches de prix : liste d'index cochés dans la liste fermée partagée.
+  function toggleBucket(index: number, checked: boolean) {
+    state.priceBuckets = checked
+      ? [...state.priceBuckets, index]
+      : state.priceBuckets.filter((value) => value !== index)
+    apply()
+  }
+
+  // Quantité minimum : un seul seuil « ≤ N » (`null` = aucun).
+  function setMoqMax(value: number | null) {
+    state.moqMax = value
+    apply()
+  }
+
+  // Intervalle de prix libre, bornes incluses (`null` = borne ouverte).
+  function setPriceBounds(priceFrom: number | null, priceMax: number | null) {
+    state.priceFrom = priceFrom
+    state.priceMax = priceMax
     apply()
   }
 
@@ -142,9 +158,11 @@ export function useCatalogueFilters(
     toggleStockStatus,
     toggleValue,
     toggleCertification,
-    toggleMarkingTechnique,
+    toggleAttributeFlag,
     toggleSupplier,
     toggleBucket,
+    setMoqMax,
+    setPriceBounds,
     toggleAttributeRange,
     reset,
   }

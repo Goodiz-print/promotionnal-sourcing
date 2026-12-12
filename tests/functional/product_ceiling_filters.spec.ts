@@ -1,11 +1,12 @@
 import { test } from '@japa/runner'
 import app from '@adonisjs/core/services/app'
 import Product from '#models/product'
-import CatalogueNumericFacetService from '#services/catalogue_numeric_facet_service'
+import CatalogueFacetCountService from '#services/catalogue_facet_count_service'
 import ProductCatalogueService from '#services/product_catalogue_service'
 import ProductSearchService from '#services/product_search_service'
 import { EMPTY_CATALOGUE_FILTERS } from '#shared/helpers/catalogue_filters'
 import { CATALOGUE_CEILING_MAX, type ProductDirectoryFilters } from '#shared/types/product'
+import { MOQ_FACET_FIELD, PRICE_FACET_FIELD } from '#shared/types/search'
 import { installFakeEngine, type FakeEngineHandle } from '#tests/utils/fake_search_engine'
 import { useDatabase } from '#tests/utils/setup'
 
@@ -125,7 +126,7 @@ test.group('Catalogue — plafonds libres (valeurs démesurées)', (group) => {
         categoryId: '99999999999',
         certificationIds: ['99999999999'],
         attributeValueIds: '99999999999',
-        markingTechniqueIds: '99999999999',
+        attributeFlagIds: '99999999999',
       })
       .withInertia()
 
@@ -192,12 +193,19 @@ test.group('Catalogue — plafonds libres (recherche)', (group) => {
     )
   })
 
-  test('les compteurs de facettes sont cadrés par les plafonds', async ({ assert }) => {
-    const facets = await app.container.make(CatalogueNumericFacetService)
+  test('les compteurs sont cadrés par les plafonds, sauf celui de la facette comptée', async ({
+    assert,
+  }) => {
+    const facets = await app.container.make(CatalogueFacetCountService)
 
     await facets.forCatalogue({ ...EMPTY_CATALOGUE_FILTERS, search: 'crayon', priceMax: 2 })
 
-    assert.equal(handle.engine.facetRequests[0].filter.priceMax, 2)
-    assert.isNull(handle.engine.facetRequests[0].filter.moqMax)
+    const requestOf = (field: string) =>
+      handle.engine.facetRequests.find((request) => request.facets.includes(field))!
+    // Quantité minimum : comptée sous le plafond de prix.
+    assert.equal(requestOf(MOQ_FACET_FIELD).filter?.priceMax, 2)
+    assert.isNull(requestOf(MOQ_FACET_FIELD).filter?.moqMax)
+    // Prix : compté sans son propre plafond, ses tranches gardent un compteur.
+    assert.isNull(requestOf(PRICE_FACET_FIELD).filter?.priceMax)
   })
 })

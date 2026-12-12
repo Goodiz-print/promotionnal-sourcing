@@ -4,7 +4,6 @@
     "subtitle": "Sök och filtrera reklamprodukter från europeiska leverantörer.",
     "category": "Kategori",
     "allCategories": "Alla kategorier",
-    "madeInEurope": "Tillverkad i Europa",
     "resultsCount": "{count, plural, =0 {Inga produkter} one {# produkt} other {# produkter}}",
     "empty": "Ingen produkt matchar din sökning.",
     "searchUnavailable": "Sökningen är tillfälligt otillgänglig. Försök igen om en stund eller bläddra bland kategorierna.",
@@ -34,7 +33,9 @@
       "currency": "€"
     },
     "moq": {
-      "title": "Minsta antal"
+      "title": "Minsta antal",
+      "any": "Alla kvantiteter",
+      "atMost": "≤ {max}"
     },
     "certifications": {
       "title": "Efterlevnadsmärkningar",
@@ -62,9 +63,6 @@
     },
     "filtersButton": "{count, plural, =0 {Filter} other {Filter (#)}}",
     "closeFilters": "Stäng filtren",
-    "marking": {
-      "title": "Märkningstekniker"
-    },
     "supplier": {
       "title": "Leverantör",
       "search": "Sök leverantör",

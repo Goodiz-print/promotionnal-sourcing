@@ -1,112 +1,71 @@
 import { test } from '@japa/runner'
 import app from '@adonisjs/core/services/app'
-import db from '@adonisjs/lucid/services/db'
 import Category from '#models/category'
 import CatalogueFacetBarService from '#services/catalogue_facet_bar_service'
-import { facetField } from '#shared/types/search'
-import { installFakeEngine, type FakeEngineHandle } from '#tests/utils/fake_search_engine'
 import { useDatabase } from '#tests/utils/setup'
 
 /**
- * Barre de filtres dépendante de la catégorie (2e PR du modèle produit) :
- * fusion des compteurs (distributions de facettes) avec les attributs résolus.
+ * Attributs filtrables de la barre du catalogue, sans compteur : ceux de la
+ * catégorie (propres + hérités) et les attributs communs (couleur, matière).
  */
 async function categoryIdBySlug(slug: string): Promise<number> {
   const category = await Category.findByOrFail('slug', slug)
   return category.id
 }
 
-async function valueId(attributeSlug: string, valueSlug: string): Promise<number> {
-  const row = await db
-    .from('attribute_values')
-    .join('attributes', 'attributes.id', 'attribute_values.attribute_id')
-    .where('attributes.slug', attributeSlug)
-    .where('attribute_values.slug', valueSlug)
-    .select('attribute_values.id')
-    .firstOrFail()
-  return row.id
-}
-
 test.group('Barre de filtres par catégorie', (group) => {
   useDatabase(group, { seed: 'full' })
-
-  let handle: FakeEngineHandle
-  group.each.setup(() => {
-    handle = installFakeEngine(true)
-    return () => handle.restore()
-  })
 
   async function service() {
     return app.container.make(CatalogueFacetBarService)
   }
 
-  test('sans catégorie : barre vide, aucun appel au moteur', async ({ assert }) => {
-    const svc = await service()
-    const bar = await svc.forCategory(null)
-
-    assert.deepEqual(bar, { attributes: [], hasCounts: false })
-    assert.lengthOf(handle.engine.facetRequests, 0)
-  })
-
-  test('résout les attributs filtrables (propres + hérités) et demande leurs facettes', async ({
+  test('sans catégorie : aucun attribut de catégorie, les attributs communs restent', async ({
     assert,
   }) => {
+    const svc = await service()
+    const bar = await svc.attributes(null)
+
+    assert.deepEqual(bar.category, [])
+    assert.deepEqual(
+      bar.common.map((attribute) => attribute.slug),
+      ['color', 'color-shade', 'material']
+    )
+  })
+
+  test('attributs communs : nom traduit, mode de filtre, valeurs dans l’ordre du référentiel', async ({
+    assert,
+  }) => {
+    const svc = await service()
+    const { common } = await svc.attributes(null, 'fr')
+
+    const color = common.find((attribute) => attribute.slug === 'color')!
+    assert.equal(color.name, 'Couleur')
+    assert.equal(color.filterMode, 'any')
+    assert.isTrue(color.isDefaultVisible)
+    assert.deepEqual(color.ranges, [])
+    assert.isAbove(color.values.length, 3)
+    assert.deepEqual(
+      color.values.map((value) => value.position),
+      color.values.map((value) => value.position).toSorted((a, b) => a - b)
+    )
+    // Chaque nuance pointe vers une famille proposée par l'attribut couleur.
+    const shades = common.find((attribute) => attribute.slug === 'color-shade')!
+    const familyIds = color.values.map((value) => value.id)
+    assert.isAbove(shades.values.length, 0)
+    assert.isTrue(shades.values.every((shade) => familyIds.includes(shade.parentValueId!)))
+  })
+
+  test('avec catégorie : attributs filtrables propres et hérités', async ({ assert }) => {
     const categoryId = await categoryIdBySlug('casquettes-chapeaux-casquettes')
 
     const svc = await service()
-    const bar = await svc.forCategory(categoryId)
+    const bar = await svc.attributes(categoryId)
 
-    const slugs = bar.attributes.map((attribute) => attribute.slug)
+    const slugs = bar.category.map((attribute) => attribute.slug)
     // Hérités de l'ancêtre « casquettes-chapeaux » (color, material, color-shade)
     // + propres à la sous-catégorie (cap-*).
     assert.includeMembers(slugs, ['color', 'material', 'color-shade', 'cap-panels'])
-    // Les champs de facette demandés au moteur suivent les slugs résolus.
-    const [request] = handle.engine.facetRequests
-    assert.equal(request.filter.categoryId, categoryId)
-    assert.sameMembers(request.facets, slugs.map(facetField))
-  })
-
-  test('fusionne les compteurs de la distribution dans les valeurs', async ({ assert }) => {
-    const categoryId = await categoryIdBySlug('casquettes-chapeaux-casquettes')
-    const blueId = await valueId('color', 'blue')
-    const redId = await valueId('color', 'red')
-    handle.engine.distribution = {
-      [facetField('color')]: { [String(blueId)]: 4 },
-    }
-
-    const svc = await service()
-    const bar = await svc.forCategory(categoryId)
-
-    assert.isTrue(bar.hasCounts)
-    const color = bar.attributes.find((attribute) => attribute.slug === 'color')!
-    assert.equal(color.values.find((value) => value.id === blueId)!.count, 4)
-    // Une valeur absente de la distribution est à 0 (masquée côté UI).
-    assert.equal(color.values.find((value) => value.id === redId)!.count, 0)
-  })
-
-  test('moteur inerte : attributs renvoyés sans compteur (count null)', async ({ assert }) => {
-    handle.restore()
-    handle = installFakeEngine(false)
-    const categoryId = await categoryIdBySlug('casquettes-chapeaux-casquettes')
-
-    const svc = await service()
-    const bar = await svc.forCategory(categoryId)
-
-    assert.isFalse(bar.hasCounts)
-    assert.isAbove(bar.attributes.length, 0)
-    const color = bar.attributes.find((attribute) => attribute.slug === 'color')!
-    assert.isTrue(color.values.every((value) => value.count === null))
-    assert.lengthOf(handle.engine.facetRequests, 0)
-  })
-
-  test('moteur injoignable : repli sans compteur, pas d’échec', async ({ assert }) => {
-    const categoryId = await categoryIdBySlug('casquettes-chapeaux-casquettes')
-    handle.engine.distribution = new Error('meili down')
-
-    const svc = await service()
-    const bar = await svc.forCategory(categoryId)
-
-    assert.isFalse(bar.hasCounts)
-    assert.isAbove(bar.attributes.length, 0)
+    assert.lengthOf(bar.common, 3)
   })
 })

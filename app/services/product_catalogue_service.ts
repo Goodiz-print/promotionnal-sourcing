@@ -1,16 +1,15 @@
-import { DateTime } from 'luxon'
 import { inject } from '@adonisjs/core'
 import Product from '#models/product'
 import Category from '#models/category'
 import Attribute from '#models/attribute'
 import type { ModelPaginatorContract } from '@adonisjs/lucid/types/model'
 import ReferenceDataService from '#services/reference_data_service'
-import { applyProductCeilings, applyProductRangeFilters } from '#services/product_range_filters'
+import CatalogueFilterService from '#services/catalogue_filter_service'
+import { applyProductFilter } from '#services/product_filter_query'
 import { freezeSharedModel } from '#shared/helpers/reference_data'
 import { orderCategoriesAsTree } from '#shared/helpers/category_tree'
-import { pickCeilings } from '#shared/helpers/catalogue_filters'
-import { NEW_PRODUCT_WINDOW_DAYS, type ProductDirectoryFilters } from '#shared/types/product'
-import type { ProductSearchSort } from '#shared/types/search'
+import type { ProductDirectoryFilters } from '#shared/types/product'
+import type { ProductSearchFilter, ProductSearchSort } from '#shared/types/search'
 
 interface ListOptions extends ProductDirectoryFilters {
   page: number
@@ -41,19 +40,20 @@ const BROWSE_ORDER: Record<ProductSearchSort, string | null> = {
  */
 @inject()
 export default class ProductCatalogueService {
-  constructor(private referenceData: ReferenceDataService) {}
+  constructor(
+    private referenceData: ReferenceDataService,
+    private catalogueFilters: CatalogueFilterService
+  ) {}
 
   /**
-   * Liste paginée + filtrable :
-   * - navigation sans terme de recherche (la recherche par terme est servie par
-   *   `ProductSearchService`, ADR 0002) ;
-   * - filtre catégorie et made-in-Europe ;
-   * - facettes attributs en **ET fiable** (un `whereHas` par valeur → chaque
-   *   contrainte est combinée en `AND`, cf. `docs/catalogue.md`).
+   * Liste paginée + filtrable : navigation sans terme de recherche (la recherche
+   * par terme est servie par `ProductSearchService`, ADR 0002). OU dans un
+   * filtre, ET entre filtres (ADR 0009, `docs/catalogue-filters.md`).
    */
-  list(options: ListOptions): Promise<ModelPaginatorContract<Product>> {
+  async list(options: ListOptions): Promise<ModelPaginatorContract<Product>> {
     const { page, perPage } = options
-    const query = this.filtered(options).preload('translations')
+    const filter = await this.catalogueFilters.engineFilter(options)
+    const query = this.filtered(filter).preload('translations')
 
     const order = BROWSE_ORDER[options.sort ?? 'relevance']
     if (order) query.orderByRaw(order)
@@ -68,7 +68,8 @@ export default class ProductCatalogueService {
    */
   async matching(filters: ProductDirectoryFilters, productIds: number[]): Promise<Product[]> {
     if (productIds.length === 0) return []
-    return this.filtered(filters).whereIn('products.id', productIds).preload('translations')
+    const filter = await this.catalogueFilters.engineFilter(filters)
+    return this.filtered(filter).whereIn('products.id', productIds).preload('translations')
   }
 
   /**
@@ -80,76 +81,16 @@ export default class ProductCatalogueService {
     return this.visibleForRfq().whereIn('products.id', productIds).preload('translations')
   }
 
-  /** Requête des produits visibles respectant les filtres de navigation (ET fiable). */
-  private filtered(filters: ProductDirectoryFilters) {
-    const {
-      categoryId,
-      madeInEurope,
-      attributeValueIds,
-      certificationIds,
-      markingTechniqueIds,
-      supplierIds,
-      originZones,
-      stockStatuses,
-      priceBuckets,
-      moqBuckets,
-      attributeRanges,
-      newOnly,
-      ecoOnly,
-    } = filters
-
-    // Nouveautés (écart 5) : début de la fenêtre récente.
-    const newThreshold = newOnly
-      ? DateTime.now().minus({ days: NEW_PRODUCT_WINDOW_DAYS }).startOf('day')
-      : null
-
-    return (
-      Product.query()
-        .withScopes((scopes) => scopes.publiclyVisible())
-        .if(categoryId, (q) => q.where('categoryId', categoryId!))
-        .if(madeInEurope, (q) => q.where('madeInEurope', true))
-        .if(attributeValueIds.length > 0, (q) => {
-          for (const valueId of attributeValueIds) {
-            q.whereHas('attributeValues', (av) => av.where('attribute_values.id', valueId))
-          }
-        })
-        // Labels de conformité (écart 4, ÉTAPE 6) : ET fiable, un `whereHas` par
-        // label → chaque contrainte combinée en AND (le produit porte *tous* les
-        // labels cochés). Mêmes résultats que le filtre du moteur.
-        .if(certificationIds.length > 0, (q) => {
-          for (const certificationId of certificationIds) {
-            q.whereHas('certifications', (c) => c.where('certifications.id', certificationId))
-          }
-        })
-        // Techniques de marquage : ET fiable, un `whereHas` par technique cochée.
-        .if(markingTechniqueIds.length > 0, (q) =>
-          markingTechniqueIds.forEach((techniqueId) =>
-            q.whereHas('markingPositions', (positions) =>
-              positions.whereHas('techniques', (rows) =>
-                rows.where('marking_technique_id', techniqueId)
-              )
-            )
-          )
-        )
-        // Fournisseurs : OU entre les fiches cochées.
-        .if(supplierIds.length > 0, (q) => q.whereIn('supplierId', supplierIds))
-        // Provenance à 3 états (écart 9) : OU entre les zones cochées.
-        .if(originZones.length > 0, (q) => q.whereIn('originZone', originZones))
-        // Statut de stock (plan L98) : OU entre les statuts cochés ; colonne dérivée
-        // agrégée au niveau produit. Mêmes résultats que le filtre du moteur.
-        .if(stockStatuses.length > 0, (q) => q.whereIn('stockStatus', stockStatuses))
-        // Tranches numériques (plan L125) : prix, MOQ et attributs EAV, `[min, max[`.
-        // Mêmes résultats que le filtre du moteur (`applyProductRangeFilters`).
-        .if(priceBuckets.length > 0 || moqBuckets.length > 0 || attributeRanges.length > 0, (q) =>
-          applyProductRangeFilters(q, { priceBuckets, moqBuckets, attributeRanges })
-        )
-        // Nouveautés (écart 5).
-        .if(newThreshold, (q) => q.where('releasedAt', '>=', newThreshold!.toSQLDate()!))
-        // Éco-responsable (écart 4) : filtre dérivé booléen.
-        .if(ecoOnly, (q) => q.where('isEco', true))
-        // Plafonds libres (prix, MOQ, délai), bornes incluses.
-        .if(true, (q) => applyProductCeilings(q, pickCeilings(filters)))
-    )
+  /**
+   * Requête des produits visibles respectant le filtre résolu
+   * (`CatalogueFilterService.engineFilter`), rendu par le constructeur de requête
+   * partagé avec la recherche (`applyProductFilter`). Synchrone : une requête
+   * Lucid rendue par une fonction `async` serait exécutée par le `await`.
+   */
+  private filtered(filter: ProductSearchFilter) {
+    const query = Product.query().withScopes((scopes) => scopes.publiclyVisible())
+    applyProductFilter(query, filter)
+    return query
   }
 
   /**

@@ -11,6 +11,7 @@ import {
   MAX_ENTITY_ID,
   MAX_FILTER_IDS,
   parseCeiling,
+  parseOriginZones,
   toCeiling,
 } from '#shared/helpers/product_search_params'
 import { CATALOGUE_CEILING_MAX, PRICE_BUCKETS } from '#shared/types/product'
@@ -86,18 +87,17 @@ test.group('Paramètres du catalogue — lecture tolérante', () => {
     assert.deepEqual(parseProductDirectoryFilters({}), {
       search: null,
       categoryId: null,
-      madeInEurope: false,
       attributeValueIds: [],
+      attributeFlagIds: [],
       certificationIds: [],
-      markingTechniqueIds: [],
       supplierIds: [],
       originZones: [],
       stockStatuses: [],
       priceBuckets: [],
-      moqBuckets: [],
       attributeRanges: [],
       newOnly: false,
       ecoOnly: false,
+      priceFrom: null,
       priceMax: null,
       moqMax: null,
       leadTimeMax: null,
@@ -117,18 +117,17 @@ test.group('Paramètres du catalogue — lecture tolérante', () => {
     const filters = parseProductDirectoryFilters({
       search: ' gourde ',
       categoryId: '4',
-      madeInEurope: 'true',
       attributeValueIds: ['5', 'zzz'],
+      attributeFlagIds: ['8', '9', 'x'],
       certificationIds: '2',
-      markingTechniqueIds: ['8', '9'],
       supplierIds: ['4', 'abc', '-2', '6'],
       originZones: ['france', 'lune'],
       stockStatuses: 'in_stock',
       priceBuckets: ['0'],
-      moqBuckets: ['1'],
       attributeRanges: 'grammage:400:',
       newOnly: 'true',
       ecoOnly: 'yes',
+      priceFrom: '0.5',
       priceMax: '2.5',
       moqMax: '50.9',
       leadTimeMax: 'bientôt',
@@ -136,22 +135,48 @@ test.group('Paramètres du catalogue — lecture tolérante', () => {
 
     assert.equal(filters.search, 'gourde')
     assert.equal(filters.categoryId, 4)
-    assert.isTrue(filters.madeInEurope)
     assert.deepEqual(filters.attributeValueIds, [5])
     assert.deepEqual(filters.certificationIds, [2])
-    assert.deepEqual(filters.markingTechniqueIds, [8, 9])
+    assert.deepEqual(filters.attributeFlagIds, [8, 9])
     // Fournisseurs : seuls les identifiants entiers positifs sont gardés.
     assert.deepEqual(filters.supplierIds, [4, 6])
     assert.deepEqual(filters.originZones, ['france'])
     assert.deepEqual(filters.stockStatuses, ['in_stock'])
     assert.deepEqual(filters.priceBuckets, [0])
-    assert.deepEqual(filters.moqBuckets, [1])
     assert.deepEqual(filters.attributeRanges, [{ slug: 'grammage', minValue: 400, maxValue: null }])
     assert.isTrue(filters.newOnly)
     assert.isFalse(filters.ecoOnly)
+    assert.equal(filters.priceFrom, 0.5)
     assert.equal(filters.priceMax, 2.5)
     assert.equal(filters.moqMax, 50)
     assert.isNull(filters.leadTimeMax)
+  })
+
+  test('provenance : un ancien lien `madeInEurope` est lu comme la zone Europe', ({ assert }) => {
+    assert.deepEqual(parseOriginZones({}), [])
+    assert.deepEqual(parseOriginZones({ madeInEurope: '1' }), ['europe'])
+    assert.deepEqual(parseOriginZones({ madeInEurope: 'true' }), ['europe'])
+    assert.deepEqual(parseOriginZones({ madeInEurope: '0' }), [])
+    assert.deepEqual(parseOriginZones({ madeInEurope: 'false', originZones: 'other' }), ['other'])
+    // Jamais de doublon quand la zone est déjà cochée.
+    assert.deepEqual(parseOriginZones({ madeInEurope: '1', originZones: ['france', 'europe'] }), [
+      'france',
+      'europe',
+    ])
+    assert.deepEqual(parseProductDirectoryFilters({ madeInEurope: '1' }).originZones, ['europe'])
+  })
+
+  test('filtres retirés (techniques de marquage, tranches de quantité) : ignorés', ({ assert }) => {
+    assert.deepEqual(
+      parseProductDirectoryFilters({ markingTechniqueIds: ['8'], moqBuckets: ['1'] }),
+      parseProductDirectoryFilters({})
+    )
+  })
+
+  test('prix minimum : nombre strictement positif, sinon ignoré', ({ assert }) => {
+    assert.equal(parseProductDirectoryFilters({ priceFrom: '1.5' }).priceFrom, 1.5)
+    assert.isNull(parseProductDirectoryFilters({ priceFrom: '0' }).priceFrom)
+    assert.isNull(parseProductDirectoryFilters({ priceFrom: 'cher' }).priceFrom)
   })
 
   test('plafond libre : nombre strictement positif, sinon ignoré', ({ assert }) => {

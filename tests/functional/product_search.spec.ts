@@ -7,9 +7,6 @@ import Category from '#models/category'
 import Product from '#models/product'
 import Supplier from '#models/supplier'
 import { UserFactory } from '#database/factories/user_factory'
-import { MarkingTechniqueFactory } from '#database/factories/marking_technique_factory'
-import { ProductMarkingPositionFactory } from '#database/factories/product_marking_position_factory'
-import { ProductMarkingPositionTechniqueFactory } from '#database/factories/product_marking_position_technique_factory'
 import ModerationService from '#services/moderation_service'
 import ProductSearchService from '#services/product_search_service'
 import { installFakeEngine, type FakeEngineHandle } from '#tests/utils/fake_search_engine'
@@ -24,15 +21,14 @@ import { useDatabase } from '#tests/utils/setup'
 const OPTIONS = {
   search: 'crayon',
   categoryId: null,
-  madeInEurope: false,
+  attributeFlagIds: [],
   attributeValueIds: [],
   certificationIds: [],
-  markingTechniqueIds: [],
   supplierIds: [],
   originZones: [],
   stockStatuses: [],
   priceBuckets: [],
-  moqBuckets: [],
+  priceFrom: null,
   attributeRanges: [],
   newOnly: false,
   ecoOnly: false,
@@ -91,7 +87,7 @@ test.group('Recherche — rechargement depuis PostgreSQL', (group) => {
       ...OPTIONS,
       search: '  crayon  ',
       categoryId: crayon.id,
-      madeInEurope: true,
+      originZones: ['europe'],
       attributeValueIds: [blue.id],
       page: 2,
       perPage: 5,
@@ -104,22 +100,25 @@ test.group('Recherche — rechargement depuis PostgreSQL', (group) => {
       semanticRatio: 0,
       rankingScoreThreshold: searchConfig.rankingScoreThreshold,
       filter: {
-        categoryId: crayon.id,
-        madeInEurope: true,
-        attributeValueIds: [blue.id],
+        // Filtre résolu par la traduction unique : la catégorie (sans enfant
+        // ici), la couleur en un groupe, l'Europe qui inclut la France.
+        categoryIds: [crayon.id],
+        attributeGroups: [],
+        color: { familyIds: [blue.id], shadeIds: [] },
+        attributeValueIds: [],
+        attributeFlags: [],
+        attributeRanges: [],
         certificationIds: [],
-        markingTechniqueIds: [],
         supplierIds: [],
-        originZones: [],
+        originZones: ['europe', 'france'],
         stockStatuses: [],
         priceRanges: [],
-        moqRanges: [],
-        attributeRanges: [],
-        releasedAfter: null,
-        isEco: false,
+        priceFrom: null,
         priceMax: null,
         moqMax: null,
         leadTimeMax: null,
+        releasedAfter: null,
+        isEco: false,
       },
       page: 2,
       perPage: 5,
@@ -133,29 +132,6 @@ test.group('Recherche — rechargement depuis PostgreSQL', (group) => {
     await search.search({ ...OPTIONS, sort: 'price_asc' })
 
     assert.equal(handle.engine.requests[0].sort, 'price_asc')
-  })
-
-  test('techniques de marquage : filtre du moteur, puis revérifié sur la base', async ({
-    assert,
-  }) => {
-    const [marked, plain] = await ids('crayon-hb-rouge', 'crayon-hb-bleu')
-    const technique = await MarkingTechniqueFactory.create()
-    const position = await ProductMarkingPositionFactory.merge({ productId: marked }).create()
-    await ProductMarkingPositionTechniqueFactory.merge({
-      markingPositionId: position.id,
-      markingTechniqueId: technique.id,
-    }).create()
-    // Le moteur renvoie aussi un produit qui ne propose pas (ou plus) la technique.
-    handle.engine.hits = { ids: [marked, plain], total: 2 }
-
-    const search = await service()
-    const page = await search.search({ ...OPTIONS, markingTechniqueIds: [technique.id] })
-
-    assert.deepEqual(handle.engine.requests[0].filter.markingTechniqueIds, [technique.id])
-    assert.deepEqual(
-      page!.all().map((product) => product.id),
-      [marked]
-    )
   })
 
   test('fournisseurs : transmis au moteur, puis revérifiés en base', async ({ assert }) => {
@@ -461,36 +437,20 @@ test.group('Recherche — écrans', (group) => {
     assert.deepEqual(slugs.slice(0, 2), ['crayon-hb-bleu', 'crayon-hb-rouge'])
   })
 
-  test('sans terme, le filtre techniques de marquage exige toutes les techniques', async ({
+  test('l’ancien filtre techniques de marquage est ignoré : le catalogue reste entier', async ({
     client,
     assert,
   }) => {
-    const [both, one] = await ids('crayon-hb-rouge', 'crayon-hb-bleu')
-    const [laser, embroidery] = await MarkingTechniqueFactory.createMany(2)
-    const offer = async (productId: number, techniqueIds: number[]) => {
-      const position = await ProductMarkingPositionFactory.merge({ productId }).create()
-      await Promise.all(
-        techniqueIds.map((markingTechniqueId) =>
-          ProductMarkingPositionTechniqueFactory.merge({
-            markingPositionId: position.id,
-            markingTechniqueId,
-          }).create()
-        )
-      )
-    }
-    await offer(both, [laser.id, embroidery.id])
-    await offer(one, [laser.id])
-
-    const response = await client
+    const all = await client.get('/fr/products').withInertia()
+    const legacy = await client
       .get('/fr/products')
-      .qs({ markingTechniqueIds: [laser.id, embroidery.id] })
+      .qs({ markingTechniqueIds: [1, 2] })
       .withInertia()
 
-    assert.deepEqual(
-      response.inertiaProps.products.data.map((product: { id: number }) => product.id),
-      [both]
-    )
-    assert.deepEqual(response.inertiaProps.filters.markingTechniqueIds, [laser.id, embroidery.id])
+    legacy.assertStatus(200)
+    assert.equal(legacy.inertiaProps.products.meta.total, all.inertiaProps.products.meta.total)
+    assert.notProperty(legacy.inertiaProps.filters, 'markingTechniqueIds')
+    assert.notProperty(legacy.inertiaProps, 'markingFacet')
   })
 
   test('sans terme, le filtre fournisseur garde les produits des fiches cochées (OU)', async ({

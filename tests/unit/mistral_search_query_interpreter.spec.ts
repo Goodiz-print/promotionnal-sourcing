@@ -36,7 +36,6 @@ const REQUEST: SearchInterpretationRequest = {
     materials: [],
     colors: [],
     certifications: [],
-    markingTechniques: [],
     originZones: ['france', 'europe', 'other'],
   },
 }

@@ -3,6 +3,7 @@ import db from '@adonisjs/lucid/services/db'
 import searchConfig from '#config/search'
 import Product from '#models/product'
 import type MarkingTechnique from '#models/marking_technique'
+import type ProductAttribute from '#models/product_attribute'
 import SearchEngine from '#services/search/search_engine'
 import ProductOriginService from '#services/product_origin_service'
 import ProductEcoService from '#services/product_eco_service'
@@ -12,7 +13,11 @@ import { resolveTranslation } from '#shared/helpers/translations'
 import { distinctValues, embeddingNames, localizedLists } from '#shared/helpers/search_document'
 import { MATERIAL_ATTRIBUTE_SLUG } from '#shared/types/certification'
 import type { ContentLocale } from '#shared/types/i18n'
-import type { ProductSearchDocument, ProductSyncResult } from '#shared/types/search'
+import {
+  FLAG_FACET_VALUE,
+  type ProductSearchDocument,
+  type ProductSyncResult,
+} from '#shared/types/search'
 
 /** Rappel d'avancement d'une indexation : nombre de produits parcourus depuis le début. */
 export type IndexProgress = (scanned: number) => Promise<void> | void
@@ -406,32 +411,57 @@ export default class ProductIndexService {
    * - la **famille** (N1) d'une nuance (N2) est aussi émise sous le slug de la
    *   famille, dérivée du `parent_value_id` — le filtre et le compteur par
    *   famille fonctionnent même sans ligne de facette famille explicite ;
-   * - un attribut numérique porte sa **valeur brute**.
+   * - un attribut numérique porte sa **valeur brute** ;
+   * - un attribut oui / non porte `[1]` quand il vaut oui (rien pour un non ou une
+   *   valeur inconnue) : le filtre est `attributes.<slug> = 1`.
    *
    * Suppose `productAttributes` préchargés avec `attribute`, `attributeValue` et
    * `attributeValue.parent.attribute`.
    */
   static flattenedFacets(product: Product): Record<string, number[]> {
-    const bySlug = new Map<string, Set<number>>()
-    const add = (slug: string, value: number) => {
-      const set = bySlug.get(slug) ?? new Set<number>()
-      set.add(value)
-      bySlug.set(slug, set)
-    }
+    const entries = product.productAttributes.flatMap((row) =>
+      ProductIndexService.facetEntries(row)
+    )
+    const bySlug = Map.groupBy(entries, ([slug]) => slug)
+    return Object.fromEntries(
+      [...bySlug].map(([slug, values]) => [slug, [...new Set(values.map(([, value]) => value))]])
+    )
+  }
 
-    for (const row of product.productAttributes) {
-      const value = row.attributeValue
-      if (value) {
-        add(row.attribute.slug, value.id)
-        if (value.parent) add(value.parent.attribute.slug, value.parent.id)
-      } else if (row.valueNumber !== null) {
-        add(row.attribute.slug, Number(row.valueNumber))
-      }
+  /**
+   * Couples `[slug d'attribut, valeur indexée]` d'une ligne d'attribut : la
+   * valeur de liste (et sa famille, pour une nuance), le nombre, ou `1` pour un
+   * oui. Un non, un texte libre ou une ligne vide n'émettent rien.
+   */
+  private static facetEntries(row: ProductAttribute): [string, number][] {
+    const value = row.attributeValue
+    if (value) {
+      const family: [string, number][] = value.parent
+        ? [[value.parent.attribute.slug, value.parent.id]]
+        : []
+      return [[row.attribute.slug, value.id], ...family]
     }
+    if (row.valueNumber !== null) return [[row.attribute.slug, Number(row.valueNumber)]]
+    return row.valueBoolean === true ? [[row.attribute.slug, FLAG_FACET_VALUE]] : []
+  }
 
-    const facets: Record<string, number[]> = {}
-    for (const [slug, values] of bySlug) facets[slug] = [...values]
-    return facets
+  /**
+   * Une ligne d'attribut dans le texte vectorisé : « attribut : valeur », ou le
+   * seul nom de l'attribut pour un oui / non vrai. `null` : rien à citer.
+   */
+  private static facetText(row: ProductAttribute, locale: string): string | null {
+    const attribute = resolveTranslation(row.attribute.translations, locale, {
+      sourceLocale: row.attribute.sourceLocale,
+    })?.name
+    if (!attribute) return null
+    if (row.valueBoolean === true) return attribute
+    const value = row.attributeValue
+      ? resolveTranslation(row.attributeValue.translations, locale, {
+          sourceLocale: row.attributeValue.sourceLocale,
+        })?.label
+      : (row.valueString ??
+        (row.valueNumber ? `${row.valueNumber} ${row.attribute.unit ?? ''}` : null))
+    return value ? `${attribute} : ${value}`.trim() : null
   }
 
   /**
@@ -448,7 +478,8 @@ export default class ProductIndexService {
    *    score trop bas pour passer devant les voisins sémantiques, la marque doit
    *    donc aussi porter dans le vecteur (jeu de référence `kw-marque`) ;
    * 3. la catégorie, dans la même langue ;
-   * 4. les facettes « attribut : valeur » (« couleur : noir ») ;
+   * 4. les facettes « attribut : valeur » (« couleur : noir ») ; un oui / non
+   *    vrai est cité par le seul nom de son attribut (« Isotherme ») ;
    * 5. le début de la description, tronqué à `DESCRIPTION_LENGTH` caractères.
    *
    * Les mots-clés de la fiche n'y entrent **pas** : dans le vecteur, ils
@@ -463,16 +494,8 @@ export default class ProductIndexService {
     const name = resolveTranslation(product.translations, locale)
 
     const facets = product.productAttributes.flatMap((row) => {
-      const attribute = resolveTranslation(row.attribute.translations, locale, {
-        sourceLocale: row.attribute.sourceLocale,
-      })?.name
-      const value = row.attributeValue
-        ? resolveTranslation(row.attributeValue.translations, locale, {
-            sourceLocale: row.attributeValue.sourceLocale,
-          })?.label
-        : (row.valueString ??
-          (row.valueNumber ? `${row.valueNumber} ${row.attribute.unit ?? ''}` : null))
-      return attribute && value ? [`${attribute} : ${value}`.trim()] : []
+      const text = ProductIndexService.facetText(row, locale)
+      return text ? [text] : []
     })
 
     const description = name?.description?.trim().slice(0, DESCRIPTION_LENGTH)

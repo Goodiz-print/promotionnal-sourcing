@@ -6,6 +6,7 @@ import { ORIGIN_ZONES, type ProductDirectoryFilters } from '#shared/types/produc
 import { latestDecisionIsRejectedSql } from '#shared/helpers/moderation'
 import { buildFilterChips } from '#shared/helpers/search_chips'
 import { labelsById } from '#shared/helpers/reference_data'
+import { COLOR_ATTRIBUTE_SLUG } from '#shared/types/catalogue_filters'
 import type {
   LabelledFilters,
   SearchFilterChipType,
@@ -18,11 +19,11 @@ import type {
 
 /** Attributs dont les valeurs entrent dans le référentiel montré au modèle. */
 const MATERIAL_ATTRIBUTE = 'material'
-const COLOR_ATTRIBUTE = 'color'
+const COLOR_ATTRIBUTE = COLOR_ATTRIBUTE_SLUG
 
 /**
  * Libellés localisés du référentiel de recherche (catégories, valeurs d'attribut,
- * certifications, techniques de marquage) :
+ * certifications) :
  *
  * - `vocabulary` : le référentiel fermé donné au modèle qui interprète une requête ;
  * - `labels` : les libellés des entités référencées par des filtres, pour les
@@ -37,21 +38,13 @@ export default class SearchReferenceService {
   constructor(private referenceData: ReferenceDataService) {}
 
   async vocabulary(locale: string): Promise<SearchVocabulary> {
-    const [categories, materials, colors, certifications, markingTechniques] = await Promise.all([
+    const [categories, materials, colors, certifications] = await Promise.all([
       this.entries('category', locale),
       this.entries('attribute_value', locale, { attributeSlug: MATERIAL_ATTRIBUTE }),
       this.entries('attribute_value', locale, { attributeSlug: COLOR_ATTRIBUTE }),
       this.entries('certification', locale),
-      this.entries('marking_technique', locale),
     ])
-    return {
-      categories,
-      materials,
-      colors,
-      certifications,
-      markingTechniques,
-      originZones: ORIGIN_ZONES,
-    }
+    return { categories, materials, colors, certifications, originZones: ORIGIN_ZONES }
   }
 
   /**
@@ -66,11 +59,10 @@ export default class SearchReferenceService {
     extraCategoryIds: number[] = []
   ): Promise<SearchFilterLabels> {
     const categoryIds = [...(filters.categoryId ? [filters.categoryId] : []), ...extraCategoryIds]
-    const [categories, values, certifications, techniques, suppliers] = await Promise.all([
+    const [categories, values, certifications, suppliers] = await Promise.all([
       this.referenceData.categories(),
       this.referenceData.attributeValues(),
       this.referenceData.certifications(),
-      this.referenceData.markingTechniques(),
       this.supplierNames(locale, { ids: filters.supplierIds }),
     ])
     const byName = { locale, label: (row: { name: string }) => row.name }
@@ -81,7 +73,6 @@ export default class SearchReferenceService {
         label: (row) => row.label,
       }),
       certifications: labelsById(certifications, filters.certificationIds, byName),
-      markingTechniques: labelsById(techniques, filters.markingTechniqueIds, byName),
       suppliers,
     }
   }

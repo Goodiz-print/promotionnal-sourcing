@@ -20,7 +20,7 @@ Moteur de recherche hybride (mots-clés + vecteurs) des produits, décidé par l
 
 ## Document d'index (`ProductSearchDocument`)
 
-`id`, `slug`, `reference` (référence interne `PFC-000123` ; la référence du fournisseur n'est volontairement pas indexée), `categoryId`, `supplierId`, `madeInEurope`, `originCountry`, `originZone` (provenance dérivée, voir « Provenance et Nouveautés »), `releasedAt` (date de sortie en **timestamp Unix secondes**, ou `null`), `isEco` (filtre « Éco-responsable » dérivé, voir « Conformité »), `stockStatus` (statut de stock agrégé au niveau produit, dérivé, voir « Stock »), `priceMin` (palier le plus bas en **nombre**, ou `null`) et `moq` (quantité minimum de commande, voir « Tranches numériques »), `attributeValueIds` (facettes, toutes valeurs confondues), `certificationIds` (labels de conformité, voir « Certifications »), `attributes` (facettes **aplaties par slug** : `attributes.color`, `attributes.color-shade`, `attributes.material`… — voir ci-dessous), `names` et `descriptions` **par langue de contenu** (`names.fr`, `names.en`…), et `embeddingText` (le texte que Meilisearch vectorise : voir « Vectorisation »).
+`id`, `slug`, `reference` (référence interne `PFC-000123` ; la référence du fournisseur n'est volontairement pas indexée), `categoryId`, `supplierId`, `madeInEurope` (plus interrogé depuis l'incrément 3 des filtres, encore émis jusqu'à l'incrément 8), `originCountry`, `originZone` (provenance dérivée, voir « Provenance et Nouveautés »), `releasedAt` (date de sortie en **timestamp Unix secondes**, ou `null`), `isEco` (filtre « Éco-responsable » dérivé, voir « Conformité »), `stockStatus` (statut de stock agrégé au niveau produit, dérivé, voir « Stock »), `priceMin` (palier le plus bas en **nombre**, ou `null`) et `moq` (quantité minimum de commande, voir « Tranches numériques »), `attributeValueIds` (facettes, toutes valeurs confondues), `certificationIds` (labels de conformité, voir « Certifications »), `attributes` (facettes **aplaties par slug** : `attributes.color`, `attributes.color-shade`, `attributes.material`… — voir ci-dessous), `names` et `descriptions` **par langue de contenu** (`names.fr`, `names.en`…), et `embeddingText` (le texte que Meilisearch vectorise : voir « Vectorisation »).
 
 Réglages (`productIndexSettings`) : attributs cherchables `names`, `descriptions`, `reference` — un seul attribut par famille couvre toutes les langues, **ajouter une langue ne change aucun réglage** (les 32 langues de contenu sont actives, #97 ; la recherche reste multilingue sur toutes les sous-clés, la locale de l'utilisateur n'entre pas dans la requête) ; attributs filtrables `categoryId`, `supplierId`, `madeInEurope`, `originCountry`, `originZone`, `releasedAt`, `isEco`, `stockStatus`, `priceMin`, `moq`, `attributeValueIds`, `certificationIds`, **plus le motif `attributes.*`**, déclaré une fois en fin de liste (`ATTRIBUTE_FACETS_RULE` : réglage granulaire Meilisearch ≥ 1.14, `filter.equality` pour `=` / `IN` et les distributions, `filter.comparison` pour les tranches numériques, `facetSearch` coupé) — tout attribut, présent ou à venir, est filtrable sans réappliquer les réglages ni réindexer (ADR 0009) ; `faceting.maxValuesPerFacet` relevé à `1000` (comptage exact des buckets prix/MOQ transverses) ; embedder `default` (voir « Vectorisation »), retiré des réglages quand il est coupé. Les réglages sont réappliqués au premier envoi d'un processus, à chaque `search:reindex`, à la fin de chaque déploiement (`node ace search:sync-settings`, sans réindexation ; à lancer aussi à la main après un changement de réglage), et quand un nom ou un synonyme du référentiel change (`SearchSyncService.queueSettings()`). Un changement de `category_attributes.is_filter` ne les touche plus : `is_filter` décide seulement des facettes affichées et demandées au moteur.
 
@@ -59,18 +59,19 @@ dès qu'un document le porte. `SearchEngine.facetDistribution({ query, filter, f
 renvoie alors les **distributions de facettes** (compteurs par valeur) de
 Meilisearch (`search` avec `facets` et `limit: 0`).
 
-`CatalogueFacetBarService.forCategory(categoryId, locale, { search, madeInEurope })`
-assemble la **barre de filtres dépendante de la catégorie** : les attributs
-filtrables résolus par `CatalogueFacetsService.resolveFilters` (propres +
-hérités des ancêtres) enrichis des compteurs. Sans catégorie, la barre
-d'attributs est vide ; moteur de recherche inerte ou injoignable, les attributs
-sont renvoyés sans compteur (`hasCounts: false`, `count: null`). La distribution
-est cadrée par la catégorie (+ terme de recherche et made-in-Europe), **sans**
-les valeurs déjà cochées — un attribut déjà filtré garde ainsi des compteurs non
-nuls sur ses autres valeurs.
+`CatalogueFacetBarService.attributes(categoryId, locale)` rend les attributs
+filtrables de la barre, **sans compteur** : ceux de la catégorie
+(`CatalogueFacetsService.resolveFilters`, propres + hérités des ancêtres ; vide
+sans catégorie) et les attributs communs (couleur, nuances, matière). Les
+compteurs viennent de `CatalogueFacetCountService` (un appel groupé au moteur,
+plus un appel par facette en OU filtrée, comptée sans sa propre sélection) et
+sont fusionnés par `attributeFacetBar` ; moteur inerte ou injoignable, les
+attributs sont renvoyés sans compteur (`hasCounts: false`, `count: null`). Voir
+« Moteur (incrément 3) » dans [`catalogue-filters.md`](catalogue-filters.md).
 
-Cette PR **n'ajoute pas** de comportement de filtrage : le ET multi-critères
-(dont couleur N1/N2) fonctionne déjà via `attributeValueIds` (ci-dessus). Le
+Depuis l'incrément 3 des filtres, les valeurs cochées sont filtrées sur
+`attributes.<slug>` : **OU** entre les valeurs d'un même attribut (`IN`), **ET**
+entre attributs, familles et nuances de couleur en un seul groupe. Le
 **backfill** est `node ace search:reindex` (réapplique les réglages — dont les
 `attributes.<slug>` filtrables dérivés de la base — et réécrit tous les
 documents avec leur objet `attributes`). Frontend : `inertia/pages/products/index.vue`,
@@ -91,12 +92,15 @@ Deux facettes de fiche s'ajoutent aux réglages `filterableAttributes` :
   (backfill) au passage d'indexation** (`ProductIndexService.documentsFor` recale
   `origin_zone` sur la dérivation courante — idempotent, n'écrit que les lignes
   qui changent). Les zones cochées se combinent en **OU** dans le filtre
-  (`(originZone = 'france' OR originZone = 'europe')`), groupées pour rester en ET
-  avec les autres critères.
+  (`originZone IN ['europe', 'france']`), en ET avec les autres critères ; la
+  case « Europe » inclut la France (`expandOriginZones`). L'ancienne case
+  « Fabriqué en Europe » (`madeInEurope`) est retirée : un ancien lien est lu
+  comme la zone « Europe ».
 - **`releasedAt`** (filtre « Nouveautés », écart 5) : date de sortie en timestamp
   Unix (secondes). Le filtre est un intervalle `releasedAt >= <seuil>`, le seuil
-  étant « il y a `NEW_PRODUCT_WINDOW_DAYS` jours » (90). `null` = pas de date,
-  jamais une nouveauté.
+  étant « il y a N mois » (`config/catalogue.ts`, 6 par défaut,
+  `CATALOGUE_NEW_PRODUCT_MONTHS` ; calculé par `new_product_window.ts`). `null` =
+  pas de date, jamais une nouveauté.
 
 Côté catalogue, ces deux filtres transitent par `ProductDirectoryFilters`
 (`originZones: OriginZone[]`, `newOnly: boolean`) : avec terme de recherche ils
@@ -211,13 +215,17 @@ facettes **transverses** reste exact au-delà de 100 valeurs distinctes.
 
 Trois sortes de tranches, toutes en `[min, max[` :
 
-- **Prix** et **MOQ** : facettes **transverses** à **buckets** (liste fermée
-  **partagée** `PRICE_BUCKETS` / `MOQ_BUCKETS` dans `shared/types/product.ts` —
-  pas en base, pas via `category_attribute_ranges`). Disponibles **sans catégorie
-  sélectionnée**, avec compteurs calculés par `CatalogueNumericFacetService`
-  (`facetDistribution` sur `priceMin` / `moq`, agrégée par bucket) ; `hasCounts:
-false` si le moteur est indisponible. Le libellé n'est jamais stocké : rendu
-  côté UI depuis les bornes + unité/devise + locale.
+- **Prix** : facette **transverse** à **buckets** (liste fermée **partagée**
+  `PRICE_BUCKETS` dans `shared/types/product.ts` : `< 1 · 1-3 · 3-5 · 5-10 ·
+10-25 · > 25 €` — pas en base, pas via `category_attribute_ranges`).
+  Disponible **sans catégorie sélectionnée**, avec compteurs mis en forme par
+  `numericFacets` (`shared/helpers/catalogue_facet_counts.ts`) à partir de la
+  distribution de `priceMin` obtenue par `CatalogueFacetCountService` ;
+  `hasCounts: false` si le moteur est indisponible. Le libellé n'est jamais
+  stocké : rendu côté UI depuis les bornes + unité/devise + locale.
+- **Quantité minimum** : plus de tranches ; un plafond `moqMax`, proposé à
+  l'écran par les seuils `MOQ_THRESHOLDS` (« ≤ 25 », « ≤ 50 »…), chacun avec le
+  nombre de produits commandables à cette quantité.
 - **Attributs EAV** : les tranches de `category_attribute_ranges` (dépendantes de
   la catégorie), déjà **comptées** dans la barre de facettes, sont désormais
   **filtrables** sur `attributes.<slug>` (champ tableau ; sur un attribut numérique
@@ -226,8 +234,9 @@ false` si le moteur est indisponible. Le libellé n'est jamais stocké : rendu
 Le filtre (`buildProductFilter`) construit une clause `(field >= min AND field <
 max)` par tranche, combine les tranches d'un même champ en **OU** (groupées) et le
 tout en **ET** avec les autres critères. Côté `ProductDirectoryFilters` :
-`priceBuckets` / `moqBuckets` (index dans la liste fermée partagée — le serveur ne
-fait jamais confiance à la query string pour les bornes) et `attributeRanges`
+`priceBuckets` (index dans la liste fermée partagée — le serveur ne fait jamais
+confiance à la query string pour les bornes ; les tranches de quantité
+`moqBuckets` sont retirées, remplacées par le plafond `moqMax`) et `attributeRanges`
 (`{ slug, minValue, maxValue }`, encodé `slug:min:max` en query). Avec terme de
 recherche, ces tranches passent au moteur **et** sont revérifiées sur PostgreSQL
 au rechargement (`ProductSearchService.reload`) ; sans terme,
@@ -341,9 +350,9 @@ L'écran `/:locale/admin/search` (droit `search.manage`, admin seul) remplace le
 
 `ProductSearchService` (`app/services/product_search_service.ts`) :
 
-1. **Moteur** (`SearchEngine#search`) : `q`, filtres exacts `categoryId = … AND madeInEurope = true AND attributeValueIds = 3 AND attributeValueIds = 7` (une clause par valeur de facette : le ET), pagination `page` / `hitsPerPage`, et `hybrid: { embedder, semanticRatio }` quand l'embedder est actif et le ratio non nul — **Meilisearch vectorise `q`**. Renvoie des identifiants ordonnés et le total.
+1. **Moteur** (`SearchEngine#search`) : `q`, filtre résolu par `toEngineFilter` puis rendu par `buildProductFilter` (`categoryId IN […] AND attributes.material IN [3, 7] AND …` : OU dans un filtre, ET entre filtres, cf. `catalogue-filters.md`), pagination `page` / `hitsPerPage`, et `hybrid: { embedder, semanticRatio }` quand l'embedder est actif et le ratio non nul — **Meilisearch vectorise `q`**. Renvoie des identifiants ordonnés et le total.
 2. **Repli par mots-clés** : si la requête sémantique échoue (API d'embeddings indisponible ou limitée en débit), elle est rejouée avec `semanticRatio` 0 ; la recherche ne tombe jamais à cause de l'IA. Moteur injoignable même en mots-clés : `null`, l'écran affiche « recherche indisponible » (pas de repli PostgreSQL pour un terme, ADR 0002 décision 13).
-3. **Rechargement depuis PostgreSQL**, dans l'ordre du moteur : seuls les produits visibles (mêmes scopes que la fiche publique) sont gardés et **les facettes demandées sont revérifiées** — le ET est garanti deux fois. Un produit retiré depuis la dernière synchronisation n'apparaît jamais ; la page peut alors compter moins que `perPage`.
+3. **Rechargement depuis PostgreSQL**, dans l'ordre du moteur : seuls les produits visibles (mêmes scopes que la fiche publique) sont gardés et **le même filtre résolu est revérifié** (`applyProductFilter`) — il est garanti deux fois. Un produit retiré depuis la dernière synchronisation n'apparaît jamais ; la page peut alors compter moins que `perPage`.
 
 Branchement :
 
@@ -447,7 +456,7 @@ La recherche de produits se fait depuis **une seule barre**, présente dans la b
 - **Scores sémantiques recalés** : les scores bruts du modèle `huggingface` par défaut tombent tous entre 0,85 et 0,91, fiche pertinente ou non. Laissés tels quels, n'importe quel voisin sémantique passait devant une correspondance exacte par mots-clés sur un champ secondaire (marque, SKU) ou avec une faute de frappe, et le seuil de pertinence n'écartait rien. Le réglage `distribution` de l'embedder (`HUGGINGFACE_SCORE_DISTRIBUTION`, moyenne 0,88, écart-type 0,06) les ramène autour de 0,5. Pour un autre modèle, mesurer puis définir `SEARCH_EMBEDDER_SCORE_MEAN` et `SEARCH_EMBEDDER_SCORE_SIGMA` : `search:evaluate` (et le jeu de référence en CI) affiche le score de chaque fiche renvoyée. Sans mesure, un provider API n'est pas recalé, pas plus qu'un autre modèle `huggingface` choisi par `HF_EMBED_MODEL`. Les deux variables vont ensemble (sigma strictement positif) : une seule, ou un sigma nul, est ignorée avec un avertissement au démarrage. Changer ces valeurs demande une réindexation.
 - **Synonymes métier** : les colonnes `synonyms` des catégories, valeurs d'attribut, certifications et techniques de marquage alimentent les synonymes de l'index (`SearchSynonymService` + `buildSynonymMap`). Les réglages sont rafraîchis (`SearchSyncService.queueSettings`) quand un de ces référentiels est créé ou modifié.
 - **Facette « fournisseur »** : `supplierIds` dans l'URL, **OU** entre les fiches cochées (un produit n'a qu'un fournisseur) — `supplierId IN […]` dans le moteur (`supplierClauses`), `whereIn` en base pour la navigation sans terme et la revérification. `CatalogueSupplierFacetService` (prop `supplierFacet`) envoie les `SUPPLIER_FACET_LIMIT` (100) fournisseurs qui ont le plus de produits pour les autres filtres, plus ceux déjà cochés ; l'écran en montre `SUPPLIER_FACET_VISIBLE` (8) d'emblée, plus ceux cochés, et un champ de recherche (sans accents ni casse, `visibleSupplierFacets`) trouve les autres par leur nom quand la liste est plus longue. Réglage d'index `faceting.sortFacetValuesBy.supplierId = count` : au-delà de `maxValuesPerFacet` (1000) fournisseurs, le moteur garde les plus fournis et non les premiers identifiants (`node ace search:reindex` pour l'appliquer). Moteur indisponible : les premiers par nom, sans compteur. Seules les fiches **publiées** sont nommées (`SearchReferenceService.supplierNames`, même règle que `Supplier.fromLiveOrganization`) : un identifiant inconnu ou masqué ne renvoie aucun produit et sa pastille s'affiche « Fournisseur », sans nom. Chaque fournisseur coché a sa pastille retirable. L'interprétation en langage naturel ne pose pas ce filtre.
-- **Facette « techniques de marquage »** : `markingTechniqueIds` (filtrable), barre transverse aux catégories servie par `CatalogueMarkingFacetService` (prop `markingFacet`), sur le modèle des certifications.
+- **Facette « techniques de marquage »** : retirée (incrément 3 des filtres). Le champ `markingTechniqueIds` reste émis et filtrable jusqu'à l'incrément 8 ; le champ texte `markingTechniques` reste cherchable.
 
 Ces changements de document et de réglages demandent une **réindexation complète** au déploiement (`node ace search:reindex`).
 
@@ -469,7 +478,7 @@ Le lot 2 ajoute la compréhension d'une phrase, des pistes quand la recherche ne
 - **Jamais pendant la frappe** : la frappe en direct ne pose pas `interpret` (`catalogueUrlWithSearch` le retire même s'il traînait). Un appel IA par validation au plus, zéro si la phrase est déjà en cache.
 - **L'URL reste la source de vérité** : une fois redirigé, plus rien ne distingue un filtre extrait d'un filtre posé à la main. Recharger, revenir en arrière ou partager le lien ne rappelle pas le modèle. Rien n'est cherché ni journalisé avant la redirection : le journal ne garde que la recherche aboutie (terme résiduel + filtres).
 - **Abstraction** : `SearchQueryInterpreter` (classe abstraite, `app/services/search/query_interpreter/`), drivers `ClaudeSearchQueryInterpreter` et `MistralSearchQueryInterpreter` liés dans `providers/ai_provider.ts` comme `ImageDescriptionProvider`. Les deux demandent une **sortie structurée** (même schéma `interpretationSchema`, même consigne `interpretationInstructions`). Le driver rend la réponse brute ; c'est le service qui la valide.
-- **On ne fait pas confiance au modèle** : le référentiel donné au modèle est fermé (catégories, matières, couleurs, certifications, techniques de marquage, zones d'origine, libellés dans la langue de l'interface) et `sanitizeInterpretation` écarte tout identifiant qui n'y figure pas, toute zone inconnue, tout nombre négatif ou non fini. La phrase de l'acheteur est transmise comme une donnée (la consigne interdit d'en suivre les instructions) et ne peut produire que des filtres valides.
+- **On ne fait pas confiance au modèle** : le référentiel donné au modèle est fermé (catégories, matières, couleurs, certifications, zones d'origine, libellés dans la langue de l'interface) et `sanitizeInterpretation` écarte tout identifiant qui n'y figure pas, toute zone inconnue, tout nombre négatif ou non fini. La phrase de l'acheteur est transmise comme une donnée (la consigne interdit d'en suivre les instructions) et ne peut produire que des filtres valides.
 - **Changement de catégorie** : les filtres extraits s'ajoutent à ceux de l'URL, mais si la phrase désigne une autre catégorie que celle affichée, les facettes d'attributs de l'ancienne (`attributeValueIds`, `attributeRanges`) sont écartées — elles n'ont pas de sens ailleurs et videraient la recherche.
 - **Repli** : fonction coupée, limiteur en panne, phrase trop courte, délai dépassé, erreur ou réponse inexploitable → la recherche simple est servie avec la phrase entière. La recherche ne dépend jamais de l'IA.
 - **Limite de débit** : la route du catalogue est publique et chaque appel au modèle est payant. `SearchInterpretationService` borne donc les appels à `SEARCH_INTERPRETATION_RATE` (10 par minute) par visiteur — compte connecté, adresse IP sinon (`interpretationVisitorKey`). Au-delà, la recherche simple est servie, sans erreur. Une phrase déjà en cache ne consomme rien.
@@ -490,7 +499,7 @@ Une phrase qui ne nomme aucun produit (« un cadeau pour un salon écolo », « 
 
 ### Plafonds libres : `priceMax`, `moqMax`, `leadTimeMax`
 
-Trois filtres numériques libres complètent les tranches à buckets (`priceBuckets`, `moqBuckets`) : « moins de 2 € », « pour 50 pièces », « sous 10 jours ». Bornes **incluses** ; un produit sans la donnée est écarté. Une valeur au-delà de `CATALOGUE_CEILING_MAX` (un milliard) est ignorée, dans l'URL comme dans la réponse du modèle : elle déborderait les colonnes entières de PostgreSQL.
+Trois filtres numériques libres complètent les tranches de prix (`priceBuckets`) et le prix minimum `priceFrom` : « moins de 2 € », « pour 50 pièces », « sous 10 jours ». Bornes **incluses** ; un produit sans la donnée est écarté. Une valeur au-delà de `CATALOGUE_CEILING_MAX` (un milliard) est ignorée, dans l'URL comme dans la réponse du modèle : elle déborderait les colonnes entières de PostgreSQL.
 
 | Filtre        | Champ d'index  | Colonne PostgreSQL        | Lecture de l'URL               |
 | ------------- | -------------- | ------------------------- | ------------------------------ |
@@ -502,7 +511,7 @@ Comme les autres filtres, ils sont appliqués deux fois : par le moteur (`ceilin
 
 ### Pastilles de filtres
 
-`searchChips` (prop de la page catalogue) liste les filtres actifs qu'une phrase peut poser : catégorie, plafonds, provenance, valeurs d'attribut, certifications, techniques de marquage, éco-responsable. Construites par `buildFilterChips` à partir des filtres de l'URL et des libellés du référentiel (`SearchReferenceService#labels`). Le layout les affiche sous la barre (`search_filter_chips.vue`, second rang de `app_topbar.vue`, visible aussi sur mobile). Chaque pastille porte le paramètre d'URL à retirer : `catalogueUrlWithoutChip` enlève le paramètre, ou la seule valeur concernée d'une liste — quelle que soit la forme que l'URL lui donne (`x=a&x=b`, `x[]=a` écrit par une visite Inertia, `x[0]=a` écrit par la redirection du serveur ; `baseParamName`) ; retirer la catégorie retire les facettes d'attributs qui en dépendent. Une entité supprimée du référentiel garde une pastille au libellé générique, pour rester retirable.
+`searchChips` (prop de la page catalogue) liste les filtres actifs qu'une phrase peut poser : catégorie, plafonds, provenance, valeurs d'attribut, certifications, éco-responsable. Construites par `buildFilterChips` à partir des filtres de l'URL et des libellés du référentiel (`SearchReferenceService#labels`). Le layout les affiche sous la barre (`search_filter_chips.vue`, second rang de `app_topbar.vue`, visible aussi sur mobile). Chaque pastille porte le paramètre d'URL à retirer : `catalogueUrlWithoutChip` enlève le paramètre, ou la seule valeur concernée d'une liste — quelle que soit la forme que l'URL lui donne (`x=a&x=b`, `x[]=a` écrit par une visite Inertia, `x[0]=a` écrit par la redirection du serveur ; `baseParamName`) ; retirer la catégorie retire les facettes d'attributs qui en dépendent. Une entité supprimée du référentiel garde une pastille au libellé générique, pour rester retirable.
 
 ### Zéro ou peu de résultats
 
@@ -660,7 +669,7 @@ Une recherche attachée à une photo est journalisée avec la source `catalogue_
 - `tests/unit/product_stock_service.spec.ts` + `tests/functional/product_stock.spec.ts` : agrégation du statut de stock (plan L98, priorité au disponible, variantes inactives ignorées, `null` sans info), colonne dérivée persistée au backfill, filtre catalogue par statut (OU) en repli PostgreSQL et transmission au moteur, saisie fournisseur round-trip.
 - `tests/functional/product_search.spec.ts` : rechargement depuis PostgreSQL (ordre, visibilité, facettes revérifiées), requête transmise au moteur, ratio sémantique et repli par mots-clés si l'API d'embeddings tombe, écrans (catalogue, sélecteur, message « recherche indisponible »).
 - `tests/unit/numeric_ranges.spec.ts` + `tests/functional/product_numeric_facets.spec.ts` : tranches numériques (plan L125) — sémantique `[min, max[` (bornes incluses/exclues, borne `null` ouverte), résolution des buckets, document d'index (`priceMin`/`moq`), transmission au moteur et ignorance des valeurs invalides, repli PostgreSQL (prix, MOQ, EAV). Clauses d'intervalle aussi dans `tests/unit/meilisearch_engine.spec.ts`.
-- `tests/functional/catalogue_numeric_facet.spec.ts` : barre de facettes prix/MOQ (`CatalogueNumericFacetService`) — compteurs par bucket (`facetDistribution` agrégée par tranche), un seul appel sans sélection puis deux appels avec cadrage excluant le champ compté, repli sans compteur (moteur inerte ou injoignable).
+- `tests/unit/catalogue_facet_counts.spec.ts` + `tests/functional/catalogue_facet_count.spec.ts` : compteurs des facettes (`CatalogueFacetCountService`) — un appel groupé sans sélection, un appel par facette en OU filtrée (sans sa propre sélection), mise en forme prix / quantité minimum / provenance / attributs, repli sans compteur (moteur inerte ou injoignable).
 - `tests/unit/product_origin_service.spec.ts` : dérivation `origin_zone` (France, Europe UE/EEE ou `madeInEurope`, autre, inconnue → `null`).
 - `tests/functional/product_identity_commercial.spec.ts` : persistance des champs d'identité/commercial/médias, dérivation et recalcul d'`origin_zone`, filtres provenance (OU) et « Nouveautés » du catalogue.
 - `tests/functional/search_events.spec.ts` : journal des recherches (#171) — catalogue (terme normalisé, modes sémantique / mots-clés / repli / indisponible, zéro résultat, filtres seuls, pagination et ouverture nue ignorées), annuaire, sélecteur RFQ, file indisponible sans effet sur la recherche, dédoublonnage, pseudonymisation et purge.

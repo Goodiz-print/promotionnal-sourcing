@@ -18,7 +18,7 @@ const BASE = 'http://local'
 const PAGE_PARAM = 'page'
 
 /** Facettes d'attributs, propres à une catégorie : elles partent avec elle. */
-const CATEGORY_DEPENDENT_PARAMS = ['attributeValueIds', 'attributeRanges']
+const CATEGORY_DEPENDENT_PARAMS = ['attributeValueIds', 'attributeFlagIds', 'attributeRanges']
 
 /** Paramètres gardés par « retirer tous les filtres » : le terme et le tri. */
 const KEPT_WITHOUT_FILTERS = ['search', 'sort']
@@ -27,7 +27,6 @@ const KEPT_WITHOUT_FILTERS = ['search', 'sort']
 const ID_LIST_CHIPS = [
   { key: 'attributeValueIds', kind: 'attributeValue', labels: 'attributeValues' },
   { key: 'certificationIds', kind: 'certification', labels: 'certifications' },
-  { key: 'markingTechniqueIds', kind: 'markingTechnique', labels: 'markingTechniques' },
   { key: 'supplierIds', kind: 'supplier', labels: 'suppliers' },
 ] as const
 
@@ -61,7 +60,7 @@ function idListChips(
 /**
  * Pastilles des filtres actifs montrées dans la barre de recherche : catégorie,
  * plafonds (prix, MOQ, délai), provenance, valeurs d'attribut, certifications,
- * techniques de marquage, fournisseurs, éco-responsable — les filtres qu'une
+ * fournisseurs, éco-responsable — les filtres qu'une
  * requête en langage naturel peut poser, et le fournisseur coché à la main. Un
  * identifiant sans libellé (entité supprimée) garde sa pastille, pour rester
  * retirable.
@@ -91,7 +90,7 @@ export function buildFilterChips(
 /** Remise à zéro d'un filtre scalaire, par type de pastille. */
 const SCALAR_RESETS: Partial<Record<SearchChipKind, Partial<ProductDirectoryFilters>>> = {
   // Les facettes d'attributs dépendent de la catégorie : elles partent avec elle.
-  category: { categoryId: null, attributeValueIds: [], attributeRanges: [] },
+  category: { categoryId: null, attributeValueIds: [], attributeFlagIds: [], attributeRanges: [] },
   priceMax: { priceMax: null },
   moqMax: { moqMax: null },
   leadTimeMax: { leadTimeMax: null },

@@ -72,6 +72,8 @@ async function supplierProduct(
     supplierId: supplier.id,
     categoryId,
     madeInEurope: options.madeInEurope ?? false,
+    // Zone dérivée du drapeau (`ProductOriginService`) : c'est elle que lit le filtre.
+    originZone: options.madeInEurope ? 'europe' : null,
   }).create()
   return { org, product }
 }
@@ -139,7 +141,7 @@ test.group('Produits sponsorisés — diffusion', (group) => {
     const european = await sponsoredProduct({ madeInEurope: true, maxCpcCents: 20 })
     await sponsoredProduct({ madeInEurope: false, maxCpcCents: 300 })
 
-    const sponsored = await catalogueSponsored(client, '?madeInEurope=true')
+    const sponsored = await catalogueSponsored(client, '?originZones=europe')
 
     // La meilleure enchère ne suffit pas : seul le produit pertinent remonte.
     assert.deepEqual(

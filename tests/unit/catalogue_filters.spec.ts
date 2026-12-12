@@ -10,18 +10,17 @@ import type { ProductDirectoryFilters } from '#shared/types/product'
 const NO_FILTERS: ProductDirectoryFilters = {
   search: null,
   categoryId: null,
-  madeInEurope: false,
   attributeValueIds: [],
+  attributeFlagIds: [],
   certificationIds: [],
-  markingTechniqueIds: [],
   supplierIds: [],
   originZones: [],
   stockStatuses: [],
   priceBuckets: [],
-  moqBuckets: [],
   attributeRanges: [],
   newOnly: false,
   ecoOnly: false,
+  priceFrom: null,
   priceMax: null,
   moqMax: null,
   leadTimeMax: null,
@@ -39,7 +38,7 @@ test.group('countActiveFilters', () => {
   })
 
   test('compte la catégorie et chaque interrupteur actif', ({ assert }) => {
-    const filters = { ...NO_FILTERS, categoryId: 3, madeInEurope: true, ecoOnly: true }
+    const filters = { ...NO_FILTERS, categoryId: 3, newOnly: true, ecoOnly: true }
     assert.equal(countActiveFilters(filters), 3)
   })
 
@@ -48,11 +47,10 @@ test.group('countActiveFilters', () => {
       ...NO_FILTERS,
       attributeValueIds: [1, 2],
       certificationIds: [4],
-      markingTechniqueIds: [7, 8],
+      attributeFlagIds: [7, 8],
       originZones: ['france'],
       stockStatuses: ['in_stock'],
-      priceBuckets: [0],
-      moqBuckets: [1],
+      priceBuckets: [0, 1],
       attributeRanges: [{ slug: 'capacity', minValue: 0, maxValue: 500 }],
     }
     assert.equal(countActiveFilters(filters), 10)
@@ -61,6 +59,7 @@ test.group('countActiveFilters', () => {
   test('compte chaque plafond libre posé', ({ assert }) => {
     assert.equal(countActiveFilters({ ...NO_FILTERS, priceMax: 2 }), 1)
     assert.equal(countActiveFilters({ ...NO_FILTERS, priceMax: 2, moqMax: 50, leadTimeMax: 14 }), 3)
+    assert.equal(countActiveFilters({ ...NO_FILTERS, priceFrom: 1, priceMax: 2 }), 2)
   })
 })
 
@@ -87,8 +86,10 @@ test.group('Filtres du catalogue — plafonds et URL', () => {
             search: 'mug céramique',
             categoryId: 3,
             originZones: ['france', 'europe'],
+            attributeFlagIds: [9],
             attributeRanges: [{ slug: 'capacity', minValue: 0, maxValue: null }],
             ecoOnly: true,
+            priceFrom: 1,
             priceMax: 2,
             moqMax: 50,
             leadTimeMax: 14,
@@ -100,8 +101,10 @@ test.group('Filtres du catalogue — plafonds et URL', () => {
         search: 'mug céramique',
         categoryId: 3,
         originZones: ['france', 'europe'],
+        attributeFlagIds: [9],
         attributeRanges: ['capacity:0:'],
         ecoOnly: 'true',
+        priceFrom: 1,
         priceMax: 2,
         moqMax: 50,
         leadTimeMax: 14,

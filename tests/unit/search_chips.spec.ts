@@ -15,7 +15,6 @@ const LABELS: SearchFilterLabels = {
   categories: { 1: 'Mugs' },
   attributeValues: { 10: 'Céramique' },
   certifications: { 30: 'OEKO-TEX' },
-  markingTechniques: { 40: 'Gravure laser' },
   suppliers: { 50: 'Atelier du Nord' },
 }
 
@@ -29,7 +28,6 @@ const FILTERS: ProductDirectoryFilters = {
   originZones: ['france', 'europe'],
   attributeValueIds: [10, 11],
   certificationIds: [30],
-  markingTechniqueIds: [40],
   supplierIds: [50, 51],
   ecoOnly: true,
 }
@@ -54,7 +52,6 @@ test.group('Pastilles de filtres — helpers', () => {
         // Entité sans libellé (supprimée) : la pastille reste, pour pouvoir la retirer.
         ['attributeValue', 'attributeValueIds', '11', null, null],
         ['certification', 'certificationIds', '30', 'OEKO-TEX', null],
-        ['markingTechnique', 'markingTechniqueIds', '40', 'Gravure laser', null],
         ['supplier', 'supplierIds', '50', 'Atelier du Nord', null],
         // Fiche masquée : pas de nom, la pastille reste retirable.
         ['supplier', 'supplierIds', '51', null, null],
@@ -78,7 +75,7 @@ test.group('Pastilles de filtres — helpers', () => {
         stockStatuses: ['in_stock'],
         priceBuckets: [0],
         newOnly: true,
-        madeInEurope: true,
+        attributeFlagIds: [7],
       },
       LABELS
     )
@@ -102,10 +99,6 @@ test.group('Pastilles de filtres — helpers', () => {
     )
     assert.deepEqual(
       withoutChip(FILTERS, chipOf('certification', chips, '30')).certificationIds,
-      []
-    )
-    assert.deepEqual(
-      withoutChip(FILTERS, chipOf('markingTechnique', chips, '40')).markingTechniqueIds,
       []
     )
     assert.deepEqual(withoutChip(FILTERS, chipOf('supplier', chips, '50')).supplierIds, [51])
@@ -266,15 +259,15 @@ test.group('Pastilles de filtres — helpers', () => {
 
     assert.equal(
       catalogueUrlWithoutChip(
-        '/fr/products?attributeValueIds%5B%5D=10&attributeValueIds%5B%5D=11&markingTechniqueIds%5B%5D=40',
+        '/fr/products?attributeValueIds%5B%5D=10&attributeValueIds%5B%5D=11&certificationIds%5B%5D=30',
         chipOf('attributeValue', chips, '10')
       ),
-      '/fr/products?markingTechniqueIds%5B%5D=40&attributeValueIds=11'
+      '/fr/products?certificationIds%5B%5D=30&attributeValueIds=11'
     )
     assert.equal(
       catalogueUrlWithoutChip(
-        '/fr/products?markingTechniqueIds%5B%5D=40&page=2',
-        chipOf('markingTechnique', chips, '40')
+        '/fr/products?certificationIds%5B%5D=30&page=2',
+        chipOf('certification', chips, '30')
       ),
       '/fr/products'
     )

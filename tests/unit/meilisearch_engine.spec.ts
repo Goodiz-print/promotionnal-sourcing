@@ -4,7 +4,9 @@ import MeilisearchEngine, {
   buildEmbedders,
   buildHybridOptions,
   withRemovedEmbedders,
+  attributeGroupClauses,
   buildProductFilter,
+  colorClauses,
   buildSearchFilter,
   supplierClauses,
   ceilingClauses,
@@ -291,22 +293,68 @@ test.group('Meilisearch — recherche', (group) => {
   }) => {
     assert.equal(buildSearchFilter({ vector: [0.1], filter: {} }), 'hasImageVector = true')
     assert.equal(
-      buildSearchFilter({ vector: [0.1], filter: { categoryId: 4 } }),
-      'categoryId = 4 AND hasImageVector = true'
+      buildSearchFilter({ vector: [0.1], filter: { categoryIds: [4] } }),
+      'categoryId IN [4] AND hasImageVector = true'
     )
     // Recherche par texte : le filtre du catalogue, inchangé.
     assert.isUndefined(buildSearchFilter({ filter: {} }))
-    assert.equal(buildSearchFilter({ filter: { categoryId: 4 } }), 'categoryId = 4')
+    assert.equal(buildSearchFilter({ filter: { categoryIds: [4] } }), 'categoryId IN [4]')
     assert.include(productIndexSettings().filterableAttributes ?? [], 'hasImageVector')
   })
 
-  test('le filtre combine les critères en ET, une clause par valeur de facette', ({ assert }) => {
+  test('le filtre combine les critères en ET ; une catégorie et ses filles en OU', ({ assert }) => {
     assert.isUndefined(buildProductFilter({}))
-    assert.isUndefined(buildProductFilter({ categoryId: null, attributeValueIds: [] }))
+    assert.isUndefined(buildProductFilter({ categoryIds: [], attributeValueIds: [] }))
+    assert.equal(buildProductFilter({ categoryIds: [4] }), 'categoryId IN [4]')
     assert.equal(
-      buildProductFilter({ categoryId: 4, madeInEurope: true, attributeValueIds: [3, 7] }),
-      'categoryId = 4 AND madeInEurope = true AND attributeValueIds = 3 AND attributeValueIds = 7'
+      buildProductFilter({ categoryIds: [4, 41, 42], isEco: true, attributeValueIds: [3, 7] }),
+      'categoryId IN [4, 41, 42] AND isEco = true AND attributeValueIds = 3 AND attributeValueIds = 7'
     )
+    // Restriction à une liste de produits : une liste vide ne renvoie rien.
+    assert.equal(buildProductFilter({ ids: [9, 12] }), 'id IN [9, 12]')
+    assert.equal(buildProductFilter({ ids: [] }), 'id < 0')
+  })
+
+  test('valeurs d’un attribut : IN en OU, une clause par valeur en ET', ({ assert }) => {
+    const any = { slug: 'pen-type', mode: 'any' as const, valueIds: [3, 7] }
+    const all = { slug: 'size', mode: 'all' as const, valueIds: [11, 12] }
+    assert.deepEqual(attributeGroupClauses([any]), ['attributes.pen-type IN [3, 7]'])
+    assert.deepEqual(attributeGroupClauses([all]), ['attributes.size = 11', 'attributes.size = 12'])
+    // OU dans un filtre, ET entre filtres.
+    assert.equal(
+      buildProductFilter({ attributeGroups: [any, all] }),
+      'attributes.pen-type IN [3, 7] AND attributes.size = 11 AND attributes.size = 12'
+    )
+    // Groupe vide, ou slug qui n'en est pas un : aucune clause.
+    assert.deepEqual(attributeGroupClauses([{ slug: 'size', mode: 'any', valueIds: [] }]), [])
+    assert.deepEqual(
+      attributeGroupClauses([{ slug: 'a OR id > 0', mode: 'any', valueIds: [1] }]),
+      []
+    )
+    assert.deepEqual(attributeGroupClauses(), [])
+  })
+
+  test('couleur : familles OU nuances, dans un seul groupe', ({ assert }) => {
+    assert.deepEqual(colorClauses(null), [])
+    assert.deepEqual(colorClauses({ familyIds: [], shadeIds: [] }), [])
+    assert.deepEqual(colorClauses({ familyIds: [1, 2], shadeIds: [] }), [
+      'attributes.color IN [1, 2]',
+    ])
+    assert.deepEqual(colorClauses({ familyIds: [], shadeIds: [30] }), [
+      'attributes.color-shade IN [30]',
+    ])
+    assert.equal(
+      buildProductFilter({ categoryIds: [4], color: { familyIds: [1], shadeIds: [30, 31] } }),
+      'categoryId IN [4] AND (attributes.color IN [1] OR attributes.color-shade IN [30, 31])'
+    )
+  })
+
+  test('oui / non : attributes.<slug> = 1, en ET', ({ assert }) => {
+    assert.equal(
+      buildProductFilter({ attributeFlags: ['insulated', 'dishwasher-safe'] }),
+      'attributes.insulated = 1 AND attributes.dishwasher-safe = 1'
+    )
+    assert.isUndefined(buildProductFilter({ attributeFlags: ['pas un slug'] }))
   })
 
   test('plafonds libres : bornes incluses, en ET avec le reste', ({ assert }) => {
@@ -321,9 +369,15 @@ test.group('Meilisearch — recherche', (group) => {
       'leadTimeDays <= 10',
     ])
     assert.equal(
-      buildProductFilter({ categoryId: 4, priceMax: 2.5, priceRanges: [{ min: 1, max: 5 }] }),
-      'categoryId = 4 AND (priceMin >= 1 AND priceMin < 5) AND priceMin <= 2.5'
+      buildProductFilter({ categoryIds: [4], priceMax: 2.5, priceRanges: [{ min: 1, max: 5 }] }),
+      'categoryId IN [4] AND (priceMin >= 1 AND priceMin < 5) AND priceMin <= 2.5'
     )
+    // Prix minimum, borne incluse, en ET avec le plafond.
+    assert.equal(
+      buildProductFilter({ priceFrom: 1.5, priceMax: 4 }),
+      'priceMin >= 1.5 AND priceMin <= 4'
+    )
+    assert.isUndefined(buildProductFilter({ priceFrom: null }))
   })
 
   test('certifications (écart 4, ÉTAPE 6) : ET exact, une clause par label', ({ assert }) => {
@@ -334,39 +388,46 @@ test.group('Meilisearch — recherche', (group) => {
     )
     // Combiné avec les autres critères : ET entre tout.
     assert.equal(
-      buildProductFilter({ categoryId: 4, attributeValueIds: [3], certificationIds: [5] }),
-      'categoryId = 4 AND attributeValueIds = 3 AND certificationIds = 5'
+      buildProductFilter({ categoryIds: [4], attributeValueIds: [3], certificationIds: [5] }),
+      'categoryId IN [4] AND attributeValueIds = 3 AND certificationIds = 5'
     )
     // Aucun label : aucune clause de certification.
     assert.isUndefined(buildProductFilter({ certificationIds: [] }))
   })
 
-  test('provenance (écart 9) : les zones cochées se combinent en OU, groupées', ({ assert }) => {
-    assert.equal(buildProductFilter({ originZones: ['france'] }), "(originZone = 'france')")
+  test('provenance : les zones demandées se combinent en OU (IN)', ({ assert }) => {
+    assert.equal(buildProductFilter({ originZones: ['france'] }), "originZone IN ['france']")
+    // « Europe » arrive déjà élargie à la France (`expandOriginZones`).
     assert.equal(
-      buildProductFilter({ originZones: ['france', 'europe'] }),
-      "(originZone = 'france' OR originZone = 'europe')"
+      buildProductFilter({ originZones: ['europe', 'france'] }),
+      "originZone IN ['europe', 'france']"
     )
     // Combiné avec une catégorie : ET entre critères, OU interne pour la zone.
     assert.equal(
-      buildProductFilter({ categoryId: 4, originZones: ['france', 'europe'] }),
-      "categoryId = 4 AND (originZone = 'france' OR originZone = 'europe')"
+      buildProductFilter({ categoryIds: [4], originZones: ['france', 'europe'] }),
+      "categoryId IN [4] AND originZone IN ['france', 'europe']"
     )
     // Zone vide ou inconnue : aucune clause de provenance.
     assert.isUndefined(buildProductFilter({ originZones: [] }))
+    assert.isUndefined(buildProductFilter({ originZones: ['mars' as never] }))
+    // Stock : même forme.
+    assert.equal(
+      buildProductFilter({ stockStatuses: ['in_stock', 'on_order'] }),
+      "stockStatus IN ['in_stock', 'on_order']"
+    )
   })
 
   test('nouveautés (écart 5) : filtre d’intervalle sur releasedAt (timestamp)', ({ assert }) => {
     assert.equal(buildProductFilter({ releasedAfter: 1_700_000_000 }), 'releasedAt >= 1700000000')
     assert.equal(
-      buildProductFilter({ categoryId: 4, releasedAfter: 1_700_000_000 }),
-      'categoryId = 4 AND releasedAt >= 1700000000'
+      buildProductFilter({ categoryIds: [4], releasedAfter: 1_700_000_000 }),
+      'categoryId IN [4] AND releasedAt >= 1700000000'
     )
     // Pas de seuil : aucune clause de nouveauté.
     assert.isUndefined(buildProductFilter({ releasedAfter: null }))
   })
 
-  test('tranches prix/MOQ (plan L125) : `[min, max[`, OU entre tranches, groupé', ({ assert }) => {
+  test('tranches de prix : `[min, max[`, OU entre tranches, groupé', ({ assert }) => {
     // Tranche bornée des deux côtés : les deux bornes, groupées.
     assert.equal(
       buildProductFilter({ priceRanges: [{ min: 1, max: 2 }] }),
@@ -385,13 +446,10 @@ test.group('Meilisearch — recherche', (group) => {
       }),
       '(priceMin < 1 OR (priceMin >= 2 AND priceMin < 5))'
     )
-    // MOQ combiné au prix : ET entre les deux champs.
+    // Seuil de quantité minimum combiné au prix : ET entre les deux champs.
     assert.equal(
-      buildProductFilter({
-        priceRanges: [{ min: 5, max: 10 }],
-        moqRanges: [{ min: 100, max: 250 }],
-      }),
-      '(priceMin >= 5 AND priceMin < 10) AND (moq >= 100 AND moq < 250)'
+      buildProductFilter({ priceRanges: [{ min: 5, max: 10 }], moqMax: 100 }),
+      '(priceMin >= 5 AND priceMin < 10) AND moq <= 100'
     )
     // Tranche entièrement ouverte : aucune clause.
     assert.isUndefined(buildProductFilter({ priceRanges: [{ min: null, max: null }] }))
@@ -427,19 +485,11 @@ test.group('Meilisearch — recherche', (group) => {
     assert.isUndefined(buildProductFilter({ attributeRanges: [] }))
   })
 
-  test('techniques de marquage : ET exact, une clause par technique', ({ assert }) => {
-    assert.equal(
-      buildProductFilter({ markingTechniqueIds: [4, 9] }),
-      'markingTechniqueIds = 4 AND markingTechniqueIds = 9'
-    )
-    assert.isUndefined(buildProductFilter({ markingTechniqueIds: [] }))
-  })
-
   test('fournisseurs : OU entre les fiches cochées, en ET avec le reste', ({ assert }) => {
     assert.equal(buildProductFilter({ supplierIds: [3, 8] }), 'supplierId IN [3, 8]')
     assert.equal(
-      buildProductFilter({ categoryId: 2, supplierIds: [3] }),
-      'categoryId = 2 AND supplierId IN [3]'
+      buildProductFilter({ categoryIds: [2], supplierIds: [3] }),
+      'categoryId IN [2] AND supplierId IN [3]'
     )
     assert.isUndefined(buildProductFilter({ supplierIds: [] }))
     assert.deepEqual(supplierClauses(undefined), [])
@@ -524,7 +574,7 @@ test.group('Meilisearch — recherche', (group) => {
       const hits = await new MeilisearchEngine().search({
         query: 'crayon bleu',
         semanticRatio: 0.4,
-        filter: { categoryId: 2, attributeValueIds: [5] },
+        filter: { categoryIds: [2], attributeValueIds: [5] },
         page: 2,
         perPage: 12,
       })
@@ -534,7 +584,7 @@ test.group('Meilisearch — recherche', (group) => {
       assert.equal(call.path, `/indexes/${searchConfig.index}/search`)
       assert.deepInclude(call.body as object, {
         q: 'crayon bleu',
-        filter: 'categoryId = 2 AND attributeValueIds = 5',
+        filter: 'categoryId IN [2] AND attributeValueIds = 5',
         page: 2,
         hitsPerPage: 12,
         hybrid: { embedder: SEARCH_EMBEDDER, semanticRatio: 0.4 },
@@ -557,7 +607,7 @@ test.group('Meilisearch — recherche', (group) => {
         semanticRatio: 1,
         vector: [0.1, 0.2, 0.3],
         rankingScoreThreshold: 0.6,
-        filter: { categoryId: 2 },
+        filter: { categoryIds: [2] },
         page: 1,
         perPage: 12,
       })
@@ -565,7 +615,7 @@ test.group('Meilisearch — recherche', (group) => {
       const call = stub.calls.find((entry) => entry.path.endsWith('/search'))!
       assert.deepInclude(call.body as object, {
         q: '',
-        filter: 'categoryId = 2 AND hasImageVector = true',
+        filter: 'categoryId IN [2] AND hasImageVector = true',
         vector: [0.1, 0.2, 0.3],
         hybrid: { embedder: IMAGE_EMBEDDER, semanticRatio: 1 },
         rankingScoreThreshold: 0.6,
@@ -594,7 +644,7 @@ test.group('Meilisearch — recherche', (group) => {
     try {
       const distribution = await new MeilisearchEngine().facetDistribution({
         query: '',
-        filter: { categoryId: 2, madeInEurope: true },
+        filter: { categoryIds: [2], isEco: true },
         facets: ['attributes.color', 'attributes.material'],
       })
 
@@ -602,7 +652,7 @@ test.group('Meilisearch — recherche', (group) => {
       const call = stub.calls.find((entry) => entry.path.endsWith('/search'))!
       assert.deepInclude(call.body as object, {
         q: '',
-        filter: 'categoryId = 2 AND madeInEurope = true',
+        filter: 'categoryId IN [2] AND isEco = true',
         facets: ['attributes.color', 'attributes.material'],
         limit: 0,
       })

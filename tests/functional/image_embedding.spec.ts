@@ -474,7 +474,7 @@ test.group('Embeddings d’image du catalogue', (group) => {
       page: 2,
       perPage: 12,
     })
-    assert.equal(handle.engine.requests[0].filter.categoryId, owner.categoryId)
+    assert.include(handle.engine.requests[0].filter.categoryIds, owner.categoryId)
     assert.deepEqual(trace, { mode: 'semantic', scores: { [hidden.id]: 0.9, [owner.id]: 0.8 } })
   })
 

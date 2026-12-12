@@ -81,11 +81,11 @@ tant qu'un attribut `is_required_for_publication` de la catégorie ou d'un ancê
 n'est pas renseigné sur la fiche.
 
 **Facettes de recherche** — les valeurs de ces attributs entrent dans
-`attributeValueIds` de l'index : le ET multi-critères (dont couleur N1/N2)
-fonctionne tel quel, backfill par `search:reindex`. L'index porte en plus des
-facettes **aplaties par slug** (`attributes.<slug>`) pour exposer les
-**distributions** (compteurs par valeur) et piloter la barre de filtres
-dépendante de la catégorie (`CatalogueFacetBarService`) — voir `docs/search.md`.
+`attributeValueIds` de l'index et, surtout, dans les facettes **aplaties par
+slug** (`attributes.<slug>`) : c'est sur elles que portent les filtres (OU dans
+un attribut, ET entre attributs, couleur N1/N2 en un seul groupe — voir
+`docs/catalogue-filters.md`) et les **distributions** (compteurs par valeur) de
+la barre de filtres (`CatalogueFacetCountService`) — voir `docs/search.md`.
 
 **Seeders** — arbre N1 > N2 (15 / 45) + synonymes, couleurs (familles + nuances),
 matières, et un jeu curé d'attributs par catégorie, depuis
@@ -194,9 +194,13 @@ vectorisation : `AI_EMBEDDINGS_ENABLED=false`, puis `node ace search:reindex`
   corrigés (idempotent). Une écriture SQL à la main dans `products`,
   `suppliers.organization_id`, `organizations.archived_at` ou
   `moderation_decisions` doit être suivie de cette commande.
-- **Filtres** : catégorie (`categoryId`), made-in-Europe (`madeInEurope`), et
-  **facettes attributs** (`attributeValueIds[]`) en **ET fiable** — un `whereHas`
-  par valeur sélectionnée, cf. la section « ET » ci-dessus.
+- **Filtres** : **OU dans un filtre, ET entre filtres** (ADR 0009). Catégorie
+  (`categoryId`, sous-catégories incluses), provenance (`originZones`, « Europe »
+  inclut la France), **facettes attributs** (`attributeValueIds[]` regroupées par
+  attribut, `attributeFlagIds[]` pour les oui / non), prix, quantité minimum…
+  Une seule traduction (`CatalogueFilterService`) et un seul constructeur de
+  requête (`applyProductFilter`) : voir « Moteur (incrément 3) » dans
+  [`catalogue-filters.md`](catalogue-filters.md).
 - **Facettes exposées à l'UI** : `availableCategories()` (catégories ayant au moins
   un produit actif) + **barre de filtres dépendante de la catégorie** (prop `facetBar`,
   `CatalogueFacetBarService`) : les attributs filtrables résolus de la catégorie
@@ -218,7 +222,7 @@ Catégories, attributs, valeurs d'attribut, labels de conformité (certification
 - **Service** : `ReferenceDataService` (`app/services/reference_data_service.ts`), au-dessus de `ReferenceDataCache` (`app/services/reference_data/reference_data_cache.ts`), un singleton par process lié dans `providers/reference_data_provider.ts`. Chaque jeu (`REFERENCE_DATA_KINDS`, `shared/types/reference_data.ts`) est chargé en une fois avec ses traductions de **toutes** les langues, indexé par identifiant (`Map`, ordre d'affichage : slug pour les certifications et les techniques). La locale est résolue au rendu par les transformers, avec les mêmes replis qu'avant (locale demandée, sinon langue source).
 - **Durée de vie** : 5 minutes (`REFERENCE_DATA_CACHE_TTL_MS`), filet de sécurité : l'invalidation est propagée entre process (voir ci-dessous). Des lectures simultanées d'une entrée froide ne lancent qu'un chargement ; un chargement en échec n'est pas gardé.
 - **Fiche produit** : `ProductCatalogueService#findBySlug` ne précharge que les liens (lignes `product_attributes`, attributs des variantes, certifications, techniques des positions et de la grille de marquage). `ReferenceDataService#attachToProduct` y rattache catégorie, attributs, valeurs, labels et techniques depuis le cache. Les transformers lisent les relations comme avant : le rendu est identique. Un identifiant absent du cache (entité créée sur une autre instance depuis le chargement) force un rechargement du jeu, **au plus une fois par 5 s et par jeu** (`REFERENCE_DATA_MIN_RELOAD_MS`) : un identifiant qui reste introuvable ne relit pas la base à chaque requête. Les lignes `certifications` du produit sont gardées (pivot compris) ; seules leurs traductions viennent du cache.
-- **Catalogue** : facettes certifications et marquages (`CatalogueCertificationFacetService`, `CatalogueMarkingFacetService`), libellés des pastilles de filtres actifs (`SearchReferenceService#labels`, via `labelsById`, `shared/helpers/reference_data.ts`) et liste calculée des catégories ayant un produit actif (`availableCategories`, jeu `availableCategories`) sont servis par le cache. Un identifiant inconnu venu d'une URL est ignoré sans recharger le cache. Les noms de fournisseurs restent lus en base.
+- **Catalogue** : facette certifications (`CatalogueCertificationFacetService`), attributs communs de la barre (`CatalogueFacetBarService`), référentiel de la traduction des filtres (`CatalogueFilterService`), libellés des pastilles de filtres actifs (`SearchReferenceService#labels`, via `labelsById`, `shared/helpers/reference_data.ts`) et liste calculée des catégories ayant un produit actif (`availableCategories`, jeu `availableCategories`) sont servis par le cache. Un identifiant inconnu venu d'une URL est ignoré sans recharger le cache. Les noms de fournisseurs restent lus en base.
 - **Les instances sont partagées entre requêtes** : lecture seule. Ne jamais modifier un modèle renvoyé par le cache ; leurs `$extras` (et ceux des traductions) sont figés, une écriture lève une erreur.
 
 ### Invalidation

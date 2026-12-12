@@ -9,16 +9,14 @@ import { SupplierFactory } from '#database/factories/supplier_factory'
 import CatalogueSupplierFacetService from '#services/catalogue_supplier_facet_service'
 import SearchReferenceService from '#services/search/search_reference_service'
 import { EMPTY_CATALOGUE_FILTERS } from '#shared/helpers/catalogue_filters'
-import type { ProductDirectoryFilters } from '#shared/types/product'
-import { SUPPLIER_FACET_FIELD } from '#shared/types/search'
-import { installFakeEngine, type FakeEngineHandle } from '#tests/utils/fake_search_engine'
+import { SUPPLIER_FACET_FIELD, type FacetDistribution } from '#shared/types/search'
 import { useDatabase } from '#tests/utils/setup'
 
 /**
- * Facette « Fournisseur » du catalogue : compteurs issus du moteur
- * (`facetDistribution` sur `supplierId`), noms lus en base pour les seules
- * fiches publiées, repli sans compteur si le moteur est indisponible. Seed
- * `full` : EuroGoods, Nordic Promo, Iberia Gifts.
+ * Facette « Fournisseur » du catalogue : mise en forme des compteurs que
+ * `CatalogueFacetCountService` a obtenus du moteur (champ `supplierId`), noms
+ * lus en base pour les seules fiches publiées, repli sans compteur sans
+ * distribution. Seed `full` : EuroGoods, Nordic Promo, Iberia Gifts.
  */
 async function supplier(slug: string): Promise<Supplier> {
   return Supplier.findByOrFail('slug', slug)
@@ -33,26 +31,16 @@ async function archive(seeded: Supplier): Promise<void> {
 test.group('Facette fournisseur du catalogue', (group) => {
   useDatabase(group, { seed: 'full' })
 
-  let handle: FakeEngineHandle
-  group.each.setup(() => {
-    handle = installFakeEngine(true)
-    return () => handle.restore()
-  })
-
-  async function facet(filters: ProductDirectoryFilters = EMPTY_CATALOGUE_FILTERS) {
+  async function facet(distribution: FacetDistribution | null, selectedIds: number[] = []) {
     const service = await app.container.make(CatalogueSupplierFacetService)
-    return service.forCatalogue(filters, 'fr')
+    return service.forCatalogue(selectedIds, distribution, 'fr')
   }
 
   test('propose les fournisseurs comptés par le moteur, du plus fourni au moins fourni', async ({
     assert,
   }) => {
     const [euro, nordic] = await Promise.all([supplier('eurogoods'), supplier('nordic-promo')])
-    handle.engine.distribution = {
-      [SUPPLIER_FACET_FIELD]: { [euro.id]: 2, [nordic.id]: 5 },
-    }
-
-    const bar = await facet()
+    const bar = await facet({ [SUPPLIER_FACET_FIELD]: { [euro.id]: 2, [nordic.id]: 5 } })
 
     assert.isTrue(bar.hasCounts)
     assert.deepEqual(bar.suppliers, [
@@ -61,32 +49,11 @@ test.group('Facette fournisseur du catalogue', (group) => {
     ])
   })
 
-  test('la distribution est cadrée par les autres filtres, sans les fournisseurs cochés', async ({
-    assert,
-  }) => {
-    const euro = await supplier('eurogoods')
-
-    await facet({
-      ...EMPTY_CATALOGUE_FILTERS,
-      search: ' crayon ',
-      ecoOnly: true,
-      supplierIds: [euro.id],
-    })
-
-    const request = handle.engine.facetRequests.at(-1)!
-    assert.equal(request.query, 'crayon')
-    assert.deepEqual(request.facets, [SUPPLIER_FACET_FIELD])
-    assert.isTrue(request.filter?.isEco)
-    assert.isUndefined(request.filter?.supplierIds)
-  })
-
   test('un fournisseur coché reste proposé, même sans produit correspondant', async ({
     assert,
   }) => {
     const [euro, iberia] = await Promise.all([supplier('eurogoods'), supplier('iberia-gifts')])
-    handle.engine.distribution = { [SUPPLIER_FACET_FIELD]: { [euro.id]: 3 } }
-
-    const bar = await facet({ ...EMPTY_CATALOGUE_FILTERS, supplierIds: [iberia.id] })
+    const bar = await facet({ [SUPPLIER_FACET_FIELD]: { [euro.id]: 3 } }, [iberia.id])
 
     assert.deepEqual(bar.suppliers, [
       { id: euro.id, name: 'EuroGoods', count: 3 },
@@ -100,24 +67,21 @@ test.group('Facette fournisseur du catalogue', (group) => {
     const [euro, nordic] = await Promise.all([supplier('eurogoods'), supplier('nordic-promo')])
     const unlinked = await SupplierFactory.create()
     await archive(nordic)
-    handle.engine.distribution = {
+    const bar = await facet({
       [SUPPLIER_FACET_FIELD]: { [euro.id]: 1, [nordic.id]: 9, [unlinked.id]: 4, 999999: 2 },
-    }
-
-    const bar = await facet()
+    })
 
     assert.deepEqual(bar.suppliers, [{ id: euro.id, name: 'EuroGoods', count: 1 }])
   })
 
-  test('moteur injoignable : fournisseurs publiés qui ont un produit actif, sans compteur', async ({
+  test('sans distribution : fournisseurs publiés qui ont un produit actif, sans compteur', async ({
     assert,
   }) => {
     const iberia = await supplier('iberia-gifts')
     await Product.query().where('supplierId', iberia.id).update({ isActive: false })
     await SupplierFactory.create()
-    handle.engine.distribution = new Error('unreachable')
 
-    const bar = await facet()
+    const bar = await facet(null)
 
     assert.isFalse(bar.hasCounts)
     assert.deepEqual(
@@ -129,17 +93,12 @@ test.group('Facette fournisseur du catalogue', (group) => {
     )
   })
 
-  test('moteur inerte : pas de distribution demandée, le fournisseur coché reste listé', async ({
-    assert,
-  }) => {
-    handle.restore()
-    handle = installFakeEngine(false)
+  test('sans distribution : le fournisseur coché reste listé', async ({ assert }) => {
     const iberia = await supplier('iberia-gifts')
     await Product.query().where('supplierId', iberia.id).update({ isActive: false })
 
-    const bar = await facet({ ...EMPTY_CATALOGUE_FILTERS, supplierIds: [iberia.id] })
+    const bar = await facet(null, [iberia.id])
 
-    assert.lengthOf(handle.engine.facetRequests, 0)
     assert.includeMembers(
       bar.suppliers.map((entry) => entry.name),
       ['EuroGoods', 'Nordic Promo', 'Iberia Gifts']

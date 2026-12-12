@@ -1,13 +1,12 @@
 import { DateTime } from 'luxon'
-import { NEW_PRODUCT_WINDOW_DAYS } from '#shared/types/product'
+import catalogueConfig from '#config/catalogue'
 
 /**
- * Seuil « Nouveautés » (écart 5) : début de la fenêtre récente
- * (`NEW_PRODUCT_WINDOW_DAYS` jours), ou `null` quand le filtre n'est pas demandé.
- * Factorisé ici — partagé par `ProductSearchService`, `ProductCatalogueService`
- * et les services de barres de facettes transverses (certifications, prix/MOQ) —
- * pour ne pas réécrire la même dérivation (CLAUDE.md interdit la duplication).
+ * Début de la fenêtre « Nouveautés » : minuit, il y a
+ * `catalogueConfig.newProductWindowMonths` mois (6 par défaut). **Seul** endroit
+ * où ce seuil est calculé : le moteur de recherche et PostgreSQL le reçoivent
+ * par le filtre résolu (`CatalogueFilterService`).
  */
-export function newProductThreshold(newOnly: boolean): DateTime | null {
-  return newOnly ? DateTime.now().minus({ days: NEW_PRODUCT_WINDOW_DAYS }).startOf('day') : null
+export function newProductWindowStart(now: DateTime = DateTime.now()): DateTime {
+  return now.minus({ months: catalogueConfig.newProductWindowMonths }).startOf('day')
 }

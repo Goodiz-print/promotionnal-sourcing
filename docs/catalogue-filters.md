@@ -6,7 +6,7 @@ Chantier décidé dans l'[ADR 0009](adr/0009-filtres-catalogue-par-categorie.md)
 | --------- | ------------------------------------------------------------ | ------- |
 | 1         | Socle : colonnes, contraintes, types, transformers           | livré   |
 | 2         | Référentiel : chargement des classeurs, configuration, index | livré   |
-| 3         | Moteur : OU dans un filtre, ET entre filtres, compteurs      | à venir |
+| 3         | Moteur : OU dans un filtre, ET entre filtres, compteurs      | livré   |
 | 4         | Barre de filtres de l'acheteur                               | à venir |
 | 5         | Formulaire fournisseur piloté par la catégorie               | à venir |
 | 6         | Connecteurs de flux                                          | à venir |
@@ -148,3 +148,86 @@ Une ligne `managed_by = 'spec'` est réécrite à chaque déploiement : le back-
 - **Encart d'avertissement** (`BaseAlert`, ton `warning`) : en haut de l'édition d'un attribut `spec`, et en tête des attributs associés d'une catégorie dès qu'un lien est `spec`.
 - Libellés : `attributes.managedBy.{badge,hint,warning}` et `categories.attributes.managedWarning`, dans les 9 langues de l'interface.
 - Tests : `tests/inertia/managed_by_badge.spec.ts`, `tests/inertia/admin_attributes_managed_by.spec.ts`, `tests/inertia/admin_category_attributes.spec.ts`, `tests/browser/admin/referential_badge.spec.ts`.
+
+## Moteur (incrément 3)
+
+Règle : **OU dans un filtre, ET entre filtres**. Deux valeurs cochées d'un même filtre élargissent la liste, deux filtres différents la resserrent. Exceptions : les certifications et les listes multiples en mode `all` (`filter_mode`), où toutes les valeurs cochées sont exigées.
+
+### Une seule traduction des filtres
+
+```
+URL ──read──▶ ProductDirectoryFilters ──toEngineFilter──▶ ProductSearchFilter ──┬─▶ buildProductFilter  (Meilisearch)
+                                                                              └─▶ applyProductFilter  (PostgreSQL)
+```
+
+- `CatalogueFilterService.read(qs)` lit l'URL (`parseProductDirectoryFilters`, tolérant) puis écarte ce que le référentiel ne connaît pas (`sanitizeAttributeFilters`) : une tranche dont le slug ne désigne aucun attribut, un oui / non qui ne désigne aucun attribut oui / non.
+- `toEngineFilter(filters, context, excluded)` (`shared/helpers/catalogue_engine_filter.ts`, pur) est **la** traduction : recherche, relâchements, produits sponsorisés et compteurs passent par elle. Le contexte vient du cache des données de référence (attributs, valeurs, catégories, lus sans copie) et du début de la fenêtre « Nouveautés ».
+- `groupAttributeFilters` (`shared/helpers/catalogue_filters.ts`) regroupe les valeurs cochées par attribut, avec son mode (`any` / `all`) ; familles et nuances de couleur forment **un seul** groupe en OU ; un oui / non est désigné par le slug de son attribut ; une valeur absente du référentiel reste une contrainte à part, en ET (un identifiant inconnu ne doit jamais élargir les résultats).
+- Le filtre résolu (`ProductSearchFilter`, `shared/types/search.ts`) est rendu deux fois : `buildProductFilter` (`meilisearch_engine.ts`) et `applyProductFilter` (`app/services/product_filter_query.ts`), seul constructeur de requête PostgreSQL, partagé par `ProductCatalogueService` (navigation, produits sponsorisés) et `ProductSearchService.reload` (revérification après le moteur).
+
+### Prédicats
+
+| Filtre                  | Meilisearch                                                               | PostgreSQL                                                   |
+| ----------------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| Liste en OU             | `attributes.<slug> IN [ids]`                                              | une sous-requête `IN (ids)` par attribut                     |
+| Liste en ET             | un `attributes.<slug> = id` par valeur                                    | une sous-requête par valeur                                  |
+| Couleur                 | `(attributes.color IN [familles] OR attributes.color-shade IN [nuances])` | valeur dans la liste, ou `parent_value_id` dans les familles |
+| Oui / non               | `attributes.<slug> = 1`                                                   | `value_boolean = true`                                       |
+| Tranche d'attribut      | `(attributes.<slug> >= min AND < max)`, OU entre tranches                 | `value_number` dans l'intervalle                             |
+| Catégorie               | `categoryId IN [X + sous-catégories]`                                     | `category_id IN (…)`                                         |
+| Provenance              | `originZone IN [zones élargies]`                                          | `origin_zone IN (…)`                                         |
+| Fournisseur             | `supplierId IN [ids]`                                                     | `supplier_id IN (…)`                                         |
+| Certifications (ET)     | un `certificationIds = id` par label                                      | une sous-requête par label                                   |
+| Prix                    | tranches en OU, `priceMin >= priceFrom`, `priceMin <= priceMax`           | mêmes bornes sur `price_min`                                 |
+| Quantité minimum, délai | `moq <= moqMax`, `leadTimeDays <= leadTimeMax`                            | `min_quantity`, `lead_time_days`                             |
+| Nouveautés              | `releasedAt >= seuil`                                                     | `released_at >= seuil`                                       |
+
+Une catégorie parente inclut ses sous-catégories (`categoryWithDescendants`) ; la provenance « Europe » inclut la France (`expandOriginZones`).
+
+### Filtres de l'URL
+
+| Paramètre                           | Sens                                                                      |
+| ----------------------------------- | ------------------------------------------------------------------------- |
+| `attributeValueIds`                 | valeurs cochées, tous attributs confondus (regroupées par le référentiel) |
+| `attributeFlagIds`                  | **nouveau** : identifiants des attributs oui / non cochés                 |
+| `attributeRanges`                   | tranches d'attribut `slug:min:max`                                        |
+| `priceBuckets`                      | tranches de prix `< 1 · 1-3 · 3-5 · 5-10 · 10-25 · > 25 €`                |
+| `priceFrom`                         | **nouveau** : prix minimum, borne incluse                                 |
+| `priceMax`, `moqMax`, `leadTimeMax` | plafonds, bornes incluses                                                 |
+| `originZones`                       | `france`, `europe` (France incluse), `other`                              |
+
+Retirés : `madeInEurope` (un ancien lien `madeInEurope=1` ou `=true` est lu comme `originZones=europe`), `markingTechniqueIds` et `moqBuckets` (ignorés ; la quantité minimum est le plafond `moqMax`, proposé à l'écran par les seuils `MOQ_THRESHOLDS` : 25, 50, 100, 250, 500, 1000).
+
+La fenêtre « Nouveautés » est en **mois** : `config/catalogue.ts` (`newProductWindowMonths`, 6 par défaut, variable `CATALOGUE_NEW_PRODUCT_MONTHS`), calculée au seul endroit `app/services/new_product_window.ts`.
+
+### Document d'index
+
+Aucun champ nouveau, **aucune réindexation**. `attributes.<slug>` vaut `[1]` pour un oui (un « non » n'y figure pas) et `embeddingText` cite le nom d'un attribut oui / non vrai. `madeInEurope` et `markingTechniqueIds` ne sont plus interrogés mais restent émis et filtrables jusqu'à l'incrément 8.
+
+### Compteurs
+
+`CatalogueFacetCountService.forCatalogue(filters, locale)` remplace les six appels du contrôleur et rend toutes les barres (`CatalogueFacetsType`) :
+
+- une facette en **OU** (catégorie, provenance, prix, quantité minimum, fournisseur, couleur, attribut en mode `any`, tranches) est comptée avec tous les autres filtres, **sans sa propre sélection** — pour le prix : tranches, `priceFrom` et `priceMax` ;
+- une facette en **ET** (certifications, attribut en mode `all`) est comptée avec sa sélection ;
+- **un appel groupé** (`facetDistribution` sur plusieurs champs) sert les facettes sans sélection, puis **un appel par facette en OU filtrée** (`countedFacets`, `facetCountCalls`) ; le stock, masqué à l'écran, n'est pas compté ;
+- l'arbre des catégories reçoit la distribution de `categoryId` sommée par parent (`categoryTreeCounts`) ; « Europe » compte aussi la France (`enumFacets`).
+
+Les services de facettes ne font plus que la mise en forme (`CatalogueCertificationFacetService`, `CatalogueSupplierFacetService`, `CatalogueFacetBarService.attributes` ; prix, quantité minimum, provenance et attributs par les fonctions pures de `shared/helpers/catalogue_facet_counts.ts`). Moteur inerte ou injoignable : aucune barre n'a de compteur (`hasCounts: false`), toutes les options restent proposées.
+
+Props de la page catalogue : `categoryFacet` (compteurs de l'arbre), `facetBar` (attributs de la catégorie), `commonFacetBar` (couleur, nuances, matière, disponibles sans catégorie), `certificationFacet`, `supplierFacet`, `numericFacets` (`price.buckets`, `moq.thresholds`), `enumFacets`. Chaque attribut de barre porte `isDefaultVisible`, `isMultiple`, `filterMode` et `flagCount` (compteur du « oui »). L'écran de l'incrément 4 les consommera ; la barre actuelle n'a reçu que le strict nécessaire (case « Fabriqué en Europe » et facette « Techniques de marquage » retirées, quantité minimum en liste de seuils).
+
+### Interprétation d'une phrase, jeu de référence
+
+Les techniques de marquage sortent du vocabulaire, du schéma, de la consigne et des pastilles. « Fabriqué en Europe » pose la seule zone `europe`. Dans le jeu de requêtes de référence, la zone remplace `madeInEurope` et une valeur est désignée par attribut + valeur (`{ attribute: 'color', value: 'blue' }`).
+
+### Ce qui reste
+
+La colonne `made_in_europe` (zone d'origine, badge, formulaire), le référentiel des techniques de marquage, les positions de marquage, le champ d'index texte `markingTechniques`, les clés historiques des événements de recherche.
+
+### Tests
+
+- Unitaires : `tests/unit/{catalogue_filter_groups,catalogue_engine_filter,catalogue_facet_counts,new_product_window,product_search_params,meilisearch_engine}.spec.ts`.
+- Services et contrôleur : `tests/functional/{catalogue_filter_service,catalogue_facet_count,catalogue_filter_semantics,catalogue_facet_bar,catalogue_certification_facet,catalogue_supplier_facet,product_search,product_numeric_facets,product_ceiling_filters}.spec.ts`.
+- **Parité moteur / PostgreSQL** : `tests/functional/search_filter_parity.spec.ts`, contre un vrai Meilisearch (job CI `test-search`, ignorée sans `MEILISEARCH_HOST`). Les cas (`tests/utils/catalogue_filter_fixtures.ts`) sont les mêmes que ceux de la spec PostgreSQL : OU dans un filtre, ET entre filtres, listes en ET, famille de couleur → nuances, Europe ⊃ France, parent ⊃ sous-catégories, filtre et compteur sur un slug couvert par le seul motif `attributes.*`.
+- Écran : `tests/inertia/{products,use_catalogue_filters,catalogue_toolbar}.spec.ts`, `tests/browser/products/catalogue_filters.spec.ts`.

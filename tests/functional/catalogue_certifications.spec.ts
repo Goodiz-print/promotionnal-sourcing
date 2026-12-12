@@ -90,7 +90,10 @@ test.group('Catalogue — filtre certifications (repli PostgreSQL)', (group) => 
     assert.notInclude(slugs, 'cert-gots-seul')
   })
 
-  test('se combine avec un autre critère (made-in-Europe)', async ({ client, assert }) => {
+  test('se combine avec un autre critère (provenance Europe, France incluse)', async ({
+    client,
+    assert,
+  }) => {
     const gots = await Certification.findByOrFail('slug', 'gots')
 
     await createProduct(client, 'cert-gots-eu', {
@@ -106,7 +109,7 @@ test.group('Catalogue — filtre certifications (repli PostgreSQL)', (group) => 
 
     const slugs = await catalogueSlugs(client, {
       certificationIds: [gots.id],
-      madeInEurope: 'true',
+      originZones: 'europe',
     })
 
     assert.include(slugs, 'cert-gots-eu')
@@ -131,15 +134,14 @@ test.group('Catalogue — filtre certifications (moteur)', (group) => {
     await search.search({
       search: 'casquette',
       categoryId: null,
-      madeInEurope: false,
+      attributeFlagIds: [],
       attributeValueIds: [],
       certificationIds: [gots.id],
-      markingTechniqueIds: [],
       supplierIds: [],
       originZones: [],
       stockStatuses: [],
       priceBuckets: [],
-      moqBuckets: [],
+      priceFrom: null,
       attributeRanges: [],
       newOnly: false,
       ecoOnly: false,
@@ -174,15 +176,14 @@ test.group('Catalogue — filtre certifications (moteur)', (group) => {
     const page = await search.search({
       search: 'moteur-cert',
       categoryId: null,
-      madeInEurope: false,
+      attributeFlagIds: [],
       attributeValueIds: [],
       certificationIds: [gots.id],
-      markingTechniqueIds: [],
       supplierIds: [],
       originZones: [],
       stockStatuses: [],
       priceBuckets: [],
-      moqBuckets: [],
+      priceFrom: null,
       attributeRanges: [],
       newOnly: false,
       ecoOnly: false,
