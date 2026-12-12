@@ -139,6 +139,7 @@ export default class SupplierImport extends BaseCommand {
       `${summary.supplier} : ${summary.fetched} récupéré(s), ${summary.created} créé(s), ` +
         `${summary.updated} mis à jour, ${summary.failed} en échec`
     )
+    this.reportExpiredPrices(summary)
     if (summary.deactivated > 0) {
       this.logger.warning(
         `${summary.deactivated} fiche(s) absente(s) du flux complet désactivée(s)`
@@ -172,5 +173,14 @@ export default class SupplierImport extends BaseCommand {
     for (const error of summary.errors.slice(0, 10)) {
       this.logger.error(`  ${error.externalId} : ${error.message}`)
     }
+  }
+
+  /** Prix nets déjà expirés : importés quand même, à faire mettre à jour par le fournisseur. */
+  private reportExpiredPrices(summary: SupplierImportSummary) {
+    if (summary.expiredPrices === 0) return
+    this.logger.warning(
+      `${summary.expiredPrices} déclinaison(s) importée(s) avec un prix net déjà expiré ` +
+        '(détail par fiche dans les logs)'
+    )
   }
 }

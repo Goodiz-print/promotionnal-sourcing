@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, rm } from 'node:fs/promises'
+import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from '@japa/runner'
@@ -279,6 +279,32 @@ test.group('Client HTTP des flux — cache disque', (group) => {
       SupplierFeedHttpException
     )
     assert.deepEqual(await cached(), [])
+  })
+
+  test('readCachedJson : copie locale relue sans appel réseau, même périmée', async ({
+    assert,
+  }) => {
+    state.responses = [json({ version: 1 })]
+    const client = new SupplierHttpClient()
+    await client.getJson(URL, { 'X-Key': 'a' }, { refresh: false })
+
+    supplierFeedsConfig.http.cacheTtlMs = -1
+    assert.deepEqual(await client.readCachedJson(URL, { 'X-Key': 'a' }), { version: 1 })
+    // Autre compte : autre copie, absente.
+    assert.isNull(await client.readCachedJson(URL, { 'X-Key': 'b' }))
+    assert.lengthOf(state.calls, 1)
+  })
+
+  test('readCachedJson : flux jamais téléchargé ou copie illisible → null', async ({ assert }) => {
+    const client = new SupplierHttpClient()
+    assert.isNull(await client.readCachedJson(URL))
+
+    state.responses = [json({ version: 1 })]
+    await client.getJson(URL, {}, { refresh: false })
+    const [file] = await cached()
+    await writeFile(join(supplierFeedsConfig.http.cacheDirectory, file), '{tronqué')
+    assert.isNull(await client.readCachedJson(URL))
+    assert.lengthOf(state.calls, 1)
   })
 
   test('sans cache : rien n’est écrit sur disque', async ({ assert }) => {

@@ -67,7 +67,11 @@ const title = computed(() => props.product.name ?? props.product.slug)
 
     <ProductOverview :product="product" />
     <ProductVariantsSection :variants="product.variants" />
-    <ProductPricingSection :tiers="product.priceTiers" :variants="product.variants" />
+    <ProductPricingSection
+      :tiers="product.priceTiers"
+      :variants="product.variants"
+      :valid-until="product.priceValidUntil"
+    />
     <ProductImagesSection :images="product.images" :product-name="title" />
     <ProductTranslationsSection :translations="product.translations" />
     <ProductTaxonomySection

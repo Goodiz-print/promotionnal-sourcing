@@ -50,6 +50,30 @@ export interface FetchCatalogueOptions {
    * catalogue est renvoyé sans ces données, à l'appelant de décider s'il l'écrit.
    */
   onMissingFeed?: (feed: string) => void
+  /**
+   * Appelé pour chaque flux lu, avec son état global (dates, devise, volume,
+   * données sans fiche) : `SupplierCatalogueImporter` l'écrit dans
+   * `supplier_feed_snapshots`. Un connecteur sans ces données ne l'appelle pas.
+   */
+  onFeedSnapshot?: (snapshot: SupplierFeedSnapshotInput) => void
+}
+
+/**
+ * État global d'un flux à un import (une ligne de `supplier_feed_snapshots`
+ * par fournisseur et par flux). Dates en `AAAA-MM-JJ`, `null` si le flux ne
+ * les donne pas. `payload` : données du flux qui ne s'attachent à aucune fiche
+ * (grille de marquage complète, libellés des techniques…), conservées brutes.
+ * Elles portent des prix nets : jamais transformées vers le front ni indexées.
+ */
+export interface SupplierFeedSnapshotInput {
+  /** Identifiant stable du flux (chemin d'API : `printpricelist/2.0`). */
+  feed: string
+  sourceDate: string | null
+  validFrom: string | null
+  validUntil: string | null
+  currency: string | null
+  recordCount: number | null
+  payload: Record<string, unknown> | null
 }
 
 /** Contexte d'une lecture de flux annexe : cache et signalement d'un flux manquant. */
@@ -109,6 +133,11 @@ export interface NormalizedVariant {
   nextArrivalQty: number | null
   /** Paliers propres à la variante (vide = prix du produit). */
   priceTiers: NormalizedPriceTier[]
+  /**
+   * Fin de validité du prix net (`AAAA-MM-JJ`), `product_variants.price_valid_until`.
+   * `null` = inconnue ou sans échéance (`9999-12-31` ramené à `null`).
+   */
+  priceValidUntil: string | null
   images: NormalizedImage[]
 }
 
@@ -201,7 +230,17 @@ export interface NormalizedProduct {
   variants: NormalizedVariant[]
   images: NormalizedImage[]
   markingPositions: NormalizedMarkingPosition[]
+  /**
+   * Fin de validité de la grille de marquage du fournisseur (`AAAA-MM-JJ`),
+   * `products.marking_price_valid_until` ; `null` = inconnue ou sans échéance.
+   */
+  markingPriceValidUntil: string | null
   packaging: NormalizedPackaging | null
+  /**
+   * Champs du flux sans colonne, archivés tels quels dans `product_feed_extras`.
+   * Absent = le connecteur n'archive rien : la table n'est pas touchée.
+   */
+  feedExtras?: ProductFeedExtras
 }
 
 /** Caractéristiques physiques d'une fiche, colonnes de même nom sur `products`. */
@@ -219,13 +258,26 @@ export type NormalizedProductSpecs = Pick<
 
 /** Champs de `NormalizedProduct` ajoutés pour Midocean, absents des flux plus pauvres. */
 export type NormalizedProductExtras = NormalizedProductSpecs &
-  Pick<NormalizedProduct, 'releasedAt' | 'certificationLabels' | 'documents'>
+  Pick<
+    NormalizedProduct,
+    'releasedAt' | 'certificationLabels' | 'documents' | 'markingPriceValidUntil'
+  >
 
 /** Champs de `NormalizedVariant` ajoutés pour Midocean. */
 export type NormalizedVariantExtras = Pick<
   NormalizedVariant,
-  'colorGroupLabel' | 'colorCode' | 'pantone' | 'sizeLabel' | 'nextArrivalDate' | 'nextArrivalQty'
+  | 'colorGroupLabel'
+  | 'colorCode'
+  | 'pantone'
+  | 'sizeLabel'
+  | 'nextArrivalDate'
+  | 'nextArrivalQty'
+  | 'priceValidUntil'
 >
+
+/** Champs de `product_variants` alimentés par les flux fournisseurs (`variantFeedFields`). */
+export type VariantFeedField =
+  'colorLabel' | 'colorCode' | 'pantone' | 'nextArrivalDate' | 'nextArrivalQty' | 'priceValidUntil'
 
 /** Champs de `NormalizedPackaging` ajoutés pour Midocean. */
 export type NormalizedPackagingExtras = Pick<
@@ -276,11 +328,71 @@ export interface SupplierImportSummary {
    * intégral = import annulé avant toute écriture.
    */
   missingFeeds: string[]
+  /**
+   * Déclinaisons dont le prix net est déjà expiré (`priceValidUntil` passée) :
+   * importées quand même, journalisées en `warn`.
+   */
+  expiredPrices: number
   errors: { externalId: string; message: string }[]
+}
+
+/** Nature d'une valeur relevée dans un flux (`node ace supplier:feed-keys`). */
+export type FeedValueKind = 'string' | 'number' | 'boolean' | 'null' | 'array' | 'object'
+
+/**
+ * Clé relevée dans un flux : chemin (`[].variants[].sku`, `[]` = élément de
+ * liste), nombre de nœuds qui la portent et natures de ses valeurs.
+ */
+export interface FeedKeyStat {
+  path: string
+  count: number
+  kinds: FeedValueKind[]
+}
+
+/**
+ * Ensemble exhaustif des clés d'une interface de flux (`{ sku: true, … }`) :
+ * le compilateur refuse un champ oublié ou inventé.
+ */
+export type FeedFieldSet<T> = Record<keyof Required<T>, true>
+
+/** Valeur distincte d'un champ **non tarifaire** et sa fréquence. */
+export interface FeedValueStat {
+  value: string
+  count: number
+}
+
+/**
+ * Clés connues d'un nœud de flux (celles que nos types décrivent) et de ses
+ * listes enfants, par nom de champ (`variants` → schéma d'une déclinaison).
+ * Un champ sans schéma enfant est opaque : ce qu'il contient n'est pas vérifié.
+ */
+export interface FeedKeySchema {
+  fields: readonly string[]
+  children?: Record<string, FeedKeySchema>
 }
 
 /** Nœud JSON quelconque d'un flux fournisseur (parcouru par `feed_tree`). */
 export type FeedNode = Record<string, unknown>
+
+/**
+ * Champs bruts d'un flux qui n'ont pas de colonne (`product_feed_extras`),
+ * valeurs vides retirées. Jamais de prix ; jamais exposés au front ni indexés.
+ */
+export interface ProductFeedExtras {
+  /** Champs de la fiche (et sous-clés par flux annexe : `printdata`…). */
+  product: FeedNode
+  /** Champs de chaque déclinaison, par SKU (et sous-clé `stock`). */
+  variants: Record<string, FeedNode>
+  /** Champs de chaque position de marquage, par identifiant de position. */
+  positions: Record<string, FeedNode>
+}
+
+/** Écriture des extras d'une fiche (`ProductFeedExtrasService.sync`). */
+export interface ProductFeedExtrasWrite {
+  productId: number
+  supplierId: number
+  extras: ProductFeedExtras
+}
 
 /** PF Concept : ligne de marquage (`printFeedRow`) d'un article. */
 export interface PfConceptPrintRow {

@@ -141,6 +141,8 @@ export type AdminProductModerationHistory = {
 export type AdminProductDetail = AdminProductListItem & {
   isActive: boolean
   lifecycleStatus: ProductLifecycleStatus
+  /** Fin de validité des prix nets (`AAAA-MM-JJ`), `null` = inconnue ou sans échéance. */
+  priceValidUntil: string | null
   moderationStatus: ModerationStatus
   moderationHistory: AdminProductModerationHistory[]
   variants: AdminProductVariant[]

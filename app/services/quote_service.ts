@@ -5,6 +5,7 @@ import logger from '@adonisjs/core/services/logger'
 import db from '@adonisjs/lucid/services/db'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import type { ModelPaginatorContract } from '@adonisjs/lucid/types/model'
+import Product from '#models/product'
 import Quote from '#models/quote'
 import QuoteDocument from '#models/quote_document'
 import QuoteItem from '#models/quote_item'
@@ -13,6 +14,7 @@ import RfqSupplier from '#models/rfq_supplier'
 import RfqService from '#services/rfq_service'
 import RfqRecipientService from '#services/rfq_recipient_service'
 import { acceptsResponses } from '#shared/helpers/rfq_deadline'
+import { capQuoteValidity } from '#shared/helpers/price_validity'
 import QuoteAccepted from '#events/quote_accepted'
 import QuoteRejected from '#events/quote_rejected'
 import QuoteSubmitted from '#events/quote_submitted'
@@ -174,8 +176,9 @@ export default class QuoteService {
     }
     if (await this.findLiveForRfq(rfq.id, organizationId)) throw new QuoteAlreadyExistsException()
 
-    const validUntil = this.parseValidUntil(data.validUntil)
+    const requested = this.parseValidUntil(data.validUntil)
     const items = this.priceItems(rfq, data.items)
+    const validUntil = await this.capValidity(requested, items)
 
     try {
       return await db.transaction(async (trx) => {
@@ -211,8 +214,9 @@ export default class QuoteService {
     const rfq = await this.loadRfqForQuote(quote)
     if (!acceptsResponses(rfq)) throw new QuoteNotAllowedException()
 
-    const validUntil = this.parseValidUntil(data.validUntil)
+    const requested = this.parseValidUntil(data.validUntil)
     const items = this.priceItems(rfq, data.items)
+    const validUntil = await this.capValidity(requested, items)
 
     await db.transaction(async (trx) => {
       const [updated] = await Quote.query({ client: trx })
@@ -665,6 +669,31 @@ export default class QuoteService {
       throw new QuoteInvalidValidityException()
     }
     return parsed
+  }
+
+  /**
+   * Validité du devis plafonnée par les prix de ses produits : jamais au-delà
+   * de la plus proche `price_valid_until` encore valable (`capQuoteValidity`).
+   * Sans validité saisie, ce plafond devient la validité du devis.
+   */
+  private async capValidity(
+    requested: DateTime | null,
+    items: PricedItem[]
+  ): Promise<DateTime | null> {
+    const today = this.today(DateTime.now()).toISODate()!
+    const limits = await this.priceValidityLimits(items)
+    const capped = capQuoteValidity(requested?.toISODate() ?? null, limits, today)
+    return capped === null ? null : DateTime.fromISO(capped, { zone: RFQ_DEADLINE_TIMEZONE })
+  }
+
+  /** Fins de validité des prix des produits catalogue des lignes (`AAAA-MM-JJ` ou `null`). */
+  private async priceValidityLimits(items: PricedItem[]): Promise<Array<string | null>> {
+    const ids = [...new Set(items.map((item) => item.productId))].filter(
+      (id): id is number => id !== null
+    )
+    if (ids.length === 0) return []
+    const products = await Product.query().whereIn('id', ids).select('id', 'priceValidUntil')
+    return products.map((product) => product.priceValidUntil?.toISODate() ?? null)
   }
 
   /** Aujourd'hui, minuit heure de Paris. */

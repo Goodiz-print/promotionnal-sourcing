@@ -9,6 +9,8 @@ import {
   indexMidoceanTechniqueLabels,
   midoceanArea,
   midoceanCurrency,
+  midoceanMarkingPriceValidUntil,
+  midoceanPriceEntry,
   midoceanPriceTiers,
   midoceanPrintPriceRange,
   midoceanScaleTiers,
@@ -134,18 +136,54 @@ test.group('Midocean — index des flux annexes', () => {
     assert.deepEqual(midoceanPriceTiers({ sku: 'A' }), [])
   })
 
-  test('indexMidoceanPrices : paliers par SKU, SKU sans prix absent', ({ assert }) => {
+  test('midoceanPriceEntry : paliers et fin de validité, null sans prix', ({ assert }) => {
+    assert.deepEqual(midoceanPriceEntry({ sku: 'A', price: '1,20', valid_until: '2027-01-31' }), {
+      tiers: [{ minQuantity: 1, unitPrice: 1.2 }],
+      validUntil: '2027-01-31',
+    })
+    // Sans échéance, absente ou illisible : null.
+    const validUntil = (value?: string | null) =>
+      midoceanPriceEntry({ sku: 'A', price: '1', valid_until: value })?.validUntil
+    assert.isNull(validUntil('9999-12-31'))
+    assert.isNull(validUntil(undefined))
+    assert.isNull(validUntil(null))
+    assert.isNull(validUntil('31-01-2027'))
+    // Une date sans prix exploitable n'ouvre pas d'entrée.
+    assert.isNull(midoceanPriceEntry({ sku: 'A', price: '', valid_until: '2027-01-31' }))
+  })
+
+  test('indexMidoceanPrices : paliers et validité par SKU, SKU sans prix absent', ({ assert }) => {
     const prices = indexMidoceanPrices(FEEDS['/pricelist/2.0'])
-    assert.deepEqual(prices.get('FX1001-WH-S'), [{ minQuantity: 1, unitPrice: 2.1 }])
-    assert.deepEqual(prices.get('FX4004-14-16G'), [
-      { minQuantity: 1, unitPrice: 3.9 },
-      { minQuantity: 100, unitPrice: 3.7 },
-      { minQuantity: 500, unitPrice: 3.4 },
-      { minQuantity: 2000, unitPrice: 3.1 },
-    ])
+    assert.deepEqual(prices.get('FX1001-WH-S'), {
+      tiers: [{ minQuantity: 1, unitPrice: 2.1 }],
+      validUntil: '2026-06-30',
+    })
+    assert.deepEqual(prices.get('FX4004-14-16G'), {
+      tiers: [
+        { minQuantity: 1, unitPrice: 3.9 },
+        { minQuantity: 100, unitPrice: 3.7 },
+        { minQuantity: 500, unitPrice: 3.4 },
+        { minQuantity: 2000, unitPrice: 3.1 },
+      ],
+      validUntil: '2098-01-31',
+    })
+    // Validité absente ou « sans échéance » : null, le prix reste indexé.
+    assert.isNull(prices.get('FX2002-03')?.validUntil)
+    assert.isNull(prices.get('FX2002-99')?.validUntil)
     assert.isFalse(prices.has('FX3003-06'))
     assert.equal(indexMidoceanPrices({ price: [{ sku: 'X', price: '' }] }).size, 0)
     assert.equal(indexMidoceanPrices(null).size, 0)
+  })
+
+  test('midoceanMarkingPriceValidUntil : fin de validité de printpricelist', ({ assert }) => {
+    assert.equal(
+      midoceanMarkingPriceValidUntil({ pricelist_valid_until: '2027-06-30' }),
+      '2027-06-30'
+    )
+    // Fixture : « 9999-12-31 », sans échéance.
+    assert.isNull(midoceanMarkingPriceValidUntil(FEEDS['/printpricelist/2.0']))
+    assert.isNull(midoceanMarkingPriceValidUntil({}))
+    assert.isNull(midoceanMarkingPriceValidUntil(null))
   })
 
   test('midoceanCurrency : devise du flux en majuscules, EUR par défaut', ({ assert }) => {
@@ -363,21 +401,29 @@ test.group('Midocean — index des flux annexes', () => {
   test('buildMidoceanIndex : flux indisponibles → index vides, EUR', ({ assert }) => {
     const index = emptyIndex()
     assert.equal(index.currency, 'EUR')
+    assert.isNull(index.markingPriceValidUntil)
     assert.deepEqual(
       [
         index.prices.size,
         index.stock.size,
+        index.stockRows.size,
         index.printData.size,
         index.techniqueLabels.size,
         index.techniquePrices.size,
         index.manipulationPrices.size,
       ],
-      [0, 0, 0, 0, 0, 0]
+      [0, 0, 0, 0, 0, 0, 0]
     )
     const full = fixtureIndex()
     assert.deepEqual(
-      [full.prices.size, full.stock.size, full.printData.size, full.techniquePrices.size],
-      [6, 7, 3, 5]
+      [
+        full.prices.size,
+        full.stock.size,
+        full.stockRows.size,
+        full.printData.size,
+        full.techniquePrices.size,
+      ],
+      [6, 7, 7, 3, 5]
     )
   })
 })
@@ -531,6 +577,7 @@ test.group('Midocean — fiche et déclinaisons', () => {
       nextArrivalDate: '2099-01-10',
       nextArrivalQty: 800,
       priceTiers: [{ minQuantity: 1, unitPrice: 2.45 }],
+      priceValidUntil: '2098-03-31',
       images: [{ url: 'https://cdn.fixture.example/image/original/fx1001-fm.jpg', role: 'view' }],
     })
   })
@@ -549,8 +596,24 @@ test.group('Midocean — fiche et déclinaisons', () => {
       nextArrivalDate: null,
       nextArrivalQty: null,
       priceTiers: [],
+      priceValidUntil: null,
       images: [],
     })
+  })
+
+  test('midoceanVariant : fin de validité du prix de chaque SKU', ({ assert }) => {
+    const index = fixtureIndex()
+    const validity = (code: string) =>
+      (productOf(code).variants ?? []).map((variant) => midoceanVariant(variant, index))
+    assert.deepEqual(
+      validity('FX1001').map((variant) => variant.priceValidUntil),
+      ['2026-06-30', '2098-01-31', '2098-03-31']
+    )
+    // Absente, puis « 9999-12-31 » : toutes deux sans échéance.
+    assert.deepEqual(
+      validity('FX2002').map((variant) => variant.priceValidUntil),
+      [null, null]
+    )
   })
 
   test('midoceanLifecycleStatus : unanime sinon standard', ({ assert }) => {
@@ -921,6 +984,15 @@ test.group('Midocean — normalizeMidoceanProduct', () => {
       ['FRONT', 'ARM LEFT']
     )
     assert.equal(product.packaging?.innerCartonQty, 10)
+    // Grille de marquage de la fixture sans échéance (« 9999-12-31 »).
+    assert.isNull(product.markingPriceValidUntil)
+  })
+
+  test('validité de la grille de marquage reprise de printpricelist', ({ assert }) => {
+    const index = { ...fixtureIndex(), markingPriceValidUntil: '2027-06-30' }
+    const product = normalizeMidoceanProduct(productOf('FX4004'), index)
+    assert.equal(product.markingPriceValidUntil, '2027-06-30')
+    assert.equal(product.variants[0].priceValidUntil, '2098-01-31')
   })
 
   test('objet : statut mixte standard, documents de la fiche et des déclinaisons', ({ assert }) => {

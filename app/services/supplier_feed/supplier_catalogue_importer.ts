@@ -17,14 +17,18 @@ import ProductMarkingService from '#services/product_marking_service'
 import ProductOriginService from '#services/product_origin_service'
 import ProductEcoService from '#services/product_eco_service'
 import ProductStockService from '#services/product_stock_service'
+import ProductFeedExtrasService from '#services/product_feed_extras_service'
 import StorageService from '#services/storage/storage_service'
 import SupplierHttpClient from '#services/supplier_feed/supplier_http_client'
 import SupplierReferenceService from '#services/supplier_feed/supplier_reference_service'
+import SupplierFeedSnapshotService from '#services/supplier_feed/supplier_feed_snapshot_service'
 import { SupplierFeedIncompleteException } from '#exceptions/supplier_feed_errors'
 import { isEuEeaCountry } from '#shared/types/country'
 import {
+  expiredPriceSkus,
   isoDate,
   isUpcomingDate,
+  openEndedDate,
   packagingColumns,
   productSpecColumns,
   stockStatusFromQuantity,
@@ -56,6 +60,8 @@ import type {
   SupplierImageSync,
   SupplierImportOptions,
   SupplierImportSummary,
+  SupplierFeedKey,
+  SupplierFeedSnapshotInput,
   SupplierProductWrite,
   SupplierReferences,
 } from '#shared/types/supplier_feed'
@@ -113,7 +119,9 @@ export default class SupplierCatalogueImporter {
     protected stock: ProductStockService,
     protected storage: StorageService,
     protected http: SupplierHttpClient,
-    protected translations: TranslationQueueService
+    protected translations: TranslationQueueService,
+    protected snapshots: SupplierFeedSnapshotService,
+    protected feedExtras: ProductFeedExtrasService
   ) {}
 
   async import(
@@ -121,11 +129,13 @@ export default class SupplierCatalogueImporter {
     options: SupplierImportOptions
   ): Promise<SupplierImportSummary> {
     const missingFeeds = new Set<string>()
+    const snapshots: SupplierFeedSnapshotInput[] = []
     const products = await connector.fetchCatalogue({
       limit: options.limit,
       locale: options.locale,
       refresh: options.refresh,
       onMissingFeed: (feed) => missingFeeds.add(feed),
+      onFeedSnapshot: (snapshot) => snapshots.push(snapshot),
     })
     const summary: SupplierImportSummary = {
       supplier: connector.key,
@@ -138,6 +148,7 @@ export default class SupplierCatalogueImporter {
       unmatchedCategories: [],
       unmatchedTechniques: [],
       missingFeeds: [...missingFeeds].sort(),
+      expiredPrices: this.countExpiredPrices(connector.key, products),
       errors: [],
     }
 
@@ -157,6 +168,7 @@ export default class SupplierCatalogueImporter {
     }
 
     const supplier = await this.references.upsertSupplier(connector.identity, options.locale)
+    await this.snapshots.record(supplier.id, snapshots)
     for (const [index, product] of products.entries()) {
       if (index > 0 && index % PROGRESS_EVERY === 0) {
         logger.info(
@@ -203,6 +215,24 @@ export default class SupplierCatalogueImporter {
     await this.deactivate(missing.products.map((product) => product.id))
     summary.deactivated = missing.products.length
     return summary
+  }
+
+  /**
+   * Prix nets déjà expirés à l'import : importés quand même, comptés au bilan
+   * et journalisés en `warn` (une ligne par fiche, SKU concernés, sans prix).
+   */
+  private countExpiredPrices(supplier: SupplierFeedKey, products: NormalizedProduct[]): number {
+    const today = DateTime.now().toFormat('yyyy-MM-dd')
+    const expired = products
+      .map((product) => ({
+        externalId: product.externalId,
+        skus: expiredPriceSkus(product.variants, today),
+      }))
+      .filter((entry) => entry.skus.length > 0)
+    expired.forEach((entry) =>
+      logger.warn({ supplier, ...entry }, 'supplier import: expired net prices imported')
+    )
+    return expired.reduce((total, entry) => total + entry.skus.length, 0)
   }
 
   /** Catégories fournisseur (ou noms de fiche) tombées dans « Non classé », triées. */
@@ -432,6 +462,7 @@ export default class SupplierCatalogueImporter {
       originZone: this.origin.deriveZone(originCountry, madeInEurope),
       lifecycleStatus: normalized.lifecycleStatus,
       releasedAt: this.releasedAt(normalized, existing),
+      markingPriceValidUntil: this.markingPriceValidUntil(normalized),
       ...productSpecColumns(normalized),
       supplierCategoryRaw: normalized.categoryRaw?.slice(0, 255) ?? null,
       leadTimeDays: normalized.leadTimeDays,
@@ -499,6 +530,7 @@ export default class SupplierCatalogueImporter {
     await this.marking.sync(trx, product, positions, tiers)
 
     await this.syncPackaging(trx, product, normalized)
+    await this.syncFeedExtras(trx, product, normalized)
 
     product.stockStatus = this.stock.deriveStatus(
       variantInputs.map((input) => ({ isActive: true, stockStatus: input.stockStatus ?? null }))
@@ -534,6 +566,16 @@ export default class SupplierCatalogueImporter {
     if (date !== null) return DateTime.fromISO(date, { zone: 'utc' })
     if (existing) return existing.releasedAt
     return normalized.lifecycleStatus === 'new' ? DateTime.now() : null
+  }
+
+  /**
+   * Fin de validité de la grille de marquage : toujours celle du flux (écrasée
+   * à chaque import, `null` sans échéance). La validité des prix produit
+   * (`price_valid_until`) est recalculée par `ProductVariantService`.
+   */
+  private markingPriceValidUntil(normalized: NormalizedProduct): DateTime | null {
+    const date = openEndedDate(normalized.markingPriceValidUntil)
+    return date === null ? null : DateTime.fromISO(date, { zone: 'utc' })
   }
 
   /**
@@ -669,6 +711,23 @@ export default class SupplierCatalogueImporter {
       }
     })
     return { positions, tiers }
+  }
+
+  /**
+   * Champs du flux sans colonne (`product_feed_extras`), réécrits seulement
+   * s'ils ont changé. Rien pour un connecteur qui n'en fournit pas.
+   */
+  private async syncFeedExtras(
+    trx: TransactionClientContract,
+    product: Product,
+    normalized: NormalizedProduct
+  ): Promise<void> {
+    if (!normalized.feedExtras) return
+    await this.feedExtras.sync(trx, {
+      productId: product.id,
+      supplierId: product.supplierId,
+      extras: normalized.feedExtras,
+    })
   }
 
   private async syncPackaging(

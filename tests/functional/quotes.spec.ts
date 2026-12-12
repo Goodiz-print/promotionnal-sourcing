@@ -3,6 +3,7 @@ import { DateTime } from 'luxon'
 import app from '@adonisjs/core/services/app'
 import mail from '@adonisjs/mail/services/main'
 import { OrganizationFactory } from '#database/factories/organization_factory'
+import { ProductFactory } from '#database/factories/product_factory'
 import { QuoteFactory } from '#database/factories/quote_factory'
 import { QuoteItemFactory } from '#database/factories/quote_item_factory'
 import { RfqFactory } from '#database/factories/rfq_factory'
@@ -13,6 +14,7 @@ import QuoteReceivedNotification from '#mails/quote_received_notification'
 import Quote from '#models/quote'
 import QuoteItem from '#models/quote_item'
 import type Rfq from '#models/rfq'
+import type RfqItem from '#models/rfq_item'
 import RfqSupplier from '#models/rfq_supplier'
 import QuoteService from '#services/quote_service'
 import {
@@ -81,6 +83,20 @@ function form(items: Array<{ rfqItemId: number }>, overrides: Partial<QuoteData>
     })),
     ...overrides,
   }
+}
+
+/** Jour à Paris décalé de `days` (`AAAA-MM-JJ`), comme les dates de validité. */
+function parisDay(days: number): string {
+  return DateTime.now().setZone('Europe/Paris').plus({ days }).toISODate()!
+}
+
+/** Rattache à la ligne un produit catalogue dont les prix sont valables jusqu'à `validUntil`. */
+async function withCatalogueProduct(item: RfqItem, validUntil: string | null): Promise<void> {
+  const product = await ProductFactory.with('supplier')
+    .with('category')
+    .merge({ priceValidUntil: validUntil === null ? null : DateTime.fromISO(validUntil) })
+    .create()
+  await item.merge({ productId: product.id }).save()
 }
 
 /** Un second fournisseur destinataire de la même demande. */
@@ -229,6 +245,69 @@ test.group('Devis — brouillon', (group) => {
         ),
       QuoteInvalidValidityException
     )
+  })
+
+  test('validité plafonnée par la plus proche validité des prix de ses produits', async ({
+    assert,
+  }) => {
+    const { service, supplier, rfq, tote, mug } = await scenario()
+    await withCatalogueProduct(tote, parisDay(40))
+    await withCatalogueProduct(mug, parisDay(20))
+
+    const quote = await service.createDraft(
+      rfq.id,
+      supplier.id,
+      form([{ rfqItemId: tote.id }, { rfqItemId: mug.id }], { validUntil: parisDay(90) })
+    )
+    assert.equal(quote.validUntil?.toISODate(), parisDay(20))
+  })
+
+  test('validité plus courte que les prix : gardée ; sans validité saisie : le plafond', async ({
+    assert,
+  }) => {
+    const { service, supplier, rfq, tote } = await scenario()
+    await withCatalogueProduct(tote, parisDay(30))
+
+    const shorter = await service.createDraft(
+      rfq.id,
+      supplier.id,
+      form([{ rfqItemId: tote.id }], { validUntil: parisDay(10) })
+    )
+    assert.equal(shorter.validUntil?.toISODate(), parisDay(10))
+
+    await service.updateDraft(shorter, form([{ rfqItemId: tote.id }], { validUntil: null }))
+    assert.equal(shorter.validUntil?.toISODate(), parisDay(30))
+  })
+
+  test('mise à jour du brouillon plafonnée ; une validité de prix passée ne plafonne rien', async ({
+    assert,
+  }) => {
+    const { service, supplier, rfq, tote, mug } = await scenario()
+    await withCatalogueProduct(tote, parisDay(-5))
+    await withCatalogueProduct(mug, parisDay(15))
+
+    const quote = await service.createDraft(
+      rfq.id,
+      supplier.id,
+      form([{ rfqItemId: tote.id }], { validUntil: parisDay(60) })
+    )
+    assert.equal(quote.validUntil?.toISODate(), parisDay(60))
+
+    await service.updateDraft(
+      quote,
+      form([{ rfqItemId: tote.id }, { rfqItemId: mug.id }], { validUntil: parisDay(60) })
+    )
+    assert.equal(quote.validUntil?.toISODate(), parisDay(15))
+  })
+
+  test('produits sans validité de prix : validité saisie, ou aucune, gardée', async ({
+    assert,
+  }) => {
+    const { service, supplier, rfq, tote } = await scenario()
+    await withCatalogueProduct(tote, null)
+
+    const quote = await service.createDraft(rfq.id, supplier.id, form([{ rfqItemId: tote.id }]))
+    assert.isNull(quote.validUntil)
   })
 
   test('met à jour un brouillon en remplaçant ses lignes, jamais un devis remis', async ({

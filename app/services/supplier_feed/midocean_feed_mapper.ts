@@ -176,13 +176,17 @@ export function midoceanPantone(value: unknown): string | null {
   return pantone?.toUpperCase() === 'SKIP' ? null : pantone
 }
 
-/** Déclinaison (`sku`) : couleur, taille, GTIN, stock et réassort, prix, images. */
+/**
+ * Déclinaison (`sku`) : couleur, taille, GTIN, stock et réassort, prix et leur
+ * fin de validité, images.
+ */
 export function midoceanVariant(
   variant: MidoceanVariant,
   index: MidoceanCatalogueIndex
 ): NormalizedVariant {
   const sku = cleanString(variant.sku) ?? ''
   const stock = index.stock.get(sku)
+  const price = index.prices.get(sku)
   return {
     sku,
     colorLabel: cleanString(variant.color_description),
@@ -194,7 +198,8 @@ export function midoceanVariant(
     stockQuantity: stock ? stock.quantity : null,
     nextArrivalDate: stock ? stock.nextArrivalDate : null,
     nextArrivalQty: stock ? stock.nextArrivalQty : null,
-    priceTiers: index.prices.get(sku) ?? [],
+    priceTiers: price?.tiers ?? [],
+    priceValidUntil: price?.validUntil ?? null,
     images: midoceanImages(variant.digital_assets),
   }
 }
@@ -458,6 +463,7 @@ export function normalizeMidoceanProduct(
     variants,
     images: midoceanGallery(variants),
     markingPositions: midoceanMarkingPositions(index.printData.get(identity.externalId), index),
+    markingPriceValidUntil: index.markingPriceValidUntil,
     packaging: midoceanPackaging(product),
   }
 }

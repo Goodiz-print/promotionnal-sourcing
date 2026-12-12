@@ -306,5 +306,9 @@
       "missing_variant_image": "Przypisz zdjęcie do każdego aktywnego wariantu.",
       "missing_translation": "Uzupełnij nazwę i opis w językach: {locales}."
     }
+  },
+  "priceValidity": {
+    "validUntil": "Ceny ważne do {date}",
+    "expired": "Ceny wygasły"
   }
 }

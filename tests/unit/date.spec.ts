@@ -1,5 +1,6 @@
 import { test } from '@japa/runner'
-import { formatDateTime, formatShortDate } from '#shared/helpers/date'
+import { DateTime } from 'luxon'
+import { formatDateTime, formatShortDate, isoDay, platformDay } from '#shared/helpers/date'
 
 test.group('formatShortDate', () => {
   test('formate une date ISO au format court de la langue', ({ assert }) => {
@@ -38,5 +39,25 @@ test.group('formatDateTime', () => {
 
   test('change de jour selon Paris autour de minuit UTC', ({ assert }) => {
     assert.equal(formatDateTime('2026-11-24T23:30:00Z', 'fr'), '25 nov. 2026, 00:30')
+  })
+})
+
+test.group('platformDay', () => {
+  test('jour AAAA-MM-JJ à Paris', ({ assert }) => {
+    assert.equal(platformDay(new Date('2026-12-11T09:00:00Z')), '2026-12-11')
+  })
+
+  test('change de jour selon Paris autour de minuit UTC', ({ assert }) => {
+    assert.equal(platformDay(new Date('2026-12-11T23:30:00Z')), '2026-12-12')
+    assert.equal(platformDay(new Date('2026-06-30T21:59:00Z')), '2026-06-30')
+    assert.equal(platformDay(new Date('2026-06-30T22:00:00Z')), '2026-07-01')
+  })
+})
+
+test.group('isoDay', () => {
+  test('jour AAAA-MM-JJ d’une date, null si absente', ({ assert }) => {
+    assert.equal(isoDay(DateTime.fromISO('2027-01-31')), '2027-01-31')
+    assert.isNull(isoDay(null))
+    assert.isNull(isoDay(undefined))
   })
 })

@@ -62,6 +62,7 @@
       "printable": "yes",
       "sleeve": "Court",
       "neck": "Col rond",
+      "details_textile": "Coutures latérales, bande de propreté",
       "variants": [
         {
           "variant_id": "19990001",
@@ -464,6 +465,7 @@
             "max_print_size_height": 60,
             "max_print_size_width": 30,
             "rotation": 0,
+            "distance_of_mirror_position": 75,
             "print_position_type": "Rectangle",
             "printing_techniques": [
               { "default": false, "id": "L2", "max_colours": "1" },
@@ -556,37 +558,36 @@
         "sku": "FX1001-WH-S",
         "variant_id": "19990001",
         "price": "2,10",
-        "valid_until": "2027-01-31"
+        "valid_until": "2026-06-30"
       },
       {
         "sku": "FX1001-WH-M",
         "variant_id": "19990002",
         "price": "2,10",
-        "valid_until": "2027-01-31"
+        "valid_until": "2098-01-31"
       },
       {
         "sku": "FX1001-FM-M",
         "variant_id": "19990003",
         "price": "2,45",
-        "valid_until": "2027-01-31"
+        "valid_until": "2098-03-31"
       },
       {
         "sku": "FX2002-03",
         "variant_id": "19990010",
-        "price": "6,80",
-        "valid_until": "2027-01-31"
+        "price": "6,80"
       },
       {
         "sku": "FX2002-99",
         "variant_id": "19990011",
         "price": "7,20",
-        "valid_until": "2027-01-31"
+        "valid_until": "9999-12-31"
       },
       {
         "sku": "FX4004-14-16G",
         "variant_id": "19990030",
         "price": "3,90",
-        "valid_until": "2027-01-31",
+        "valid_until": "2098-01-31",
         "scale": [
           { "minimum_quantity": "2000", "price": "3,10" },
           { "minimum_quantity": "500", "price": "3,40" },

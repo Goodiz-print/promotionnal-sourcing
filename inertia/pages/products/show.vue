@@ -10,6 +10,7 @@ import BasePageHeader from '~/components/base/base_page_header.vue'
 import BaseSection from '~/components/base/base_section.vue'
 import DocumentList from '~/components/documents/document_list.vue'
 import PriceTierTable from '~/components/products/price_tier_table.vue'
+import PriceValidityBadge from '~/components/products/price_validity_badge.vue'
 import { tiersForVariant } from '#shared/helpers/price_tiers'
 import ProductCompliance from '~/components/products/show/product_compliance.vue'
 import ProductMarking from '~/components/products/show/product_marking.vue'
@@ -63,6 +64,7 @@ const isNew = computed(() => props.product.lifecycleStatus === 'new')
         </BaseBadge>
         <BaseBadge v-if="product.isEco" tone="success">{{ t('products.card.eco') }}</BaseBadge>
         <BaseBadge v-if="isNew" tone="info">{{ t('products.card.new') }}</BaseBadge>
+        <PriceValidityBadge :valid-until="product.priceValidUntil" />
       </template>
     </BasePageHeader>
 

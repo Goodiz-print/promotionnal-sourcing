@@ -58,6 +58,8 @@ const translations: Record<string, string> = {
   'admin.trade.filters.reset': 'Réinitialiser',
   'admin.pagination.previous': 'Précédent',
   'admin.pagination.next': 'Suivant',
+  'products.priceValidity.validUntil': "Prix valables jusqu'au {date}",
+  'products.priceValidity.expired': 'Prix expirés',
 }
 
 const get = vi.fn()
@@ -199,6 +201,7 @@ function detail(extra: Partial<AdminProductDetail> = {}): AdminProductDetail {
     ...item(5, { name: 'Mug' }),
     isActive: true,
     lifecycleStatus: 'active',
+    priceValidUntil: null,
     moderationStatus: 'approved',
     moderationHistory: [],
     variants: [],
@@ -231,6 +234,15 @@ describe('admin/products/show', () => {
     expect(wrapper.find('a[href="/fr/admin.organizations.show/9"]').exists()).toBe(true)
     expect(wrapper.find('[data-locale="fr"]').text()).toContain('Absente')
     expect(wrapper.find('[data-locale="en"]').text()).toContain('Absente')
+  })
+
+  it('tarification : mention de validité des prix, absente sans échéance', () => {
+    const validity = (priceValidUntil: string | null) =>
+      mountShow(detail({ priceValidUntil })).find('[data-testid="price-validity"]')
+
+    expect(validity('2099-01-31').text()).toBe("Prix valables jusqu'au 31/01/2099")
+    expect(validity('2020-01-31').text()).toBe('Prix expirés')
+    expect(validity(null).exists()).toBe(false)
   })
 
   it('sans canManage : aucune action ni formulaire', () => {

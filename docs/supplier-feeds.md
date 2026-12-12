@@ -33,6 +33,23 @@ Sur le staging, l'import passe par le workflow **Seed staging**, qui rattache au
 
 Relançable sans risque : un second import met les fiches à jour, sans doublon.
 
+### Inventaire des clés d'un flux (`supplier:feed-keys`)
+
+```sh
+node ace supplier:import midocean --dry-run --full   # remplit le cache local des flux
+node ace supplier:feed-keys midocean                 # inventaire, lecture seule
+node ace supplier:feed-keys midocean --locale=en     # flux products dans une autre langue
+```
+
+Lecture seule : la commande lit la copie locale des flux (`tmp/supplier_feeds/`, voir « Cache des flux »), quel que soit son âge, n'appelle **jamais** l'API et n'écrit rien. `MIDOCEAN_API_KEY` reste nécessaire : elle désigne la copie du compte (clé de cache). Seul `midocean` est pris en charge. Pour chaque flux en cache :
+
+- chaque clé réelle (`[].variants[].sku`, `[]` = élément de liste), le nombre de nœuds qui la portent et la nature de ses valeurs (`string`, `number`, `null`…), **jamais les valeurs** ;
+- les clés absentes de nos types (`shared/types/supplier_feed_midocean.ts`, recopiés dans `midocean_feed_keys.ts` sous une forme vérifiée à la compilation) ;
+- les valeurs distinctes de quelques champs **non tarifaires** : `price[].valid_until` (varie-t-elle d'un SKU à l'autre ?), `date` et `currency` de `pricelist`, période de `printpricelist`, forme de `themes`, `top_seller`, `printable` et `type_of_products` ;
+- le nombre de fiches dont les déclinaisons divergent sur `category_level1/2/3` (le connecteur ne lit que la première déclinaison).
+
+Aucune valeur de prix n'est affichée (le test de la commande le vérifie sur toute la fixture).
+
 ## Configuration (`.env`)
 
 | Variable                   | Fournisseur | Rôle                                                                                                                        |
@@ -105,6 +122,8 @@ Un connecteur **ne fait que lire** : il traduit le flux en `NormalizedProduct[]`
 | Variante : `colorLabel`, `colorCode`, `pantone`                     | `product_variants.color_label`, `color_code`, `pantone`                       |
 | Variante : `colorGroupLabel` (famille annoncée, « Bleu »)           | Non stocké : sert au rapprochement de la couleur quand `colorLabel` échoue    |
 | Variante : `nextArrivalDate` (`AAAA-MM-JJ`), `nextArrivalQty`       | `product_variants.next_arrival_date`, `next_arrival_qty`                      |
+| Variante : `priceValidUntil` (`AAAA-MM-JJ`)                         | `product_variants.price_valid_until` (fiche : voir « Validité des prix »)     |
+| `markingPriceValidUntil` (`AAAA-MM-JJ`)                             | `products.marking_price_valid_until`                                          |
 | Conditionnement : `innerCartonQty`, `outerCartonVolumeM3`           | `product_packagings.inner_carton_qty`, `outer_carton_volume_m3`               |
 | Technique d'une position : `isDefault`                              | `product_marking_position_techniques.is_default`                              |
 | Variante : `sizeLabel`                                              | **Pas encore persisté** (attribut `size` du référentiel, lot 3)               |
@@ -112,7 +131,9 @@ Un connecteur **ne fait que lire** : il traduit le flux en `NormalizedProduct[]`
 | `documents` (URL, type `ProductDocumentType`, nom)                  | **Pas encore persisté** (copie des PDF dans Cellar, lot 4)                    |
 | Position : `imageWithAreaUrl`, `imageWithoutAreaUrl`, `templateUrl` | **Pas encore persisté** (photos de zone et gabarit copiés dans Cellar, lot 4) |
 
-Les champs « pas encore persistés » sont déclarés pour que les connecteurs les renseignent dès maintenant ; l'importeur les ignore. Aucun de ces champs n'est exposé au frontend ni indexé dans Meilisearch à ce stade.
+Les champs « pas encore persistés » sont déclarés pour que les connecteurs les renseignent dès maintenant ; l'importeur les ignore. Aucun de ces champs n'est exposé au frontend ni indexé dans Meilisearch à ce stade, sauf la validité des prix de la fiche (`products.price_valid_until`, voir « Validité des prix »).
+
+Une date « sans échéance » (`9999-12-31`, valeur conventionnelle de Midocean) est ramenée à `null` par `openEndedDate` : elle n'est jamais affichée ni comparée.
 
 Ce que les connecteurs existants renseignent déjà : PF Concept le `colorCode` ; Makito le `colorCode` et la taille dans `sizeLabel` (le libellé couleur ne contient plus la taille) ; Inspirion le `netWeightG` ; Midocean tous (voir sa section). Passot laisse tous ces champs vides.
 
@@ -128,8 +149,20 @@ Ce que les connecteurs existants renseignent déjà : PF Concept le `colorCode` 
 - Traduction dans la langue du flux (`is_auto = false`), `source_locale` = cette langue.
 - Variantes, paliers et marquage via `ProductVariantService` / `ProductMarkingService`, avec la sémantique « remplace l'ensemble » des formulaires fournisseur. Les champs de flux d'une variante (`color_label`, `color_code`, `pantone`, réassort) suivent la règle des autres champs optionnels : absents de la saisie = inchangés, `null` = effacés. Un formulaire fournisseur, qui ne les envoie pas, ne les modifie donc pas ; l'import les envoie toujours, donc les efface quand le flux ne les donne plus. Une seule technique est « par défaut » (`is_default`) par position : si le flux en marque plusieurs, la première l'emporte, et `ProductMarkingService` rejette une saisie qui en marque deux. Même règle « absent = inchangé » : une position ressaisie au formulaire, qui n'envoie `isDefault` sur aucune technique, garde la technique par défaut déjà connue (rapprochée par nom de position, tant que la technique y reste proposée) ; une position renommée la perd jusqu'au prochain import. Les paliers propres à une variante ne sont écrits que s'ils diffèrent de ceux de la fiche. `price_min` / `price_max` sont recalculés.
 - Colonnes dérivées recalculées comme ailleurs : `origin_zone` (`ProductOriginService`), `is_eco` (`ProductEcoService`, en tenant compte des labels éco saisis au back-office), `stock_status` (`ProductStockService` : stock > 0 → `in_stock`, 0 → `out_of_stock`, 0 avec une date de réassort à venir, jour de l'import inclus → `on_order` ; une date passée reste enregistrée mais la variante est `out_of_stock`, inconnu → `null`).
+- **Validité des prix** : voir la section dédiée ci-dessous.
+- **État des flux** (`supplier_feed_snapshots`) : une ligne par fournisseur et par flux (`supplier_id`, `feed` = chemin d'API, unique ensemble), réécrite à chaque import non dry-run par `SupplierFeedSnapshotService.record` : `fetched_at`, date du flux (`source_date`), période de validité (`valid_from`, `valid_until`), devise, nombre d'enregistrements, et dans `payload` (jsonb) les données globales du flux qui ne s'attachent à aucune fiche. Un connecteur les remonte par le callback `onFeedSnapshot` de `fetchCatalogue` (seul Midocean le fait). Un flux indisponible à cet import garde son dernier état connu. **Ces données portent des prix nets** : le modèle `SupplierFeedSnapshot` n'a aucun transformer, rien n'est envoyé au front ni indexé.
 - Réindexation Meilisearch par l'événement `ProductChanged`, jamais d'appel direct.
+- **Champs sans colonne** (`product_feed_extras`) : un connecteur qui renseigne `NormalizedProduct.feedExtras` (Midocean seulement pour l'instant) voit ces champs archivés dans une ligne par fiche, écrite par `ProductFeedExtrasService` **dans la transaction de la fiche**, seulement si l'empreinte `content_hash` a changé : un import identique ne réécrit rien (`updated_at` inchangé). Un connecteur qui ne renseigne pas `feedExtras` ne touche pas la table. Voir « Midocean › Champs archivés ».
 - **Images** : au plus 5 par produit (galerie puis images de variantes). L'URL d'origine est gardée dans `product_images.source_url`. Les images sont **toujours copiées dans Cellar** : aucune URL fournisseur n'est servie (`secure_url` pointe vers la copie, `storage_object_id` renseigné). Chaque image passe par `StorageService.storeContent`, **sauf** si elle a déjà été copiée pour cette fiche (même `source_url`) : l'objet existant est réutilisé, sans re-téléchargement. Un téléchargement en échec (timeout, 5xx) laisse la galerie existante **intacte** (le prochain import réessaie) ; une réponse qui n'est pas une image est seulement écartée. Une galerie modifiée est remplacée dans la transaction : nouvelles lignes d'abord, puis `release` des anciens objets (un objet dédoublonné encore référencé n'est jamais libéré), et purge après commit. Après le commit, `GenerateImageVariantsJob` est mis en file pour chaque nouvelle image (miniatures `card` / `detail` / `zoom`, comme un upload, voir `docs/storage.md`) ; une galerie inchangée dont une variante manque est replanifiée au prochain import. Un échec de mise en file est seulement loggé. Le worker de la queue doit tourner pour que les miniatures soient produites.
+
+### Validité des prix
+
+La date de fin de validité des prix nets (`price_valid_until`) est une donnée jugée **très importante** : elle suit toute la chaîne.
+
+- **Import** : `product_variants.price_valid_until` est **toujours écrasée** par celle du flux (`variantFeedFields` l'envoie même à `null`) : un SKU absent de `pricelist`, ou sans date, repasse à `null`. `ProductVariantService.sync` recalcule ensuite `products.price_valid_until` : la date **la plus proche** parmi les déclinaisons **actives** (`earliestDate`), `null` si aucune n'en a. Un formulaire fournisseur, qui n'envoie pas ce champ, ne le modifie pas. `products.marking_price_valid_until` reprend la validité de la grille de marquage (`pricelist_valid_until` chez Midocean), réécrite à chaque import.
+- **Prix expiré à l'import** : importé quand même, compté au bilan (`expiredPrices`, affiché par la commande) et journalisé en `warn` (une ligne par fiche, avec ses SKU, sans prix). Le dry-run le compte aussi.
+- **Affichage** : `priceValidUntil` est exposé par `ProductTransformer` (fiche vue par les agences, listes), `ProductEditTransformer` (fournisseur) et `AdminProductDetailTransformer` (back-office). Le composant `PriceValidityBadge` affiche « Prix valables jusqu'au … » (échéance incluse, jour de Paris) puis « Prix expirés », sur la fiche produit et dans la tarification du back-office (`products.priceValidity.*`, 9 langues). Rien dans Meilisearch ni dans le panier de devis ; la validité de la grille de marquage n'est pas exposée.
+- **Devis** : `QuoteService` plafonne la validité d'un devis (`quotes.valid_until`, à la création et à la mise à jour d'un brouillon) à la plus proche des `price_valid_until` de ses produits catalogue (`capQuoteValidity`). Une échéance déjà passée ne plafonne rien ; sans validité saisie, le plafond devient la validité ; une validité saisie plus courte est gardée.
 
 ### Rapprochement des référentiels
 
@@ -235,6 +268,8 @@ API « gateway ». Base `https://api.midocean.com/gateway`, en-tête `x-Gateway-
 | `printdata/1.0`                  | Par `master_code` : `printing_positions[]`, code de manutention, gabarit ; libellés des techniques dans toutes les langues     |
 | `printpricelist/2.0`             | Par technique : `setup` et `var_costs[]` (tranches de surface, `scales[]`) ; prix de manutention par code (`A` … `E`, `Z`)     |
 
+Validité des prix : `valid_until` par `sku` dans `pricelist`, période `pricelist_valid_from` / `pricelist_valid_until` dans `printpricelist`.
+
 `products` et `stock` répondent par une **redirection 303 vers un fichier pré-signé**, que le client HTTP suit ; l'URL signée n'est jamais journalisée (seule l'URL de l'API l'est). Formats : prix à virgule décimale (« 0,45 »), quantités de `printpricelist` à points de milliers (« 1.000 » = 1 000).
 
 Fiche et déclinaisons :
@@ -247,6 +282,8 @@ Fiche et déclinaisons :
 - Couleur : les libellés Midocean sont souvent des noms de teinte (« Royal », « Abyss ») absents du référentiel ; l'importeur se replie alors sur la famille `color_group` (« Bleu »).
 - Stock : `qty`. Prochain réassort : la première des deux arrivées (`first_arrival_*`, puis `next_arrival_*`) datée du jour ou après. `first_arrival_*` est l'arrivée la plus proche et reste souvent dans le flux après sa date : la lire seule annoncerait des réassorts passés.
 - Prix de la fiche : la grille entière de la déclinaison la moins chère (comme PF Concept).
+- Validité : `valid_until` de chaque SKU → `priceValidUntil` (`9999-12-31`, absente ou illisible → `null`) ; `pricelist_valid_until` → `markingPriceValidUntil` de toutes les fiches (voir « Validité des prix »).
+- État des flux (`midocean_feed_snapshot.ts`) : `products` (nombre de fiches du flux complet), `pricelist` (date, devise, nombre de SKU, et en `valid_until` la plus proche des validités par SKU), `stock` (`modified_at`), `printdata` (nombre de fiches ; `payload` = `printing_technique_descriptions`, libellés multilingues bruts), `printpricelist` (période, devise, nombre de techniques ; `payload` = `print_manipulations` avec leur description et `print_techniques` complètes : `pricing_type`, `next_colour_cost_indicator`, `setup_repeat`, `var_costs`, `next_price`).
 - Images : celles de la déclinaison (`url_highress`, sinon `url`), dans un ordre stable : face, ambiance (`lifestyle`), exemple marqué (`marked`), dos, côté, dessus, ouvert, détail, vues numérotées, emballage. Galerie de la fiche : les images de la première déclinaison illustrée (5 au plus sont copiées, voir « Persistance »).
 - Documents (`digital_assets` de type `document`, de la fiche et de ses déclinaisons, dédoublonnés par URL) → `documents`, typés par `subtype` : certificats et tests → `certificate`, tests batterie et UN 38.3 → `safety`, guide des tailles → `spec_sheet`, notice et sous-type inconnu → `other`.
 - `certificationLabels` : seulement ce qu'un document atteste sans ambiguïté : `fsc_certificate` → FSC, `gots_certificate` → GOTS, `ocs_certificate` → OCS, `grs_certificate` → GRS, `oeko-tex_certificate` → OEKO-TEX, `test_reach` → REACH, `test_rohs` → RoHS, `test_toys` → EN71. Une déclaration de conformité ou un test alimentaire ne donne aucune certification.
@@ -257,14 +294,35 @@ Marquage :
 - Techniques : libellé de `printing_technique_descriptions` dans la langue du flux, en anglais à défaut, identifiant brut sinon ; `default` → `isDefault` ; `max_colours` (« 0 » = quadrichromie → `null`).
 - Prix d'appel : `setup` = frais fixes ; paliers = grille **une couleur, une position** de la technique, **majorée à chaque palier du prix de manutention** de la fiche (`print_manipulation`). Pour les techniques tarifées à la surface (`AreaRange`, `ColourAreaRange`, `Area`), la tranche retenue est celle qui contient la **surface maximale de la position**, en **cm²** (largeur × hauteur ; rectangle englobant pour une ellipse ou un polygone). L'unité des bornes `area_from` / `area_to` n'est pas documentée : le cm² est déduit des données (une broderie 100 × 100 mm = 100 cm² tombe dans les tranches 0-20 … 800+ ; en mm² toutes les positions dépasseraient la dernière tranche).
 
+Champs archivés (`product_feed_extras`) :
+
+Midocean est le fournisseur de référence du modèle de données : tout ce que ses flux décrivent doit rester disponible, même sans colonne. Le connecteur archive donc, pour chaque fiche, les champs bruts qui n'ont pas de colonne, dans la table `product_feed_extras` (une ligne par fiche, `product_id` unique, suppression en cascade avec la fiche) :
+
+| Colonne        | Contenu                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `product`      | Fiche : `master_id`, `type_of_products`, `commodity_code` brut (« 6109 1000 »), `number_of_print_positions`, `product_name`, `short_description`, `long_description`, `category_code`, `product_class`, `volume` / `volume_unit`, `material` brut, `printable`, `themes`, `top_seller`, `timestamp`, `sleeve`, `neck`, `details_textile`. Sous-clé `printdata` : `master_id`, `item_color_numbers`, `print_manipulation`, `print_template` |
+| `variants`     | Par SKU : `variant_id`, `release_date`, `discontinued_date`, `plc_status`, `plc_status_description`, `product_proposition_category`, `category_level1` … `category_level3`, `color_group`, `size_textile`, `pms_color` quand il vaut `SKIP`, `digital_assets` (toutes les images : `subtype`, `url`, `url_highress`). Sous-clé `stock` : les deux arrivées brutes `first_arrival_*` et `next_arrival_*`                                    |
+| `positions`    | Par `position_id` : `rotation`, `print_position_type`, `category`, `distance_of_mirror_position`, `points`, `images` (photos de toutes les couleurs), `printing_techniques` réduites à leur code brut (`id`)                                                                                                                                                                                                                               |
+| `content_hash` | sha256 de la sérialisation canonique (clés triées) des trois colonnes                                                                                                                                                                                                                                                                                                                                                                      |
+
+- **Calcul par soustraction** (`midocean_feed_extras.ts`) : le helper générique `feedExtras(node, persistedKeys)` (`shared/helpers/feed_extras.ts`) garde toutes les clés d'un nœud **absentes** de `MIDOCEAN_PERSISTED_KEYS` (fiche, déclinaison, ligne de stock, marquage, position, technique), et retire les valeurs vides (`null`, chaîne blanche, liste ou objet vides, en profondeur). Un champ que Midocean ajoutera plus tard entre donc seul dans les extras ; un champ promu en colonne (lots 3, 4 et 6) en sort dès qu'il est ajouté à la liste.
+- `MIDOCEAN_PERSISTED_KEYS` ne liste que les clés persistées **sans perte**. Une clé lue mais transformée avec perte reste archivée brute : nom concaténé (`product_name`, `short_description`), code douanier réduit aux chiffres, matière rapprochée des facettes, catégorie agrégée sur trois niveaux, statut et date de sortie agrégés sur les déclinaisons, libellé de technique traduit, une seule des deux arrivées de stock, photos de zone d'une seule couleur.
+- `MIDOCEAN_PARTIAL_KEYS` : clés persistées **en partie**, archivées par une règle dédiée : `pms_color` (seulement `SKIP`, écarté du Pantone), `digital_assets` d'une déclinaison (images seules) et `printing_techniques` d'une position (ce que la technique n'a pas en colonne).
+- **Exclus** : les flux de prix (`pricelist`, `printpricelist`) n'y entrent jamais (prix nets confidentiels du compte) ; les documents PDF (`digital_assets` de type `document`) attendent le lot 4. `valid_until` et les données globales des flux relèvent d'un autre lot.
+- **Écriture** : dans la transaction de la fiche, seulement si `content_hash` diffère de l'empreinte stockée. Sur un catalogue qui change peu, l'import ne réécrit presque aucune ligne (pas de bloat jsonb ni de WAL inutile).
+- **Pas exposés** : aucune relation sur `Product`, aucun transformer, rien dans le document Meilisearch. La table sert d'archive et de réserve pour promouvoir un champ en colonne sans rappeler l'API.
+- **Pourquoi une table dédiée** : une colonne `jsonb` sur `products` serait relue et réécrite avec chaque fiche (requêtes de catalogue, hooks, index) ; une table 1:1 isole ce volume, ne se lit qu'à la demande, et l'empreinte évite les réécritures inutiles. Indexer par SKU et par `position_id` plutôt que recopier les listes du flux garde le lien direct avec `product_variants` et `product_marking_positions`.
+- **Champs non confirmés sur le flux réel** : `distance_of_mirror_position` et `details_textile` sont décrits par la documentation Midocean mais n'ont pas été relevés dans le flux du 2026-12-11 ; ils sont archivés s'ils apparaissent (règle par soustraction).
+- Un import limité (`--limit`) dont un flux annexe manque écrit des extras amputés de ce flux (positions vides sans `printdata`), comme pour le marquage ; un import intégral est alors annulé.
+
 Limites :
 
 - Une technique a **une seule grille par fiche** en base (celle de la première position qui la propose) : si deux positions d'une fiche tombent dans des tranches de surface différentes, la seconde garde la grille de la première.
-- La grille complète de marquage n'est pas reprise : couleur supplémentaire (`next_price`), réassort (`setup_repeat`), prix par nombre de positions. Seul le prix d'appel est importé.
-- `themes` (thèmes marketing) n'est pas repris.
-- Laissés de côté faute de champ dans le modèle : `product_class`, `category_code`, `volume` (encombrement en dm³), `top_seller`, `printable`, `discontinued_date`, coupe textile (`sleeve`, `neck`, `details_textile`), `valid_until` des prix, seconde arrivée de stock, géométrie des zones (`points`, `rotation`, `print_position_type`), photos de zone par couleur.
+- La grille complète de marquage n'est pas **exploitée** : couleur supplémentaire (`next_price`), réassort (`setup_repeat`), prix par nombre de positions. Seul le prix d'appel alimente les fiches ; la grille entière est conservée brute dans `supplier_feed_snapshots` (`printpricelist/2.0`).
+- Sans colonne, donc seulement archivés dans `product_feed_extras` (voir ci-dessus) : `themes`, `product_class`, `category_code`, `volume` (encombrement en dm³), `top_seller`, `printable`, `discontinued_date`, coupe textile (`sleeve`, `neck`, `details_textile`), seconde arrivée de stock, géométrie des zones (`points`, `rotation`, `print_position_type`), photos de zone par couleur.
 - Les libellés de techniques absents du référentiel (« Embossage », « Étiquette numérique », « Insertion numérique », « Boutons ») sont ignorés et listés au bilan : enrichir les `synonyms` des techniques pour les rattacher.
 - `sizeLabel`, `certificationLabels`, `documents`, photos de zone et gabarit sont renseignés mais pas encore persistés (lots 3 et 4).
+- **À confirmer sur le flux réel** (`node ace supplier:feed-keys midocean`) : que `valid_until` varie bien d'un SKU à l'autre (la fixture le suppose ; sinon `products.price_valid_until` vaudra la même date partout) et que `9999-12-31` y signifie « sans échéance » comme dans `printpricelist` ; la forme de `themes`, `top_seller`, `printable` et `type_of_products` ; les écarts de `category_level*` entre déclinaisons ; d'éventuelles clés que nos types ignorent.
 
 ## Écrire un connecteur
 
@@ -272,6 +330,7 @@ Un connecteur ne fait que **lire** les flux (authentification, pagination, flux 
 
 - `<fournisseur>_feed_index.ts` : une fonction par flux annexe (`indexMakitoStock`, `indexInspirionPrices`, `indexMidoceanStock`…), assemblées par `build<Fournisseur>Index` ;
 - `<fournisseur>_feed_mapper.ts` : une fonction par morceau de fiche (déclinaison, conditionnement, marquage…), assemblées par `normalize<Fournisseur>Product`.
+- `<fournisseur>_feed_extras.ts` (facultatif, Midocean) : les champs sans colonne, calculés par soustraction (`feedExtras` et une liste de clés persistées par niveau de nœud), à renseigner dans `NormalizedProduct.feedExtras`. Jamais de prix.
 
 Ce qui sert à plusieurs fournisseurs va dans `shared/helpers/supplier_feed.ts` (parsing, conversions d'unités, `isoDate`, `sortedPriceTiers`, `indexBy`, `groupBy`, `lowestByKey`, `sumByKey`, valeurs vides `blank*Extras`) ou `feed_tree.ts` (parcours des nœuds) ; ce qui encode le format d'un seul fournisseur reste dans ses modules.
 
@@ -280,7 +339,13 @@ Ce qui sert à plusieurs fournisseurs va dans `shared/helpers/supplier_feed.ts` 
 Sans réseau, sur des fixtures **anonymisées à prix fictifs** (`tests/fixtures/supplier_feed/`) qui reproduisent la structure réelle des flux. Le faux client HTTP et le connecteur en mémoire sont dans `tests/utils/supplier_feed.ts`.
 
 - `tests/unit/supplier_feed_connectors.spec.ts` : utilitaires, rapprochement, paliers numérotés et points de milliers, normalisation PF Concept, Passot, Inspirion, Makito (login, pagination, catalogue incomplet, flux annexes manquants signalés) et Midocean (clé en en-tête, langue, flux annexes manquants), connecteur non configuré.
-- `tests/unit/supplier_feed_helpers.spec.ts` : utilitaires communs (`stripHtml`, conversions d'unités, `sortedPriceTiers`, `indexBy`, `groupBy`, agrégats par clé).
+- `tests/unit/supplier_feed_helpers.spec.ts` : utilitaires communs (`stripHtml`, conversions d'unités, `sortedPriceTiers`, `indexBy`, `groupBy`, agrégats par clé, `openEndedDate`, `earliestDate`, `expiredPriceSkus`).
+- `tests/unit/price_validity.spec.ts` : `priceValidityStatus`, `capQuoteValidity` ; `tests/unit/feed_keys.spec.ts` : inventaire des clés (`feed_keys.ts`) et schémas Midocean ; `tests/unit/supplier_feed_midocean_snapshot.spec.ts` : état de chaque flux Midocean.
 - `tests/unit/supplier_feed_inspirion.spec.ts`, `tests/unit/supplier_feed_makito.spec.ts`, `tests/unit/supplier_feed_midocean.spec.ts` : chaque fonction d'index et de traduction, une à une (cas nominal et valeurs de repli).
+- `tests/unit/feed_extras.spec.ts` : soustraction, valeurs vides, empreinte (indépendante de l'ordre des clés) ; `tests/unit/idempotency.spec.ts` : `canonicalJson`.
+- `tests/unit/supplier_feed_midocean_extras.spec.ts` : contenu attendu des extras sur la fixture, **exhaustivité** (chaque clé brute non vide est persistée ou archivée, jamais les deux), aucun prix.
+- `tests/functional/product_feed_extras_service.spec.ts` : création, aucune réécriture à empreinte égale (`updated_at` inchangé), réécriture sur changement, cascade, rollback avec la transaction de la fiche.
 - `tests/unit/supplier_http_client.spec.ts` : client réel (`fetch` simulé, dossier temporaire). Requêtes : en-têtes, nouvel essai sur 5xx et panne réseau, arrêt immédiat sur 4xx, réponse illisible, secrets masqués dans les messages, `postJson`, `getBuffer`. Cache disque : réutilisation, `--refresh`, péremption, rattachement au compte, téléchargement coupé puis retenté, réponse illisible.
-- `tests/functional/supplier_feed_import.spec.ts` : création, idempotence, couleurs (nuance + famille, repli sur la famille annoncée par le flux), techniques, catégorie de repli, dry-run sans écriture, échec isolé, activation et désactivation (flux complet, import intégral, flux tronqué), import intégral annulé si un flux annexe manque, slug unique, label éco conservé, images copiées (réutilisation, échec de téléchargement, miniatures générées et replanifiées), registre.
+- `tests/functional/supplier_feed_snapshot_service.spec.ts` : écriture et remplacement de l'état des flux ; `tests/functional/supplier_feed_keys_command.spec.ts` : commande `supplier:feed-keys` (clés, valeurs contrôlées, aucune valeur de prix, cache vide, refus).
+- `tests/browser/catalogue/price_validity.spec.ts` : mention « Prix valables jusqu'au » / « Prix expirés » sur la fiche (agence) et au back-office.
+- `tests/functional/supplier_feed_import.spec.ts` : validité des prix Midocean (date écrite, recalculée, remise à `null`, prix expiré compté, état des flux enregistré), création, idempotence, couleurs (nuance + famille, repli sur la famille annoncée par le flux), techniques, catégorie de repli, dry-run sans écriture, échec isolé, activation et désactivation (flux complet, import intégral, flux tronqué), import intégral annulé si un flux annexe manque, slug unique, label éco conservé, images copiées (réutilisation, échec de téléchargement, miniatures générées et replanifiées), registre, extras Midocean (écrits, aucune réécriture au second import identique, réécriture sur changement, aucun prix, rien dans le document Meilisearch).

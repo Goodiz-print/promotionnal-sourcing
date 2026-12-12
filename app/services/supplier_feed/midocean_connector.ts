@@ -5,7 +5,8 @@ import SupplierConnector from '#services/supplier_feed/supplier_connector'
 import SupplierHttpClient from '#services/supplier_feed/supplier_http_client'
 import { nodeList } from '#services/supplier_feed/feed_tree'
 import { buildMidoceanIndex } from '#services/supplier_feed/midocean_feed_index'
-import { normalizeMidoceanProduct } from '#services/supplier_feed/midocean_feed_mapper'
+import { midoceanProductWithExtras } from '#services/supplier_feed/midocean_feed_extras'
+import { midoceanFeedSnapshots } from '#services/supplier_feed/midocean_feed_snapshot'
 import { SupplierConnectorNotConfiguredException } from '#exceptions/supplier_feed_errors'
 import type {
   FeedRequestContext,
@@ -13,7 +14,11 @@ import type {
   NormalizedProduct,
   SupplierFeedLocale,
 } from '#shared/types/supplier_feed'
-import type { MidoceanCatalogueIndex, MidoceanProduct } from '#shared/types/supplier_feed_midocean'
+import type {
+  MidoceanFeedPaths,
+  MidoceanProduct,
+  MidoceanRawFeeds,
+} from '#shared/types/supplier_feed_midocean'
 
 /**
  * Midocean : API « gateway » (`https://api.midocean.com/gateway`). Toutes les
@@ -30,7 +35,10 @@ import type { MidoceanCatalogueIndex, MidoceanProduct } from '#shared/types/supp
  *
  * Ce connecteur ne fait que lire les flux : l'indexation des flux annexes est
  * dans `midocean_feed_index.ts`, la traduction des fiches dans
- * `midocean_feed_mapper.ts` (fonctions pures, testées une à une).
+ * `midocean_feed_mapper.ts`, les champs sans colonne (archivés dans
+ * `product_feed_extras`) dans `midocean_feed_extras.ts`, l'état global de
+ * chaque flux (dates, grille de marquage complète) dans
+ * `midocean_feed_snapshot.ts` (fonctions pures, testées une à une).
  */
 @inject()
 export default class MidoceanConnector extends SupplierConnector {
@@ -56,44 +64,59 @@ export default class MidoceanConnector extends SupplierConnector {
     locale,
     refresh,
     onMissingFeed,
+    onFeedSnapshot,
   }: FetchCatalogueOptions): Promise<NormalizedProduct[]> {
-    const { apiKey, baseUrl } = supplierFeedsConfig.midocean
+    const context: FeedRequestContext = { cache: { refresh: refresh ?? false }, onMissingFeed }
+    const feeds = await this.loadFeeds(locale, context)
+    midoceanFeedSnapshots(feeds).forEach((snapshot) => onFeedSnapshot?.(snapshot))
+
+    const today = DateTime.now().toFormat('yyyy-MM-dd')
+    const index = buildMidoceanIndex({ ...feeds, locale, today })
+    return nodeList<MidoceanProduct>(feeds.products)
+      .slice(0, limit ?? undefined)
+      .map((product) => midoceanProductWithExtras(product, index))
+  }
+
+  /**
+   * Chemins des cinq flux (`products/2.0` dans la langue demandée), par nom :
+   * aussi lus depuis le cache local par `node ace supplier:feed-keys`.
+   */
+  feedPaths(locale: SupplierFeedLocale): MidoceanFeedPaths {
+    return {
+      products: `products/2.0?language=${locale}`,
+      prices: 'pricelist/2.0',
+      stock: 'stock/2.0',
+      printData: 'printdata/1.0',
+      printPrices: 'printpricelist/2.0',
+    }
+  }
+
+  /** En-têtes d'authentification ; lève sans `MIDOCEAN_API_KEY`. */
+  requestHeaders(): Record<string, string> {
+    const { apiKey } = supplierFeedsConfig.midocean
     if (!apiKey) {
       throw new SupplierConnectorNotConfiguredException('MIDOCEAN_API_KEY manquant dans .env')
     }
-    const headers = { 'x-Gateway-APIKey': apiKey }
-    const context: FeedRequestContext = { cache: { refresh: refresh ?? false }, onMissingFeed }
-
-    const productsFeed = await this.http.getJson(
-      `${baseUrl}/products/2.0?language=${locale}`,
-      headers,
-      context.cache
-    )
-    const products = nodeList<MidoceanProduct>(productsFeed).slice(0, limit ?? undefined)
-
-    const index = await this.loadIndex(locale, headers, context)
-
-    return products.map((product) => normalizeMidoceanProduct(product, index))
+    return { 'x-Gateway-APIKey': apiKey }
   }
 
-  /** Lit les quatre flux annexes en parallèle et les indexe. */
-  private async loadIndex(
+  /** Lit les fiches, puis les quatre flux annexes en parallèle (indisponible = `null`). */
+  private async loadFeeds(
     locale: SupplierFeedLocale,
-    headers: Record<string, string>,
     context: FeedRequestContext
-  ): Promise<MidoceanCatalogueIndex> {
-    const { baseUrl } = supplierFeedsConfig.midocean
-    const read = (feed: string, path: string) =>
-      this.optional(feed, context, () =>
-        this.http.getJson(`${baseUrl}/${path}`, headers, context.cache)
-      )
+  ): Promise<MidoceanRawFeeds> {
+    const headers = this.requestHeaders()
+    const paths = this.feedPaths(locale)
+    const get = (path: string) =>
+      this.http.getJson(`${supplierFeedsConfig.midocean.baseUrl}/${path}`, headers, context.cache)
+    const read = (feed: string, path: string) => this.optional(feed, context, () => get(path))
+    const products = nodeList(await get(paths.products))
     const [prices, stock, printData, printPrices] = await Promise.all([
-      read('prix', 'pricelist/2.0'),
-      read('stock', 'stock/2.0'),
-      read('marquage', 'printdata/1.0'),
-      read('prix de marquage', 'printpricelist/2.0'),
+      read('prix', paths.prices),
+      read('stock', paths.stock),
+      read('marquage', paths.printData),
+      read('prix de marquage', paths.printPrices),
     ])
-    const today = DateTime.now().toFormat('yyyy-MM-dd')
-    return buildMidoceanIndex({ locale, today, prices, stock, printData, printPrices })
+    return { products, prices, stock, printData, printPrices }
   }
 }
