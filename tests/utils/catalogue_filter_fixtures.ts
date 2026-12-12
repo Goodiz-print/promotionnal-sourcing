@@ -38,6 +38,12 @@ export interface FilterCase {
   expected: (keyof FilterFixtures['products'])[]
 }
 
+/**
+ * Pays d'origine de chaque zone : `origin_zone` est une colonne dérivée du pays,
+ * recalée à chaque indexation. La fixture pose donc le pays et la zone ensemble.
+ */
+const ZONE_COUNTRIES: Record<OriginZone, string> = { france: 'FR', europe: 'DE', other: 'CN' }
+
 interface ProductSpec {
   categoryId: number
   originZone: OriginZone | null
@@ -136,6 +142,7 @@ export async function createFilterFixtures(): Promise<FilterFixtures> {
       supplierId: supplier.id,
       categoryId,
       originZone,
+      originCountry: originZone ? ZONE_COUNTRIES[originZone] : null,
     }).create()
     await describe(product.id, specs[key], flag.id)
     return product.id
