@@ -11,6 +11,7 @@ import ProductMarkingPosition from '#models/product_marking_position'
 import ProductMarkingPriceTier from '#models/product_marking_price_tier'
 import ProductDocument from '#models/product_document'
 import ProductPackaging from '#models/product_packaging'
+import ProductFeedExtra from '#models/product_feed_extra'
 import AttributeValue from '#models/attribute_value'
 import Category from '#models/category'
 import MarkingTechnique from '#models/marking_technique'
@@ -21,6 +22,10 @@ import SupplierCatalogueImporter, {
   PRODUCT_IDENTITY_CONSTRAINTS,
 } from '#services/supplier_feed/supplier_catalogue_importer'
 import ProductVariantService from '#services/product_variant_service'
+import ProductIndexService from '#services/product_index_service'
+import { buildMidoceanIndex } from '#services/supplier_feed/midocean_feed_index'
+import { midoceanProductWithExtras } from '#services/supplier_feed/midocean_feed_extras'
+import { installFakeEngine, type FakeEngineHandle } from '#tests/utils/fake_search_engine'
 import SupplierConnectorRegistry from '#services/supplier_feed/supplier_connector_registry'
 import { FALLBACK_CATEGORY_SLUG } from '#services/supplier_feed/supplier_reference_service'
 import {
@@ -45,7 +50,12 @@ import {
   withSupplierCredentials,
 } from '#tests/utils/supplier_feed'
 import { blankMarkingPositionExtras } from '#shared/helpers/supplier_feed'
-import type { NormalizedMarkingTechnique, SupplierImportOptions } from '#shared/types/supplier_feed'
+import type {
+  NormalizedMarkingTechnique,
+  NormalizedProduct,
+  SupplierImportOptions,
+} from '#shared/types/supplier_feed'
+import type { MidoceanProduct } from '#shared/types/supplier_feed_midocean'
 
 const OPTIONS: SupplierImportOptions = {
   limit: 200,
@@ -1239,5 +1249,121 @@ test.group('Import de catalogue fournisseur — validité des prix (Midocean)', 
     assert.isNull(second.product.priceValidUntil)
     assert.isNull(second.product.markingPriceValidUntil)
     assert.isNull(second.variants[0].priceValidUntil)
+  })
+})
+
+/** Catalogue de la fixture Midocean, normalisé avec ses extras comme par le connecteur. */
+function midoceanCatalogue(): NormalizedProduct[] {
+  const feeds = supplierFixture('midocean', 'feeds') as Record<string, unknown>
+  const index = buildMidoceanIndex({
+    locale: 'fr',
+    today: '2026-12-11',
+    prices: feeds['/pricelist/2.0'],
+    stock: feeds['/stock/2.0'],
+    printData: feeds['/printdata/1.0'],
+    printPrices: feeds['/printpricelist/2.0'],
+  })
+  const products = feeds['/products/2.0'] as MidoceanProduct[]
+  return products.map((product) => midoceanProductWithExtras(product, index))
+}
+
+/** Extras stockés d'une fiche importée, par code fournisseur. */
+async function storedExtras(externalId: string) {
+  const product = await Product.query().where('externalId', externalId).firstOrFail()
+  return ProductFeedExtra.query().where('productId', product.id).firstOrFail()
+}
+
+const NO_IMAGES: SupplierImportOptions = { ...OPTIONS, skipImages: true }
+
+test.group('Import de catalogue fournisseur — extras de flux (Midocean)', (group) => {
+  useDatabase(group, { seed: 'full' })
+  useFakeStorage(group)
+
+  let handle: FakeEngineHandle
+  group.each.setup(() => {
+    handle = installFakeEngine(true)
+    return () => handle.restore()
+  })
+
+  test('extras écrits pour chaque fiche, avec fournisseur et contenu du connecteur', async ({
+    assert,
+  }) => {
+    const catalogue = midoceanCatalogue()
+    await runImport(new InMemorySupplierConnector(catalogue), NO_IMAGES)
+
+    const stored = await storedExtras('FX1001')
+    const product = await Product.findByOrFail('externalId', 'FX1001')
+    assert.equal(stored.supplierId, product.supplierId)
+    assert.deepEqual(
+      { product: stored.product, variants: stored.variants, positions: stored.positions },
+      catalogue.find((item) => item.externalId === 'FX1001')!.feedExtras
+    )
+    assert.lengthOf(await ProductFeedExtra.query().select('id'), catalogue.length)
+  })
+
+  test('second import identique : aucune réécriture, updated_at inchangé', async ({ assert }) => {
+    await runImport(new InMemorySupplierConnector(midoceanCatalogue()), NO_IMAGES)
+    const past = DateTime.fromISO('2026-01-01T00:00:00Z')
+    await ProductFeedExtra.query().update({ updatedAt: past })
+
+    await runImport(new InMemorySupplierConnector(midoceanCatalogue()), NO_IMAGES)
+
+    const rows = await ProductFeedExtra.query().select('updatedAt')
+    assert.isTrue(rows.every((row) => row.updatedAt?.toMillis() === past.toMillis()))
+  })
+
+  test('une clé du flux change : extras de la fiche réécrits', async ({ assert }) => {
+    await runImport(new InMemorySupplierConnector(midoceanCatalogue()), NO_IMAGES)
+    const past = DateTime.fromISO('2026-01-01T00:00:00Z')
+    await ProductFeedExtra.query().update({ updatedAt: past })
+    const before = await storedExtras('FX1001')
+    const catalogue = midoceanCatalogue()
+    const changed = catalogue.find((item) => item.externalId === 'FX1001')!
+    changed.feedExtras!.product.themes = 'Été'
+
+    await runImport(new InMemorySupplierConnector(catalogue), NO_IMAGES)
+
+    const after = await storedExtras('FX1001')
+    assert.equal(after.product.themes, 'Été')
+    assert.notEqual(after.contentHash, before.contentHash)
+    assert.isAbove(after.updatedAt!.toMillis(), past.toMillis())
+    const untouched = await storedExtras('FX2002')
+    assert.equal(untouched.updatedAt?.toMillis(), past.toMillis())
+  })
+
+  test('aucun prix dans les extras stockés', async ({ assert }) => {
+    await runImport(new InMemorySupplierConnector(midoceanCatalogue()), NO_IMAGES)
+
+    const rows = await ProductFeedExtra.query().select('product', 'variants', 'positions')
+    const json = JSON.stringify(rows.map((row) => [row.product, row.variants, row.positions]))
+    assert.notMatch(
+      json,
+      /"(price|scale|scales|setup|setup_repeat|var_costs|valid_until|currency)"/
+    )
+    assert.notInclude(json, '2,10')
+  })
+
+  test('rien des extras dans le document Meilisearch', async ({ assert }) => {
+    await runImport(new InMemorySupplierConnector(midoceanCatalogue()), NO_IMAGES)
+    const product = await Product.findByOrFail('externalId', 'FX1001')
+    // Sans image ni prix public, la fiche n'est pas publiée : forcée visible
+    // (mise à jour de masse, sans hook) pour obtenir son document.
+    await Product.query().where('id', product.id).update({ isPubliclyVisible: true })
+    handle.engine.upserted = []
+    const indexer = await app.container.make(ProductIndexService)
+
+    await indexer.sync([product.id])
+
+    const document = JSON.stringify(handle.engine.upserted.flat())
+    assert.include(document, 'FIXTEE')
+    assert.notInclude(document, 'FIXTEX_TSH')
+    assert.notInclude(document, 'feedExtras')
+    assert.notInclude(document, 'master_id')
+  })
+
+  test('connecteur sans extras : table non touchée', async ({ assert }) => {
+    await runImport(new InMemorySupplierConnector([MARKED]), NO_IMAGES)
+
+    assert.lengthOf(await ProductFeedExtra.query().select('id'), 0)
   })
 })

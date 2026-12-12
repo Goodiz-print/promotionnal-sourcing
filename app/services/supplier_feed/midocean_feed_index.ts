@@ -116,6 +116,15 @@ export function indexMidoceanStock(feed: unknown, today: string): MidoceanCatalo
   )
 }
 
+/** `stock/2.0` : lignes brutes par SKU (réassorts archivés tels quels dans les extras). */
+export function indexMidoceanStockRows(feed: unknown): MidoceanCatalogueIndex['stockRows'] {
+  return indexBy(
+    nodeList<MidoceanStockRow>(asNode(feed).stock),
+    (row) => cleanString(row.sku),
+    (row) => row
+  )
+}
+
 /**
  * Libellé d'une technique (`name: [{ fr: … }, { en: … }]`) dans la langue du
  * flux, en anglais à défaut ; `null` sans aucun des deux.
@@ -214,6 +223,7 @@ export function buildMidoceanIndex(feeds: MidoceanFeeds): MidoceanCatalogueIndex
     prices: indexMidoceanPrices(feeds.prices),
     markingPriceValidUntil: midoceanMarkingPriceValidUntil(feeds.printPrices),
     stock: indexMidoceanStock(feeds.stock, feeds.today),
+    stockRows: indexMidoceanStockRows(feeds.stock),
     printData: indexMidoceanPrintData(feeds.printData),
     techniqueLabels: indexMidoceanTechniqueLabels(feeds.printData, feeds.locale),
     techniquePrices: indexMidoceanPrintPrices(feeds.printPrices),

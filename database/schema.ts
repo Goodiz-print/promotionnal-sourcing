@@ -1802,6 +1802,39 @@ export class ProductDocumentSchema extends BaseModel {
   declare updatedAt: DateTime | null
 }
 
+export class ProductFeedExtraSchema extends BaseModel {
+  static $columns = [
+    'contentHash',
+    'createdAt',
+    'id',
+    'positions',
+    'product',
+    'productId',
+    'supplierId',
+    'updatedAt',
+    'variants',
+  ] as const
+  $columns = ProductFeedExtraSchema.$columns
+  @column()
+  declare contentHash: string
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare positions: any
+  @column()
+  declare product: any
+  @column()
+  declare productId: number
+  @column()
+  declare supplierId: number
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime | null
+  @column()
+  declare variants: any
+}
+
 export class ProductImageEmbeddingSchema extends BaseModel {
   static $columns = [
     'checksum',

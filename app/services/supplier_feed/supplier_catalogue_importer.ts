@@ -17,6 +17,7 @@ import ProductMarkingService from '#services/product_marking_service'
 import ProductOriginService from '#services/product_origin_service'
 import ProductEcoService from '#services/product_eco_service'
 import ProductStockService from '#services/product_stock_service'
+import ProductFeedExtrasService from '#services/product_feed_extras_service'
 import StorageService from '#services/storage/storage_service'
 import SupplierHttpClient from '#services/supplier_feed/supplier_http_client'
 import SupplierReferenceService from '#services/supplier_feed/supplier_reference_service'
@@ -119,7 +120,8 @@ export default class SupplierCatalogueImporter {
     protected storage: StorageService,
     protected http: SupplierHttpClient,
     protected translations: TranslationQueueService,
-    protected snapshots: SupplierFeedSnapshotService
+    protected snapshots: SupplierFeedSnapshotService,
+    protected feedExtras: ProductFeedExtrasService
   ) {}
 
   async import(
@@ -528,6 +530,7 @@ export default class SupplierCatalogueImporter {
     await this.marking.sync(trx, product, positions, tiers)
 
     await this.syncPackaging(trx, product, normalized)
+    await this.syncFeedExtras(trx, product, normalized)
 
     product.stockStatus = this.stock.deriveStatus(
       variantInputs.map((input) => ({ isActive: true, stockStatus: input.stockStatus ?? null }))
@@ -708,6 +711,23 @@ export default class SupplierCatalogueImporter {
       }
     })
     return { positions, tiers }
+  }
+
+  /**
+   * Champs du flux sans colonne (`product_feed_extras`), réécrits seulement
+   * s'ils ont changé. Rien pour un connecteur qui n'en fournit pas.
+   */
+  private async syncFeedExtras(
+    trx: TransactionClientContract,
+    product: Product,
+    normalized: NormalizedProduct
+  ): Promise<void> {
+    if (!normalized.feedExtras) return
+    await this.feedExtras.sync(trx, {
+      productId: product.id,
+      supplierId: product.supplierId,
+      extras: normalized.feedExtras,
+    })
   }
 
   private async syncPackaging(
