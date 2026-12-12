@@ -5,7 +5,7 @@ import SupplierConnector from '#services/supplier_feed/supplier_connector'
 import SupplierHttpClient from '#services/supplier_feed/supplier_http_client'
 import { nodeList } from '#services/supplier_feed/feed_tree'
 import { buildMidoceanIndex } from '#services/supplier_feed/midocean_feed_index'
-import { normalizeMidoceanProduct } from '#services/supplier_feed/midocean_feed_mapper'
+import { midoceanProductWithExtras } from '#services/supplier_feed/midocean_feed_extras'
 import { midoceanFeedSnapshots } from '#services/supplier_feed/midocean_feed_snapshot'
 import { SupplierConnectorNotConfiguredException } from '#exceptions/supplier_feed_errors'
 import type {
@@ -35,9 +35,10 @@ import type {
  *
  * Ce connecteur ne fait que lire les flux : l'indexation des flux annexes est
  * dans `midocean_feed_index.ts`, la traduction des fiches dans
- * `midocean_feed_mapper.ts`, l'état global de chaque flux (dates, grille de
- * marquage complète) dans `midocean_feed_snapshot.ts` (fonctions pures,
- * testées une à une).
+ * `midocean_feed_mapper.ts`, les champs sans colonne (archivés dans
+ * `product_feed_extras`) dans `midocean_feed_extras.ts`, l'état global de
+ * chaque flux (dates, grille de marquage complète) dans
+ * `midocean_feed_snapshot.ts` (fonctions pures, testées une à une).
  */
 @inject()
 export default class MidoceanConnector extends SupplierConnector {
@@ -73,7 +74,7 @@ export default class MidoceanConnector extends SupplierConnector {
     const index = buildMidoceanIndex({ ...feeds, locale, today })
     return nodeList<MidoceanProduct>(feeds.products)
       .slice(0, limit ?? undefined)
-      .map((product) => normalizeMidoceanProduct(product, index))
+      .map((product) => midoceanProductWithExtras(product, index))
   }
 
   /**

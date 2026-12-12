@@ -406,17 +406,24 @@ test.group('Midocean — index des flux annexes', () => {
       [
         index.prices.size,
         index.stock.size,
+        index.stockRows.size,
         index.printData.size,
         index.techniqueLabels.size,
         index.techniquePrices.size,
         index.manipulationPrices.size,
       ],
-      [0, 0, 0, 0, 0, 0]
+      [0, 0, 0, 0, 0, 0, 0]
     )
     const full = fixtureIndex()
     assert.deepEqual(
-      [full.prices.size, full.stock.size, full.printData.size, full.techniquePrices.size],
-      [6, 7, 3, 5]
+      [
+        full.prices.size,
+        full.stock.size,
+        full.stockRows.size,
+        full.printData.size,
+        full.techniquePrices.size,
+      ],
+      [6, 7, 7, 3, 5]
     )
   })
 })

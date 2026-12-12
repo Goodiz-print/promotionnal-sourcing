@@ -62,6 +62,7 @@
       "printable": "yes",
       "sleeve": "Court",
       "neck": "Col rond",
+      "details_textile": "Coutures latérales, bande de propreté",
       "variants": [
         {
           "variant_id": "19990001",
@@ -464,6 +465,7 @@
             "max_print_size_height": 60,
             "max_print_size_width": 30,
             "rotation": 0,
+            "distance_of_mirror_position": 75,
             "print_position_type": "Rectangle",
             "printing_techniques": [
               { "default": false, "id": "L2", "max_colours": "1" },

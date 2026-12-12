@@ -296,6 +296,8 @@ export interface MidoceanCatalogueIndex {
   /** Fin de validité de `printpricelist` (`null` = inconnue ou sans échéance). */
   markingPriceValidUntil: string | null
   stock: Map<string, MidoceanStockEntry>
+  /** Lignes brutes de `stock/2.0` par SKU (archivées dans les extras). */
+  stockRows: Map<string, MidoceanStockRow>
   /** Marquage par `master_code`. */
   printData: Map<string, MidoceanPrintProduct>
   /** Libellé d'une technique dans la langue du flux, par identifiant. */
@@ -322,3 +324,13 @@ export interface MidoceanDocumentKind {
   /** Certification attestée sans ambiguïté par ce document (« FSC », « EN71 »). */
   certification?: string
 }
+
+/**
+ * Niveaux de nœuds des flux Midocean qu'archive `midoceanExtras` : fiche,
+ * déclinaison, ligne de stock, marquage d'une fiche, position et technique.
+ */
+export type MidoceanExtrasLevel =
+  'product' | 'variant' | 'stock' | 'printProduct' | 'position' | 'technique'
+
+/** Clés de chaque niveau de nœud Midocean. */
+export type MidoceanKeysByLevel = Record<MidoceanExtrasLevel, readonly string[]>

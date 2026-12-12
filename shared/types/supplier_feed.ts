@@ -236,6 +236,11 @@ export interface NormalizedProduct {
    */
   markingPriceValidUntil: string | null
   packaging: NormalizedPackaging | null
+  /**
+   * Champs du flux sans colonne, archivés tels quels dans `product_feed_extras`.
+   * Absent = le connecteur n'archive rien : la table n'est pas touchée.
+   */
+  feedExtras?: ProductFeedExtras
 }
 
 /** Caractéristiques physiques d'une fiche, colonnes de même nom sur `products`. */
@@ -368,6 +373,26 @@ export interface FeedKeySchema {
 
 /** Nœud JSON quelconque d'un flux fournisseur (parcouru par `feed_tree`). */
 export type FeedNode = Record<string, unknown>
+
+/**
+ * Champs bruts d'un flux qui n'ont pas de colonne (`product_feed_extras`),
+ * valeurs vides retirées. Jamais de prix ; jamais exposés au front ni indexés.
+ */
+export interface ProductFeedExtras {
+  /** Champs de la fiche (et sous-clés par flux annexe : `printdata`…). */
+  product: FeedNode
+  /** Champs de chaque déclinaison, par SKU (et sous-clé `stock`). */
+  variants: Record<string, FeedNode>
+  /** Champs de chaque position de marquage, par identifiant de position. */
+  positions: Record<string, FeedNode>
+}
+
+/** Écriture des extras d'une fiche (`ProductFeedExtrasService.sync`). */
+export interface ProductFeedExtrasWrite {
+  productId: number
+  supplierId: number
+  extras: ProductFeedExtras
+}
 
 /** PF Concept : ligne de marquage (`printFeedRow`) d'un article. */
 export interface PfConceptPrintRow {
