@@ -12,6 +12,7 @@ import {
   indexBy,
   isPresent,
   isoDate,
+  openEndedDate,
   parseDecimal,
   parseGroupedInt,
   parsePositiveInt,
@@ -21,6 +22,7 @@ import type { NormalizedPriceTier, SupplierFeedLocale } from '#shared/types/supp
 import type {
   MidoceanCatalogueIndex,
   MidoceanFeeds,
+  MidoceanPriceEntry,
   MidoceanPriceRow,
   MidoceanPrintManipulation,
   MidoceanPrintPriceRange,
@@ -58,16 +60,27 @@ export function midoceanPriceTiers(row: MidoceanPriceRow): NormalizedPriceTier[]
   return unitPrice !== null && unitPrice > 0 ? [{ minQuantity: 1, unitPrice }] : []
 }
 
-/** `pricelist/2.0` : paliers par SKU ; un SKU sans prix exploitable est absent. */
+/**
+ * Prix d'un SKU : paliers et fin de validité (`valid_until`, `9999-12-31` et
+ * date illisible ramenés à `null`). `null` sans prix exploitable.
+ */
+export function midoceanPriceEntry(row: MidoceanPriceRow): MidoceanPriceEntry | null {
+  const tiers = midoceanPriceTiers(row)
+  return tiers.length > 0 ? { tiers, validUntil: openEndedDate(row.valid_until) } : null
+}
+
+/** `pricelist/2.0` : paliers et validité par SKU ; un SKU sans prix exploitable est absent. */
 export function indexMidoceanPrices(feed: unknown): MidoceanCatalogueIndex['prices'] {
   return indexBy(
     nodeList<MidoceanPriceRow>(asNode(feed).price),
     (row) => cleanString(row.sku),
-    (row) => {
-      const tiers = midoceanPriceTiers(row)
-      return tiers.length > 0 ? tiers : null
-    }
+    midoceanPriceEntry
   )
+}
+
+/** Fin de validité de `printpricelist/2.0` (`pricelist_valid_until`), `null` sans échéance. */
+export function midoceanMarkingPriceValidUntil(feed: unknown): string | null {
+  return openEndedDate(asNode(feed).pricelist_valid_until)
 }
 
 /** Devise de `pricelist/2.0`, `EUR` par défaut. */
@@ -199,6 +212,7 @@ export function buildMidoceanIndex(feeds: MidoceanFeeds): MidoceanCatalogueIndex
   return {
     currency: midoceanCurrency(feeds.prices),
     prices: indexMidoceanPrices(feeds.prices),
+    markingPriceValidUntil: midoceanMarkingPriceValidUntil(feeds.printPrices),
     stock: indexMidoceanStock(feeds.stock, feeds.today),
     printData: indexMidoceanPrintData(feeds.printData),
     techniqueLabels: indexMidoceanTechniqueLabels(feeds.printData, feeds.locale),

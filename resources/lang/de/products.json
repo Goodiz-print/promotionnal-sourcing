@@ -293,5 +293,9 @@
       "missing_variant_image": "Verknüpfen Sie jede aktive Variante mit einem Bild.",
       "missing_translation": "Geben Sie Namen und Beschreibung auf {locales} ein."
     }
+  },
+  "priceValidity": {
+    "validUntil": "Preise gültig bis {date}",
+    "expired": "Preise abgelaufen"
   }
 }

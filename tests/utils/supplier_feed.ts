@@ -13,6 +13,7 @@ import type {
   NormalizedProduct,
   NormalizedVariant,
   SupplierFeedKey,
+  SupplierFeedSnapshotInput,
 } from '#shared/types/supplier_feed'
 
 /** Image servie par défaut par `normalizedProduct()`. */
@@ -100,6 +101,12 @@ export class FakeSupplierHttpClient extends SupplierHttpClient {
     return this.routes[fragment] as T
   }
 
+  /** Copie « en cache » : servie par les mêmes routes, sans rien enregistrer. */
+  async readCachedJson(url: string): Promise<unknown | null> {
+    const fragment = Object.keys(this.routes).find((candidate) => url.includes(candidate))
+    return fragment === undefined ? null : this.routes[fragment]
+  }
+
   async getBuffer(url: string): Promise<{ content: Buffer; mimeType: string }> {
     this.downloads.push(url)
     const file = this.files[url]
@@ -162,6 +169,9 @@ export class InMemorySupplierConnector extends SupplierConnector {
   /** Flux annexes signalés indisponibles à chaque lecture. */
   missingFeeds: string[] = []
 
+  /** États de flux remontés à chaque lecture (`onFeedSnapshot`). */
+  snapshots: SupplierFeedSnapshotInput[] = []
+
   constructor(public products: NormalizedProduct[]) {
     super()
   }
@@ -173,8 +183,10 @@ export class InMemorySupplierConnector extends SupplierConnector {
   async fetchCatalogue({
     limit,
     onMissingFeed,
+    onFeedSnapshot,
   }: FetchCatalogueOptions): Promise<NormalizedProduct[]> {
     for (const feed of this.missingFeeds) onMissingFeed?.(feed)
+    this.snapshots.forEach((snapshot) => onFeedSnapshot?.(snapshot))
     return this.products.slice(0, limit ?? undefined)
   }
 }

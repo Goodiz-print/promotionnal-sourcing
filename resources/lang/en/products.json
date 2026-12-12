@@ -293,5 +293,9 @@
       "missing_variant_image": "Link an image to every active variant.",
       "missing_translation": "Fill in the name and description in {locales}."
     }
+  },
+  "priceValidity": {
+    "validUntil": "Prices valid until {date}",
+    "expired": "Prices expired"
   }
 }

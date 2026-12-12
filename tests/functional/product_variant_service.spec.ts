@@ -22,6 +22,11 @@ function variantsOf(product: Product) {
   return ProductVariant.query().where('productId', product.id).orderBy('sku')
 }
 
+/** Fin de validité du prix de la première variante (`AAAA-MM-JJ` ou `null`). */
+function firstValidity(product: Product): Promise<string | null> {
+  return variantsOf(product).then(([variant]) => variant.priceValidUntil?.toISODate() ?? null)
+}
+
 test.group('ProductVariantService — sync', (group) => {
   useDatabase(group, { seed: 'none' })
 
@@ -67,6 +72,7 @@ test.group('ProductVariantService — sync', (group) => {
       pantone: null,
       nextArrivalDate: null,
       nextArrivalQty: null,
+      priceValidUntil: null,
     })
   })
 
@@ -147,6 +153,59 @@ test.group('ProductVariantService — sync', (group) => {
 
     const [variant] = await variantsOf(product)
     assert.equal(variant.colorLabel, 'Bleu')
+  })
+
+  test('fin de validité du prix : écrite, inchangée sans valeur, effacée à null', async ({
+    assert,
+  }) => {
+    const product = await ProductFactory.with('supplier').with('category').create()
+    await sync(product, [{ sku: 'A-1', priceValidUntil: '2027-01-31' }])
+    assert.equal(await firstValidity(product), '2027-01-31')
+
+    // Formulaire : champ non envoyé, date conservée.
+    await sync(product, [{ sku: 'A-1', gtin: '1234567890123' }])
+    assert.equal(await firstValidity(product), '2027-01-31')
+
+    // Import : SKU absent du flux de prix, date effacée ; date invalide, effacée aussi.
+    await sync(product, [{ sku: 'A-1', priceValidUntil: null }])
+    assert.isNull(await firstValidity(product))
+    await sync(product, [{ sku: 'A-1', priceValidUntil: '2027-02-30' }])
+    assert.isNull(await firstValidity(product))
+  })
+
+  test('validité des prix du produit : la plus proche des variantes actives', async ({
+    assert,
+  }) => {
+    const product = await ProductFactory.with('supplier').with('category').create()
+    await sync(product, [
+      { sku: 'A-1', priceValidUntil: '2027-03-31' },
+      { sku: 'A-2', priceValidUntil: '2027-01-31' },
+      { sku: 'A-3', priceValidUntil: null },
+    ])
+    await product.refresh()
+    assert.equal(product.priceValidUntil?.toISODate(), '2027-01-31')
+
+    // Une variante désactivée ne compte plus.
+    await sync(product, [
+      { sku: 'A-1', priceValidUntil: '2027-03-31' },
+      { sku: 'A-2', isActive: false, priceValidUntil: '2027-01-31' },
+      { sku: 'A-3', priceValidUntil: null },
+    ])
+    await product.refresh()
+    assert.equal(product.priceValidUntil?.toISODate(), '2027-03-31')
+
+    // Plus aucune date : null.
+    await sync(product, [{ sku: 'A-3', priceValidUntil: null }])
+    await product.refresh()
+    assert.isNull(product.priceValidUntil)
+  })
+
+  test('variants undefined : validité des prix du produit inchangée', async ({ assert }) => {
+    const product = await ProductFactory.with('supplier').with('category').create()
+    await sync(product, [{ sku: 'A-1', priceValidUntil: '2027-01-31' }])
+    await sync(product, undefined, [{ minQuantity: 1, unitPrice: 2 }])
+    await product.refresh()
+    assert.equal(product.priceValidUntil?.toISODate(), '2027-01-31')
   })
 
   test('SKU en double : erreur de validation, rien d’écrit', async ({ assert }) => {

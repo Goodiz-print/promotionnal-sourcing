@@ -27,6 +27,7 @@ import {
   supplierFixture,
   withSupplierCredentials,
 } from '#tests/utils/supplier_feed'
+import type { SupplierFeedSnapshotInput } from '#shared/types/supplier_feed'
 
 /** Code factice : la vraie valeur ne vit que dans `.env`. */
 const FAKE_FEED_CODE = 'aaaaaaaa_bbbb_cccc_dddd_eeeeeeeeeeee'
@@ -870,7 +871,9 @@ test.group('Connecteur Midocean', (group) => {
       colorGroupLabel: 'Bleu',
       nextArrivalDate: '2099-01-10',
       nextArrivalQty: 800,
+      priceValidUntil: '2098-03-31',
     })
+    assert.equal(shirt.variants[0].priceValidUntil, '2026-06-30')
     assert.deepEqual(shirt.priceTiers, [{ minQuantity: 1, unitPrice: 2.1 }])
     assert.deepEqual(shirt.certificationLabels, ['OEKO-TEX'])
     // Prix d'appel du marquage : grille de la technique + manutention « B ».
@@ -935,6 +938,55 @@ test.group('Connecteur Midocean', (group) => {
     assert.sameMembers(missing, ['prix', 'stock', 'marquage', 'prix de marquage'])
   })
 
+  test('état de chaque flux lu remonté par onFeedSnapshot', async ({ assert }) => {
+    const snapshots: SupplierFeedSnapshotInput[] = []
+    await new MidoceanConnector(http()).fetchCatalogue({
+      limit: 1,
+      locale: 'fr',
+      onFeedSnapshot: (snapshot) => snapshots.push(snapshot),
+    })
+    assert.deepEqual(
+      snapshots.map((snapshot) => [snapshot.feed, snapshot.recordCount]),
+      [
+        // Volume du flux complet, pas de la limite.
+        ['products/2.0', 4],
+        ['pricelist/2.0', 6],
+        ['stock/2.0', 7],
+        ['printdata/1.0', 3],
+        ['printpricelist/2.0', 5],
+      ]
+    )
+    const printPrices = snapshots.find((snapshot) => snapshot.feed === 'printpricelist/2.0')
+    assert.include(printPrices, { validFrom: '2026-12-11', validUntil: null, currency: 'EUR' })
+    assert.lengthOf(printPrices?.payload?.print_techniques as unknown[], 5)
+  })
+
+  test('flux annexes en échec : seul l’état du flux produits est remonté', async ({ assert }) => {
+    const client = new FakeSupplierHttpClient({ '/products/2.0': feeds()['/products/2.0'] })
+    const snapshots: SupplierFeedSnapshotInput[] = []
+    await new MidoceanConnector(client).fetchCatalogue({
+      limit: 1,
+      locale: 'fr',
+      onFeedSnapshot: (snapshot) => snapshots.push(snapshot),
+    })
+    assert.deepEqual(
+      snapshots.map((snapshot) => snapshot.feed),
+      ['products/2.0']
+    )
+  })
+
+  test('chemins des flux et en-têtes du compte', ({ assert }) => {
+    const connector = new MidoceanConnector(http())
+    assert.deepEqual(connector.feedPaths('de'), {
+      products: 'products/2.0?language=de',
+      prices: 'pricelist/2.0',
+      stock: 'stock/2.0',
+      printData: 'printdata/1.0',
+      printPrices: 'printpricelist/2.0',
+    })
+    assert.deepEqual(connector.requestHeaders(), { 'x-Gateway-APIKey': 'fake-midocean-key' })
+  })
+
   test('flux produits en échec : erreur, pas de catalogue vide', async ({ assert }) => {
     const client = new FakeSupplierHttpClient({})
     await assert.rejects(
@@ -948,6 +1000,7 @@ test.group('Connecteur Midocean', (group) => {
     try {
       const connector = new MidoceanConnector(http())
       assert.isFalse(connector.isConfigured())
+      assert.throws(() => connector.requestHeaders(), 'MIDOCEAN_API_KEY manquant dans .env')
       await assert.rejects(
         () => connector.fetchCatalogue({ limit: 1, locale: 'fr' }),
         'MIDOCEAN_API_KEY manquant dans .env'

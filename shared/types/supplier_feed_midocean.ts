@@ -45,6 +45,9 @@ export interface MidoceanVariant {
   digital_assets?: MidoceanDigitalAsset[] | null
 }
 
+/** Niveau de catégorie d'une déclinaison (comparé entre déclinaisons d'une fiche). */
+export type MidoceanCategoryLevel = 'category_level1' | 'category_level2' | 'category_level3'
+
 /** `products/2.0` : fiche (`master_code`). Longueurs en cm, poids en kg, carton en m. */
 export interface MidoceanProduct {
   master_code?: MidoceanText
@@ -186,6 +189,11 @@ export interface MidoceanPriceRow {
   sku?: MidoceanText
   variant_id?: MidoceanText
   price?: MidoceanText
+  /**
+   * Fin de validité du prix (`AAAA-MM-JJ`) ; `9999-12-31` = sans échéance.
+   * **À confirmer sur le flux réel** : varie-t-elle d'un SKU à l'autre ?
+   * (`node ace supplier:feed-keys midocean`).
+   */
   valid_until?: MidoceanText
   scale?: MidoceanScale[] | null
 }
@@ -242,6 +250,23 @@ export interface MidoceanFeeds {
   printPrices: unknown
 }
 
+/** Prix net d'un SKU : paliers et fin de validité (`null` = inconnue ou sans échéance). */
+export interface MidoceanPriceEntry {
+  tiers: NormalizedPriceTier[]
+  validUntil: string | null
+}
+
+/** Copie locale de chaque flux (`tmp/supplier_feeds/`), `null` si absente du cache. */
+export type MidoceanCachedFeeds = Record<keyof MidoceanRawFeeds, unknown>
+
+/** Chemin d'API de chaque flux Midocean, par nom (`MidoceanConnector.feedPaths`). */
+export type MidoceanFeedPaths = Record<keyof MidoceanRawFeeds, string>
+
+/** Flux Midocean lus par le connecteur, `products` compris (`null` = flux indisponible). */
+export interface MidoceanRawFeeds extends Omit<MidoceanFeeds, 'locale' | 'today'> {
+  products: unknown[]
+}
+
 /** Stock d'un SKU et son prochain réassort. */
 export interface MidoceanStockEntry {
   quantity: number | null
@@ -266,8 +291,10 @@ export interface MidoceanTechniquePricing {
 export interface MidoceanCatalogueIndex {
   /** Devise de `pricelist` (`EUR` par défaut). */
   currency: string
-  /** Paliers par SKU. */
-  prices: Map<string, NormalizedPriceTier[]>
+  /** Paliers et fin de validité par SKU. */
+  prices: Map<string, MidoceanPriceEntry>
+  /** Fin de validité de `printpricelist` (`null` = inconnue ou sans échéance). */
+  markingPriceValidUntil: string | null
   stock: Map<string, MidoceanStockEntry>
   /** Marquage par `master_code`. */
   printData: Map<string, MidoceanPrintProduct>

@@ -5,6 +5,8 @@ import {
   blankPackagingExtras,
   blankProductExtras,
   blankVariantExtras,
+  earliestDate,
+  expiredPriceSkus,
   groupBy,
   httpUrl,
   indexBy,
@@ -14,6 +16,7 @@ import {
   lengthToMm,
   lowestByKey,
   nextTierStart,
+  openEndedDate,
   packagingColumns,
   productSpecColumns,
   roundTo,
@@ -228,6 +231,7 @@ test.group('Flux fournisseurs — paliers et stock', () => {
       gender: null,
       certificationLabels: [],
       documents: [],
+      markingPriceValidUntil: null,
     })
     // Un tableau par appel : une fiche ne partage pas ses documents avec une autre.
     assert.notStrictEqual(blankProductExtras().documents, blankProductExtras().documents)
@@ -238,6 +242,7 @@ test.group('Flux fournisseurs — paliers et stock', () => {
       sizeLabel: null,
       nextArrivalDate: null,
       nextArrivalQty: null,
+      priceValidUntil: null,
     })
     assert.deepEqual(blankPackagingExtras(), { innerCartonQty: null, outerCartonVolumeM3: null })
     assert.deepEqual(blankMarkingPositionExtras(), {
@@ -323,7 +328,7 @@ test.group('Flux fournisseurs — paliers et stock', () => {
     assert.isFalse(isUpcomingDate(null, '2026-12-11'))
   })
 
-  test('variantFeedFields : textes tronqués, date validée, quantité arrondie', ({ assert }) => {
+  test('variantFeedFields : textes tronqués, dates validées, quantité arrondie', ({ assert }) => {
     assert.deepEqual(
       variantFeedFields({
         colorLabel: ' Blanc ',
@@ -331,6 +336,7 @@ test.group('Flux fournisseurs — paliers et stock', () => {
         pantone: '286 C',
         nextArrivalDate: '2026-04-15T00:00:00',
         nextArrivalQty: 1499.6,
+        priceValidUntil: '2027-01-31',
       }),
       {
         colorLabel: 'Blanc',
@@ -338,6 +344,7 @@ test.group('Flux fournisseurs — paliers et stock', () => {
         pantone: '286 C',
         nextArrivalDate: '2026-04-15',
         nextArrivalQty: 1500,
+        priceValidUntil: '2027-01-31',
       }
     )
     // La taille n'est pas une colonne ; une date invalide est écartée.
@@ -349,8 +356,51 @@ test.group('Flux fournisseurs — paliers et stock', () => {
         pantone: null,
         nextArrivalDate: null,
         nextArrivalQty: null,
+        priceValidUntil: null,
       }
     )
+  })
+
+  test('variantFeedFields : fin de validité « sans échéance » ou invalide → null', ({ assert }) => {
+    const fields = (priceValidUntil: string | null) =>
+      variantFeedFields({ ...blankVariantExtras(), colorLabel: null, priceValidUntil })
+    assert.isNull(fields('9999-12-31').priceValidUntil)
+    assert.isNull(fields('2027-02-30').priceValidUntil)
+    assert.equal(fields('2027-01-31T00:00:00Z').priceValidUntil, '2027-01-31')
+  })
+
+  test('openEndedDate : date ISO, sans échéance (9999-12-31) ou invalide → null', ({ assert }) => {
+    assert.equal(openEndedDate('2027-01-31'), '2027-01-31')
+    assert.equal(openEndedDate(' 2027-01-31T10:00:00Z '), '2027-01-31')
+    assert.isNull(openEndedDate('9999-12-31'))
+    assert.isNull(openEndedDate('9999-12-31T00:00:00'))
+    assert.isNull(openEndedDate('31/01/2027'))
+    assert.isNull(openEndedDate(''))
+    assert.isNull(openEndedDate(null))
+    assert.isNull(openEndedDate(undefined))
+  })
+
+  test('earliestDate : la plus proche des dates valides, null sans aucune', ({ assert }) => {
+    assert.equal(earliestDate(['2027-03-01', '2026-12-31', '2027-01-15']), '2026-12-31')
+    assert.equal(earliestDate([null, '2027-01-15', undefined, 'bientôt']), '2027-01-15')
+    assert.equal(earliestDate(['2027-01-15T08:00:00Z']), '2027-01-15')
+    assert.isNull(earliestDate([]))
+    assert.isNull(earliestDate([null, undefined, '']))
+  })
+
+  test('expiredPriceSkus : SKU à fin de validité passée, ni le jour même ni sans date', ({
+    assert,
+  }) => {
+    const variants = [
+      { sku: 'PAST', priceValidUntil: '2026-06-30' },
+      { sku: 'TODAY', priceValidUntil: '2026-12-11' },
+      { sku: 'FUTURE', priceValidUntil: '2027-01-31' },
+      { sku: 'NONE', priceValidUntil: null },
+      { sku: 'OPEN', priceValidUntil: '9999-12-31' },
+      { sku: 'YESTERDAY', priceValidUntil: '2026-12-10' },
+    ]
+    assert.deepEqual(expiredPriceSkus(variants, '2026-12-11'), ['PAST', 'YESTERDAY'])
+    assert.deepEqual(expiredPriceSkus([], '2026-12-11'), [])
   })
 
   test('packagingColumns : colonnes du conditionnement, volume en chaîne', ({ assert }) => {

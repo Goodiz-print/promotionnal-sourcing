@@ -8,3 +8,8 @@
  * identiques, sans saut à l'hydratation (#289).
  */
 export const PLATFORM_TIMEZONE = 'Europe/Paris'
+
+/** Date convertible en jour `AAAA-MM-JJ` (un `DateTime` luxon, sans en dépendre ici). */
+export interface IsoDaySource {
+  toISODate(): string | null
+}

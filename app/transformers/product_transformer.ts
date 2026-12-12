@@ -3,6 +3,7 @@ import { BaseTransformer } from '@adonisjs/core/transformers'
 import { DEFAULT_LOCALE, type Locale } from '#shared/types/i18n'
 import { resolveTranslation } from '#shared/helpers/translations'
 import { productCardImageUrl } from '#shared/helpers/image_variant'
+import { isoDay } from '#shared/helpers/date'
 import type { ProductType } from '#shared/types/product'
 
 export default class ProductTransformer extends BaseTransformer<Product> {
@@ -56,7 +57,8 @@ export default class ProductTransformer extends BaseTransformer<Product> {
         'printable',
       ]),
       cardImageUrl: productCardImageUrl(this.resource),
-      releasedAt: this.resource.releasedAt?.toISODate() ?? null,
+      releasedAt: isoDay(this.resource.releasedAt),
+      priceValidUntil: isoDay(this.resource.priceValidUntil),
       name: translation?.name ?? null,
       description: translation?.description ?? null,
       createdAt: this.resource.createdAt.toISO()!,
