@@ -295,5 +295,9 @@
       "missing_variant_image": "Koppel een afbeelding aan elke actieve variant.",
       "missing_translation": "Vul de naam en beschrijving in voor {locales}."
     }
+  },
+  "priceValidity": {
+    "validUntil": "Prijzen geldig tot {date}",
+    "expired": "Prijzen verlopen"
   }
 }

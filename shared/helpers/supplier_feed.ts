@@ -11,6 +11,7 @@ import type {
   NormalizedVariant,
   NormalizedVariantExtras,
   SupplierPackagingColumns,
+  VariantFeedField,
 } from '#shared/types/supplier_feed'
 import type { ProductStockStatus, ProductVariantInput } from '#shared/types/product'
 
@@ -134,6 +135,44 @@ export function isUpcomingDate(date: string | null, today: string): boolean {
   return date !== null && date >= today
 }
 
+/** Date conventionnelle « sans échéance » des flux (Midocean : `9999-12-31`). */
+export const OPEN_ENDED_DATE = '9999-12-31'
+
+/**
+ * Date `AAAA-MM-JJ` d'une échéance de flux : `null` si vide, invalide ou
+ * « sans échéance » (`9999-12-31`), pour ne jamais afficher ni comparer une
+ * date fictive.
+ */
+export function openEndedDate(value: unknown): string | null {
+  const date = isoDate(value)
+  return date === OPEN_ENDED_DATE ? null : date
+}
+
+/**
+ * La plus proche (la plus ancienne) des dates `AAAA-MM-JJ` données ; les
+ * valeurs absentes ou invalides sont ignorées. `null` sans aucune date.
+ */
+export function earliestDate(dates: ReadonlyArray<string | null | undefined>): string | null {
+  const valid = dates.map(isoDate).filter((date): date is string => date !== null)
+  return valid.sort()[0] ?? null
+}
+
+/**
+ * SKU dont le prix net est déjà expiré au jour `today` (fin de validité
+ * antérieure) : importés quand même, mais comptés et signalés au bilan.
+ */
+export function expiredPriceSkus(
+  variants: ReadonlyArray<Pick<NormalizedVariant, 'sku' | 'priceValidUntil'>>,
+  today: string
+): string[] {
+  return variants
+    .filter((variant) => {
+      const validUntil = openEndedDate(variant.priceValidUntil)
+      return validUntil !== null && validUntil < today
+    })
+    .map((variant) => variant.sku)
+}
+
 /** Nombre arrondi à l'entier (colonnes `integer`), `null` si absent ou non fini. */
 export function roundedInt(value: number | null): number | null {
   return value === null || !Number.isFinite(value) ? null : Math.round(value)
@@ -156,6 +195,7 @@ export function blankProductExtras(): NormalizedProductExtras {
     gender: null,
     certificationLabels: [],
     documents: [],
+    markingPriceValidUntil: null,
   }
 }
 
@@ -168,6 +208,7 @@ export function blankVariantExtras(): NormalizedVariantExtras {
     sizeLabel: null,
     nextArrivalDate: null,
     nextArrivalQty: null,
+    priceValidUntil: null,
   }
 }
 
@@ -200,24 +241,20 @@ export function productSpecColumns(specs: NormalizedProductSpecs): NormalizedPro
 
 /**
  * Champs de `product_variants` propres au flux (couleur brute, Pantone,
- * réassort), tronqués à la taille des colonnes. Une date de réassort invalide
- * est écartée ; la quantité est arrondie à l'entier.
+ * réassort, fin de validité du prix), tronqués à la taille des colonnes. Une
+ * date invalide est écartée ; la quantité est arrondie à l'entier. La fin de
+ * validité est toujours renseignée (`null` compris) : un import l'écrase.
  */
 export function variantFeedFields(
-  variant: Pick<
-    NormalizedVariant,
-    'colorLabel' | 'colorCode' | 'pantone' | 'nextArrivalDate' | 'nextArrivalQty'
-  >
-): Pick<
-  ProductVariantInput,
-  'colorLabel' | 'colorCode' | 'pantone' | 'nextArrivalDate' | 'nextArrivalQty'
-> {
+  variant: Pick<NormalizedVariant, VariantFeedField>
+): Pick<ProductVariantInput, VariantFeedField> {
   return {
     colorLabel: truncated(variant.colorLabel, 255),
     colorCode: truncated(variant.colorCode, 50),
     pantone: truncated(variant.pantone, 100),
     nextArrivalDate: isoDate(variant.nextArrivalDate),
     nextArrivalQty: roundedInt(variant.nextArrivalQty),
+    priceValidUntil: openEndedDate(variant.priceValidUntil),
   }
 }
 

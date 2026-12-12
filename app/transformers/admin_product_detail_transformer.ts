@@ -3,6 +3,7 @@ import type { AdminProductDetails } from '#services/admin_product_service'
 import type { AdminProductDetail } from '#shared/types/admin_product'
 import type { ModerationStatus } from '#shared/types/moderation'
 import { resolveTranslation } from '#shared/helpers/translations'
+import { isoDay } from '#shared/helpers/date'
 import type { TranslationLocale } from '#shared/types/i18n'
 
 interface TransformOptions {
@@ -67,6 +68,7 @@ export default class AdminProductDetailTransformer extends BaseTransformer<Admin
       createdAt: product.createdAt.toISO()!,
       isActive: product.isActive,
       lifecycleStatus: product.lifecycleStatus,
+      priceValidUntil: isoDay(product.priceValidUntil),
       moderationStatus: moderationStatus as ModerationStatus,
       moderationHistory,
       variants,

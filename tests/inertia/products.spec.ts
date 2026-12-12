@@ -104,6 +104,7 @@ function product(id: number, name: string, slug: string) {
     isConfigurable: false,
     lifecycleStatus: 'active' as const,
     releasedAt: null,
+    priceValidUntil: null,
     supplierCategoryRaw: null,
     leadTimeDays: null,
     rushService: false,

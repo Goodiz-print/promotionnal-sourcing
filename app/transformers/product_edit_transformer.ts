@@ -10,6 +10,7 @@ import ProductMarkingPriceTierTransformer from '#transformers/product_marking_pr
 import type StorageObject from '#models/storage_object'
 import { CONTENT_LOCALES, type ContentLocale, type Locale } from '#shared/types/i18n'
 import { productQualityReport } from '#shared/helpers/product_quality'
+import { isoDay } from '#shared/helpers/date'
 import type { ProductEditType } from '#shared/types/product'
 
 /**
@@ -60,6 +61,7 @@ export default class ProductEditTransformer extends BaseTransformer<Product> {
       isConfigurable: this.resource.isConfigurable,
       lifecycleStatus: this.resource.lifecycleStatus,
       releasedAt: this.resource.releasedAt?.toISODate() ?? null,
+      priceValidUntil: isoDay(this.resource.priceValidUntil),
       supplierCategoryRaw: this.resource.supplierCategoryRaw,
       leadTimeDays: this.resource.leadTimeDays,
       rushService: this.resource.rushService,

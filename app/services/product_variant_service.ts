@@ -7,7 +7,7 @@ import ProductVariant from '#models/product_variant'
 import ProductVariantAttribute from '#models/product_variant_attribute'
 import { invalidVariantInput } from '#exceptions/catalogue_errors'
 import { pickDefined } from '#shared/helpers/collections'
-import { isoDate } from '#shared/helpers/supplier_feed'
+import { earliestDate, isoDate } from '#shared/helpers/supplier_feed'
 import type Product from '#models/product'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import type { ProductPriceTierInput, ProductVariantInput } from '#shared/types/product'
@@ -24,8 +24,9 @@ import type { ProductPriceTierInput, ProductVariantInput } from '#shared/types/p
 @inject()
 export default class ProductVariantService {
   /**
-   * Applique variantes puis paliers, puis recalcule la fourchette de prix
-   * dénormalisée du produit (`price_min`/`price_max`).
+   * Applique variantes puis paliers, puis recalcule les champs dénormalisés du
+   * produit : fourchette de prix (`price_min`/`price_max`) et, quand les
+   * variantes changent, fin de validité des prix (`price_valid_until`).
    */
   async sync(
     trx: TransactionClientContract,
@@ -33,7 +34,10 @@ export default class ProductVariantService {
     variants: ProductVariantInput[] | undefined,
     priceTiers: ProductPriceTierInput[] | undefined
   ): Promise<void> {
-    if (variants !== undefined) await this.syncVariants(trx, product, variants)
+    if (variants !== undefined) {
+      await this.syncVariants(trx, product, variants)
+      await this.refreshPriceValidity(trx, product)
+    }
     if (priceTiers !== undefined) await this.syncPriceTiers(trx, product, priceTiers)
     if (variants !== undefined || priceTiers !== undefined) {
       await this.refreshPriceRange(trx, product)
@@ -108,22 +112,54 @@ export default class ProductVariantService {
 
   /**
    * Colonnes alimentées par les flux fournisseurs (couleur brute, Pantone,
-   * réassort), limitées aux champs **fournis** : `undefined` = inchangé (les
-   * formulaires ne les envoient pas), `null` = effacé. La date de réassort
-   * (`AAAA-MM-JJ`) devient une date Lucid ; invalide, elle est effacée.
-   * Reste ici (et non dans `shared/helpers/`) : produit un `DateTime` luxon.
+   * réassort, fin de validité du prix), limitées aux champs **fournis** :
+   * `undefined` = inchangé (les formulaires ne les envoient pas), `null` =
+   * effacé. Les dates (`AAAA-MM-JJ`) deviennent des dates Lucid.
    */
   private feedColumns(input: ProductVariantInput) {
-    const { nextArrivalDate, ...columns } = pickDefined(input, [
+    const { nextArrivalDate, priceValidUntil, ...columns } = pickDefined(input, [
       'colorLabel',
       'colorCode',
       'pantone',
       'nextArrivalDate',
       'nextArrivalQty',
+      'priceValidUntil',
     ])
-    if (nextArrivalDate === undefined) return columns
-    const date = isoDate(nextArrivalDate)
-    return { ...columns, nextArrivalDate: date === null ? null : DateTime.fromISO(date) }
+    const dates = {
+      nextArrivalDate: this.lucidDate(nextArrivalDate),
+      priceValidUntil: this.lucidDate(priceValidUntil),
+    }
+    return { ...columns, ...pickDefined(dates, ['nextArrivalDate', 'priceValidUntil']) }
+  }
+
+  /**
+   * Date `AAAA-MM-JJ` → date Lucid : `undefined` = inchangée, invalide = effacée.
+   * Reste ici (et non dans `shared/helpers/`) : produit un `DateTime` luxon.
+   */
+  private lucidDate(value: string | null | undefined): DateTime | null | undefined {
+    if (value === undefined) return undefined
+    const date = isoDate(value)
+    return date === null ? null : DateTime.fromISO(date)
+  }
+
+  /**
+   * Recalcule `products.price_valid_until` : la plus proche des fins de
+   * validité des variantes **actives** (`null` si aucune n'en a). Une fiche
+   * dont une variante active a un prix expiré affiche donc « Prix expirés ».
+   */
+  private async refreshPriceValidity(
+    trx: TransactionClientContract,
+    product: Product
+  ): Promise<void> {
+    const variants = await ProductVariant.query({ client: trx })
+      .where('productId', product.id)
+      .where('isActive', true)
+      .select('priceValidUntil')
+    const validUntil = earliestDate(variants.map((variant) => variant.priceValidUntil?.toISODate()))
+    product.useTransaction(trx)
+    await product
+      .merge({ priceValidUntil: validUntil === null ? null : DateTime.fromISO(validUntil) })
+      .save()
   }
 
   /**

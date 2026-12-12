@@ -1,4 +1,4 @@
-import { PLATFORM_TIMEZONE } from '../types/date.js'
+import { PLATFORM_TIMEZONE, type IsoDaySource } from '../types/date.js'
 
 /**
  * Date courte dans la langue donnée (`toLocaleDateString`, format court par
@@ -21,4 +21,23 @@ export function formatDateTime(value: string, locale: string): string {
     timeStyle: 'short',
     timeZone: PLATFORM_TIMEZONE,
   })
+}
+
+/**
+ * Jour calendaire `AAAA-MM-JJ` de `now` dans `PLATFORM_TIMEZONE` : la date du
+ * jour à comparer aux échéances `AAAA-MM-JJ` (validité d'un prix), identique
+ * en SSR et dans le navigateur.
+ */
+export function platformDay(now: Date): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: PLATFORM_TIMEZONE,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(now)
+}
+
+/** Jour `AAAA-MM-JJ` d'une date de colonne `date` (luxon), `null` si absente. */
+export function isoDay(date: IsoDaySource | null | undefined): string | null {
+  return date?.toISODate() ?? null
 }

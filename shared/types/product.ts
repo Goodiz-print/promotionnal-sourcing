@@ -223,6 +223,11 @@ export type ProductType = {
   isConfigurable: boolean
   lifecycleStatus: ProductLifecycleStatus
   releasedAt: string | null
+  /**
+   * Fin de validité des prix nets (`AAAA-MM-JJ`) : la plus proche de celles des
+   * déclinaisons actives ; `null` = inconnue ou sans échéance.
+   */
+  priceValidUntil: string | null
   supplierCategoryRaw: string | null
   // Commercial (écart 7).
   leadTimeDays: number | null
@@ -480,6 +485,11 @@ export type ProductEditType = {
   isConfigurable: boolean
   lifecycleStatus: ProductLifecycleStatus
   releasedAt: string | null
+  /**
+   * Fin de validité des prix nets (`AAAA-MM-JJ`) : la plus proche de celles des
+   * déclinaisons actives ; `null` = inconnue ou sans échéance.
+   */
+  priceValidUntil: string | null
   supplierCategoryRaw: string | null
   // Commercial (écart 7).
   leadTimeDays: number | null
@@ -524,6 +534,12 @@ export type ProductEditType = {
 }
 
 /**
+ * Validité des prix nets d'une fiche (`products.price_valid_until`) au jour
+ * donné : `valid` jusqu'à l'échéance incluse, `expired` ensuite.
+ */
+export type PriceValidityStatus = 'valid' | 'expired'
+
+/**
  * Variante saisie. `imageId` : image **déjà en galerie** du produit.
  */
 export interface ProductVariantInput {
@@ -543,6 +559,8 @@ export interface ProductVariantInput {
   /** Prochain réassort : date `AAAA-MM-JJ` et quantité attendue. */
   nextArrivalDate?: string | null
   nextArrivalQty?: number | null
+  /** Fin de validité du prix net (`AAAA-MM-JJ`), écrasée à chaque import. */
+  priceValidUntil?: string | null
   attributeValueIds?: number[]
 }
 

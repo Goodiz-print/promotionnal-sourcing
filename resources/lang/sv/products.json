@@ -295,5 +295,9 @@
       "missing_variant_image": "Koppla en bild till varje aktiv variant.",
       "missing_translation": "Fyll i namn och beskrivning på {locales}."
     }
+  },
+  "priceValidity": {
+    "validUntil": "Priserna gäller till och med {date}",
+    "expired": "Priserna har gått ut"
   }
 }

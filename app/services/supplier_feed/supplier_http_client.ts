@@ -80,18 +80,43 @@ export default class SupplierHttpClient {
     }
   }
 
+  /**
+   * Copie locale d'un flux (`tmp/supplier_feeds/`), quel que soit son âge,
+   * **sans aucun appel réseau** : `null` si le flux n'a jamais été téléchargé
+   * avec ces en-têtes (lancer d'abord un import, `--dry-run` suffit) ou si la
+   * copie est illisible. Sert aux diagnostics en lecture seule.
+   */
+  async readCachedJson(
+    url: string,
+    headers: Record<string, string> = {},
+    scope?: string
+  ): Promise<unknown | null> {
+    const path = this.cachePath(url, { Accept: 'application/json', ...headers }, scope)
+    try {
+      return JSON.parse(await readFile(path, 'utf8')) as unknown
+    } catch {
+      return null
+    }
+  }
+
+  /**
+   * Fichier de cache d'un flux : empreinte de l'URL et du compte (en-têtes, ou
+   * `scope` si le jeton change à chaque exécution), aucun secret en clair.
+   */
+  private cachePath(url: string, headers: Record<string, string>, scope?: string): string {
+    const key = createHash('sha256')
+      .update(JSON.stringify([url, scope ?? headers]))
+      .digest('hex')
+    return join(supplierFeedsConfig.http.cacheDirectory, `${key}.json`)
+  }
+
   private async cachedJson<T>(
     url: string,
     headers: Record<string, string>,
     { refresh, scope }: FeedCacheOptions
   ): Promise<T> {
     const { cacheDirectory: directory, cacheTtlMs, retries } = supplierFeedsConfig.http
-    // Nom de fichier = empreinte de l'URL et du compte (en-têtes, ou `scope` si
-    // le jeton change à chaque exécution) : aucun secret en clair.
-    const key = createHash('sha256')
-      .update(JSON.stringify([url, scope ?? headers]))
-      .digest('hex')
-    const path = join(directory, `${key}.json`)
+    const path = this.cachePath(url, headers, scope)
 
     const fresh =
       !refresh &&

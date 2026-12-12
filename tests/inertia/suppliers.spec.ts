@@ -89,6 +89,7 @@ function product() {
     isConfigurable: false,
     lifecycleStatus: 'active' as const,
     releasedAt: null,
+    priceValidUntil: null,
     supplierCategoryRaw: null,
     leadTimeDays: null,
     rushService: false,

@@ -2144,6 +2144,7 @@ export class ProductVariantSchema extends BaseModel {
     'nextArrivalDate',
     'nextArrivalQty',
     'pantone',
+    'priceValidUntil',
     'productId',
     'sku',
     'stockQuantity',
@@ -2171,6 +2172,8 @@ export class ProductVariantSchema extends BaseModel {
   declare nextArrivalQty: number | null
   @column()
   declare pantone: string | null
+  @column.date()
+  declare priceValidUntil: DateTime | null
   @column()
   declare productId: number
   @column()
@@ -2208,12 +2211,14 @@ export class ProductSchema extends BaseModel {
     'lengthMm',
     'lifecycleStatus',
     'madeInEurope',
+    'markingPriceValidUntil',
     'minQuantity',
     'netWeightG',
     'originCountry',
     'originZone',
     'priceMax',
     'priceMin',
+    'priceValidUntil',
     'printable',
     'recycledContentPercent',
     'reference',
@@ -2277,6 +2282,8 @@ export class ProductSchema extends BaseModel {
   declare lifecycleStatus: string
   @column()
   declare madeInEurope: boolean
+  @column.date()
+  declare markingPriceValidUntil: DateTime | null
   @column()
   declare minQuantity: number | null
   @column()
@@ -2289,6 +2296,8 @@ export class ProductSchema extends BaseModel {
   declare priceMax: string | null
   @column()
   declare priceMin: string | null
+  @column.date()
+  declare priceValidUntil: DateTime | null
   @column()
   declare printable: boolean
   @column()
@@ -2924,6 +2933,48 @@ export class SupplierContactSchema extends BaseModel {
   declare updatedAt: DateTime | null
   @column()
   declare userId: number | null
+}
+
+export class SupplierFeedSnapshotSchema extends BaseModel {
+  static $columns = [
+    'createdAt',
+    'currency',
+    'feed',
+    'fetchedAt',
+    'id',
+    'payload',
+    'recordCount',
+    'sourceDate',
+    'supplierId',
+    'updatedAt',
+    'validFrom',
+    'validUntil',
+  ] as const
+  $columns = SupplierFeedSnapshotSchema.$columns
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column()
+  declare currency: string | null
+  @column()
+  declare feed: string
+  @column.dateTime()
+  declare fetchedAt: DateTime
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare payload: any | null
+  @column()
+  declare recordCount: number | null
+  @column.date()
+  declare sourceDate: DateTime | null
+  @column()
+  declare supplierId: number
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime | null
+  @column.date()
+  declare validFrom: DateTime | null
+  @column.date()
+  declare validUntil: DateTime | null
 }
 
 export class SupplierNewSchema extends BaseModel {
