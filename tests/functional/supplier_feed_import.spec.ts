@@ -184,6 +184,21 @@ async function importedSheet() {
   return { product, variants, positions, packaging }
 }
 
+/** Tailles (slugs de l'attribut `size`) portées par chaque déclinaison d'une fiche. */
+async function variantSizes(productId: number): Promise<Record<string, string[]>> {
+  const variants = await ProductVariant.query()
+    .where('productId', productId)
+    .preload('attributes', (query) => query.preload('attribute').preload('attributeValue'))
+  return Object.fromEntries(
+    variants.map((variant) => [
+      variant.sku,
+      variant.attributes
+        .filter((row) => row.attribute.slug === 'size')
+        .map((row) => row.attributeValue.slug),
+    ])
+  )
+}
+
 test.group('Import de catalogue fournisseur', (group) => {
   useDatabase(group, { seed: 'full' })
   useFakeStorage(group)
@@ -286,6 +301,65 @@ test.group('Import de catalogue fournisseur', (group) => {
     // Le libellé du fournisseur reste celui de la déclinaison.
     assert.equal(grouped.colorLabel, 'Royal')
     assert.lengthOf(unknown.attributes, 0)
+  })
+
+  test('tailles : axe de la déclinaison, facettes de la fiche, pointure signalée au bilan', async ({
+    assert,
+  }) => {
+    const sized = (sku: string, sizeLabel: string | null) =>
+      normalizedVariant({ sku, colorLabel: 'Bleu', sizeLabel })
+    const product = normalizedProduct({
+      externalId: 'EXT-SIZE',
+      variants: [
+        sized('EXT-SIZE-S', 'S'),
+        sized('EXT-SIZE-XXL', 'XXL'),
+        sized('EXT-SIZE-ML', 'M/L'),
+        sized('EXT-SIZE-KID', '5-6'),
+        sized('EXT-SIZE-38', '38'),
+      ],
+    })
+
+    const summary = await runImport(new InMemorySupplierConnector([product]))
+
+    assert.deepEqual(summary.unmatchedSizes, ['38'])
+    const imported = await Product.query()
+      .where('externalId', 'EXT-SIZE')
+      .preload('attributeValues', (query) => query.preload('attribute'))
+      .firstOrFail()
+    const sizeFacets = imported.attributeValues
+      .filter((value) => value.attribute.slug === 'size')
+      .map((value) => value.slug)
+    assert.sameMembers(sizeFacets, ['s', '2xl', 'm', 'l', 'kids'])
+
+    // Une seule valeur par attribut et déclinaison : « M/L » reste à la fiche.
+    assert.deepEqual(await variantSizes(imported.id), {
+      'EXT-SIZE-38': [],
+      'EXT-SIZE-KID': ['kids'],
+      'EXT-SIZE-ML': [],
+      'EXT-SIZE-S': ['s'],
+      'EXT-SIZE-XXL': ['2xl'],
+    })
+  })
+
+  test('tailles : réimport avec une autre taille, puis sans taille', async ({ assert }) => {
+    const withSize = (sizeLabel: string | null) =>
+      normalizedProduct({
+        externalId: 'EXT-RESIZE',
+        variants: [normalizedVariant({ sku: 'EXT-RESIZE-1', sizeLabel })],
+      })
+
+    await runImport(new InMemorySupplierConnector([withSize('M')]))
+    await runImport(new InMemorySupplierConnector([withSize('XL')]))
+    const product = await Product.findByOrFail('externalId', 'EXT-RESIZE')
+    assert.deepEqual(await variantSizes(product.id), { 'EXT-RESIZE-1': ['xl'] })
+
+    await runImport(new InMemorySupplierConnector([withSize(null)]))
+    assert.deepEqual(await variantSizes(product.id), { 'EXT-RESIZE-1': [] })
+    const facets = await product.related('attributeValues').query().preload('attribute')
+    assert.notInclude(
+      facets.map((value) => value.attribute.slug),
+      'size'
+    )
   })
 
   test('second import idempotent : mise à jour, prix remplacés, aucun doublon', async ({

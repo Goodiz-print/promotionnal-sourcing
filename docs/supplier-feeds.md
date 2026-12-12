@@ -20,16 +20,16 @@ Sur le staging, l'import passe par le workflow **Seed staging**, qui rattache au
 
 `pnpm db:populate` peuple une base de dev / staging avec **tous les catalogues complets** des connecteurs configurés (lancer `node ace migration:run` avant). Un fournisseur en échec n'arrête pas les suivants ; la commande sort en code 1 s'il y a eu un échec. L'indexation Meilisearch suit par la queue (`ProductChanged`) ; si le worker ne tourne pas, rattraper avec `node ace search:reindex`.
 
-| Option                      | Effet                                                                                 |
-| --------------------------- | ------------------------------------------------------------------------------------- |
-| `--limit`                   | Nombre maximal de produits (modèles) par fournisseur, 200 par défaut                  |
-| `--full`                    | Catalogue entier (ignore `--limit`) ; les fiches absentes du flux sont désactivées    |
-| `--allow-mass-deactivation` | Désactive les fiches absentes du flux même au-delà du garde-fou (voir « Activation ») |
-| `--refresh`                 | Retélécharge les flux au lieu de réutiliser le cache disque (voir « Cache des flux ») |
-| `--locale`                  | Langue du flux : `fr` (défaut), `en`, `de`, `es`                                      |
-| `--dry-run`                 | Bilan (produits, catégories et techniques non reconnues) sans aucune écriture en base |
-| `--skip-images`             | Ne touche pas à la galerie (sinon les images sont copiées dans Cellar)                |
-| `--force`                   | Autorise l'exécution avec `NODE_ENV=production` (refusée sinon)                       |
+| Option                      | Effet                                                                                          |
+| --------------------------- | ---------------------------------------------------------------------------------------------- |
+| `--limit`                   | Nombre maximal de produits (modèles) par fournisseur, 200 par défaut                           |
+| `--full`                    | Catalogue entier (ignore `--limit`) ; les fiches absentes du flux sont désactivées             |
+| `--allow-mass-deactivation` | Désactive les fiches absentes du flux même au-delà du garde-fou (voir « Activation »)          |
+| `--refresh`                 | Retélécharge les flux au lieu de réutiliser le cache disque (voir « Cache des flux »)          |
+| `--locale`                  | Langue du flux : `fr` (défaut), `en`, `de`, `es`                                               |
+| `--dry-run`                 | Bilan (produits, catégories, techniques et tailles non reconnues) sans aucune écriture en base |
+| `--skip-images`             | Ne touche pas à la galerie (sinon les images sont copiées dans Cellar)                         |
+| `--force`                   | Autorise l'exécution avec `NODE_ENV=production` (refusée sinon)                                |
 
 Relançable sans risque : un second import met les fiches à jour, sans doublon.
 
@@ -98,7 +98,7 @@ app/services/supplier_feed/
   supplier_connector_registry.ts        résolution par clé
   supplier_http_client.ts               GET / POST JSON, cache disque, timeout, nouvel essai sur 5xx ; URLs masquées dans les logs
   feed_tree.ts                          parcours tolérant des JSON (nœuds trouvés par leurs clés)
-  supplier_reference_service.ts         référentiels (catégories, couleurs, matières, techniques) + fiche fournisseur
+  supplier_reference_service.ts         référentiels (catégories, couleurs, matières, tailles, techniques) + fiche fournisseur
   supplier_catalogue_importer.ts        persistance
 shared/types/supplier_feed.ts           NormalizedProduct & co
 shared/types/supplier_feed_midocean.ts  flux bruts Midocean et leur index
@@ -112,24 +112,24 @@ Un connecteur **ne fait que lire** : il traduit le flux en `NormalizedProduct[]`
 
 `NormalizedProduct` (`shared/types/supplier_feed.ts`) est calé sur le flux **le plus complet**, celui de Midocean, fournisseur de référence : le modèle et la base savent porter tout ce que son API expose. Un connecteur qui ne dispose pas d'une donnée la laisse à `null` (ou tableau vide) ; les helpers `blankProductExtras()`, `blankVariantExtras()`, `blankPackagingExtras()` et `blankMarkingPositionExtras()` (`shared/helpers/supplier_feed.ts`) fournissent ces valeurs vides, que le connecteur étale puis surcharge.
 
-| Champ normalisé                                                     | Persisté dans                                                                 |
-| ------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| `lengthMm`, `widthMm`, `heightMm`, `diameterMm`                     | `products.length_mm`, `width_mm`, `height_mm`, `diameter_mm` (mm)             |
-| `dimensionsRaw` (texte brut, « 38X42CM »)                           | `products.dimensions_raw`                                                     |
-| `netWeightG`, `capacityMl`                                          | `products.net_weight_g` (g), `products.capacity_ml` (ml)                      |
-| `gender` (libellé brut, « Hommes »)                                 | `products.gender`                                                             |
-| `releasedAt` (`AAAA-MM-JJ`)                                         | `products.released_at`                                                        |
-| Variante : `colorLabel`, `colorCode`, `pantone`                     | `product_variants.color_label`, `color_code`, `pantone`                       |
-| Variante : `colorGroupLabel` (famille annoncée, « Bleu »)           | Non stocké : sert au rapprochement de la couleur quand `colorLabel` échoue    |
-| Variante : `nextArrivalDate` (`AAAA-MM-JJ`), `nextArrivalQty`       | `product_variants.next_arrival_date`, `next_arrival_qty`                      |
-| Variante : `priceValidUntil` (`AAAA-MM-JJ`)                         | `product_variants.price_valid_until` (fiche : voir « Validité des prix »)     |
-| `markingPriceValidUntil` (`AAAA-MM-JJ`)                             | `products.marking_price_valid_until`                                          |
-| Conditionnement : `innerCartonQty`, `outerCartonVolumeM3`           | `product_packagings.inner_carton_qty`, `outer_carton_volume_m3`               |
-| Technique d'une position : `isDefault`                              | `product_marking_position_techniques.is_default`                              |
-| Variante : `sizeLabel`                                              | **Pas encore persisté** (attribut `size` du référentiel, lot 3)               |
-| `certificationLabels`                                               | **Pas encore persisté** (rapprochement des certifications, lot 4)             |
-| `documents` (URL, type `ProductDocumentType`, nom)                  | **Pas encore persisté** (copie des PDF dans Cellar, lot 4)                    |
-| Position : `imageWithAreaUrl`, `imageWithoutAreaUrl`, `templateUrl` | **Pas encore persisté** (photos de zone et gabarit copiés dans Cellar, lot 4) |
+| Champ normalisé                                                     | Persisté dans                                                                                   |
+| ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `lengthMm`, `widthMm`, `heightMm`, `diameterMm`                     | `products.length_mm`, `width_mm`, `height_mm`, `diameter_mm` (mm)                               |
+| `dimensionsRaw` (texte brut, « 38X42CM »)                           | `products.dimensions_raw`                                                                       |
+| `netWeightG`, `capacityMl`                                          | `products.net_weight_g` (g), `products.capacity_ml` (ml)                                        |
+| `gender` (libellé brut, « Hommes »)                                 | `products.gender`                                                                               |
+| `releasedAt` (`AAAA-MM-JJ`)                                         | `products.released_at`                                                                          |
+| Variante : `colorLabel`, `colorCode`, `pantone`                     | `product_variants.color_label`, `color_code`, `pantone`                                         |
+| Variante : `colorGroupLabel` (famille annoncée, « Bleu »)           | Non stocké : sert au rapprochement de la couleur quand `colorLabel` échoue                      |
+| Variante : `nextArrivalDate` (`AAAA-MM-JJ`), `nextArrivalQty`       | `product_variants.next_arrival_date`, `next_arrival_qty`                                        |
+| Variante : `priceValidUntil` (`AAAA-MM-JJ`)                         | `product_variants.price_valid_until` (fiche : voir « Validité des prix »)                       |
+| `markingPriceValidUntil` (`AAAA-MM-JJ`)                             | `products.marking_price_valid_until`                                                            |
+| Conditionnement : `innerCartonQty`, `outerCartonVolumeM3`           | `product_packagings.inner_carton_qty`, `outer_carton_volume_m3`                                 |
+| Technique d'une position : `isDefault`                              | `product_marking_position_techniques.is_default`                                                |
+| Variante : `sizeLabel`                                              | Attribut `size` : `product_variant_attributes` et `product_attributes` (voir « Rapprochement ») |
+| `certificationLabels`                                               | **Pas encore persisté** (rapprochement des certifications, lot 4)                               |
+| `documents` (URL, type `ProductDocumentType`, nom)                  | **Pas encore persisté** (copie des PDF dans Cellar, lot 4)                                      |
+| Position : `imageWithAreaUrl`, `imageWithoutAreaUrl`, `templateUrl` | **Pas encore persisté** (photos de zone et gabarit copiés dans Cellar, lot 4)                   |
 
 Les champs « pas encore persistés » sont déclarés pour que les connecteurs les renseignent dès maintenant ; l'importeur les ignore. Aucun de ces champs n'est exposé au frontend ni indexé dans Meilisearch à ce stade, sauf la validité des prix de la fiche (`products.price_valid_until`, voir « Validité des prix »).
 
@@ -168,14 +168,17 @@ La date de fin de validité des prix nets (`price_valid_until`) est une donnée 
 
 Les libellés bruts des fournisseurs sont rapprochés des slugs, noms traduits et `synonyms` existants, par **mots entiers**, sans tenir compte de la casse, des accents ni des pluriels simples. **Rien n'est inventé** : ce qui n'est pas reconnu reste brut.
 
-| Donnée             | Règle                                                                                                        | Non reconnu                                                                          |
-| ------------------ | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------ |
-| Catégorie          | Score cumulé des libellés reconnus dans « catégorie fournisseur + nom produit » ; sous-catégorie prioritaire | Catégorie `non-classe` (« Non classé »), listée au bilan                             |
-| Couleur            | Libellé le plus long : une nuance (`color-shade`, ex. « Bleu marine 02 ») entraîne sa famille (`color`)      | Famille annoncée par le flux (`colorGroupLabel`), sinon variante sans valeur couleur |
-| Matière            | Toutes les matières reconnues                                                                                | Ignorée                                                                              |
-| Technique marquage | Libellé le plus long                                                                                         | Technique ignorée, listée au bilan                                                   |
+| Donnée             | Règle                                                                                                                                                                                                        | Non reconnu                                                                          |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------ |
+| Catégorie          | Score cumulé des libellés reconnus dans « catégorie fournisseur + nom produit » ; sous-catégorie prioritaire                                                                                                 | Catégorie `non-classe` (« Non classé »), listée au bilan                             |
+| Couleur            | Libellé le plus long : une nuance (`color-shade`, ex. « Bleu marine 02 ») entraîne sa famille (`color`)                                                                                                      | Famille annoncée par le flux (`colorGroupLabel`), sinon variante sans valeur couleur |
+| Matière            | Toutes les matières reconnues                                                                                                                                                                                | Ignorée                                                                              |
+| Technique marquage | Libellé le plus long                                                                                                                                                                                         | Technique ignorée, listée au bilan                                                   |
+| Taille             | Égalité stricte avec une valeur de `size` (« S » ne reconnaît pas « XS » ; « XXL » = 2XL, « XXXL » = 3XL) ; taille double (« M/L ») = les deux ; âge de 16 ans au plus (« 5-6 », « 8 ») = « Tailles enfant » | Ignorée (pointures « 38 », « MUJ »…), listée au bilan (`unmatchedSizes`)             |
 
 Pour améliorer le rapprochement, on enrichit les `synonyms` des référentiels (back-office) : le prochain import en profite.
+
+La taille reconnue va aux facettes de la fiche (`product_attributes`, filtre « Tailles disponibles ») et à la déclinaison (`product_variant_attributes`, axe de déclinaison). Une déclinaison ne porte qu'une valeur par attribut (contrainte unique `variant_id, attribute_id`) : une taille double n'est posée qu'à la fiche. Le libellé brut n'est pas stocké en colonne ; chez Midocean, `size_textile` reste archivé dans `product_feed_extras`. L'attribut `size` vient du référentiel (lignes « Tailles disponibles » validées, voir `docs/catalogue-filters.md`) : s'il manque, aucune taille n'est rapprochée.
 
 ## PF Concept
 
@@ -321,7 +324,7 @@ Limites :
 - La grille complète de marquage n'est pas **exploitée** : couleur supplémentaire (`next_price`), réassort (`setup_repeat`), prix par nombre de positions. Seul le prix d'appel alimente les fiches ; la grille entière est conservée brute dans `supplier_feed_snapshots` (`printpricelist/2.0`).
 - Sans colonne, donc seulement archivés dans `product_feed_extras` (voir ci-dessus) : `themes`, `product_class`, `category_code`, `volume` (encombrement en dm³), `top_seller`, `printable`, `discontinued_date`, coupe textile (`sleeve`, `neck`, `details_textile`), seconde arrivée de stock, géométrie des zones (`points`, `rotation`, `print_position_type`), photos de zone par couleur.
 - Les libellés de techniques absents du référentiel (« Embossage », « Étiquette numérique », « Insertion numérique », « Boutons ») sont ignorés et listés au bilan : enrichir les `synonyms` des techniques pour les rattacher.
-- `sizeLabel`, `certificationLabels`, `documents`, photos de zone et gabarit sont renseignés mais pas encore persistés (lots 3 et 4).
+- `certificationLabels`, `documents`, photos de zone et gabarit sont renseignés mais pas encore persistés (lot 4). La taille `size_textile` est rapprochée de l'attribut `size` (voir « Rapprochement des référentiels ») et reste archivée brute.
 - **À confirmer sur le flux réel** (`node ace supplier:feed-keys midocean`) : que `valid_until` varie bien d'un SKU à l'autre (la fixture le suppose ; sinon `products.price_valid_until` vaudra la même date partout) et que `9999-12-31` y signifie « sans échéance » comme dans `printpricelist` ; la forme de `themes`, `top_seller`, `printable` et `type_of_products` ; les écarts de `category_level*` entre déclinaisons ; d'éventuelles clés que nos types ignorent.
 
 ## Écrire un connecteur
@@ -343,9 +346,11 @@ Sans réseau, sur des fixtures **anonymisées à prix fictifs** (`tests/fixtures
 - `tests/unit/price_validity.spec.ts` : `priceValidityStatus`, `capQuoteValidity` ; `tests/unit/feed_keys.spec.ts` : inventaire des clés (`feed_keys.ts`) et schémas Midocean ; `tests/unit/supplier_feed_midocean_snapshot.spec.ts` : état de chaque flux Midocean.
 - `tests/unit/supplier_feed_inspirion.spec.ts`, `tests/unit/supplier_feed_makito.spec.ts`, `tests/unit/supplier_feed_midocean.spec.ts` : chaque fonction d'index et de traduction, une à une (cas nominal et valeurs de repli).
 - `tests/unit/feed_extras.spec.ts` : soustraction, valeurs vides, empreinte (indépendante de l'ordre des clés) ; `tests/unit/idempotency.spec.ts` : `canonicalJson`.
+- `tests/unit/size_matcher.spec.ts` : clé de taille, âge d'enfant, rapprochement (égalité stricte, taille double, âge, pointure) ; `tests/unit/supplier_feed_attributes.spec.ts` : couleur et taille d'une déclinaison (taille double réservée à la fiche).
 - `tests/unit/supplier_feed_midocean_extras.spec.ts` : contenu attendu des extras sur la fixture, **exhaustivité** (chaque clé brute non vide est persistée ou archivée, jamais les deux), aucun prix.
 - `tests/functional/product_feed_extras_service.spec.ts` : création, aucune réécriture à empreinte égale (`updated_at` inchangé), réécriture sur changement, cascade, rollback avec la transaction de la fiche.
 - `tests/unit/supplier_http_client.spec.ts` : client réel (`fetch` simulé, dossier temporaire). Requêtes : en-têtes, nouvel essai sur 5xx et panne réseau, arrêt immédiat sur 4xx, réponse illisible, secrets masqués dans les messages, `postJson`, `getBuffer`. Cache disque : réutilisation, `--refresh`, péremption, rattachement au compte, téléchargement coupé puis retenté, réponse illisible.
 - `tests/functional/supplier_feed_snapshot_service.spec.ts` : écriture et remplacement de l'état des flux ; `tests/functional/supplier_feed_keys_command.spec.ts` : commande `supplier:feed-keys` (clés, valeurs contrôlées, aucune valeur de prix, cache vide, refus).
+- `tests/browser/products/catalogue_size_filter.spec.ts` : T-shirts importés, filtre « Tailles disponibles » sur « M » (taille simple et taille double retenues, autre taille écartée), retrouvé au rechargement.
 - `tests/browser/catalogue/price_validity.spec.ts` : mention « Prix valables jusqu'au » / « Prix expirés » sur la fiche (agence) et au back-office.
-- `tests/functional/supplier_feed_import.spec.ts` : validité des prix Midocean (date écrite, recalculée, remise à `null`, prix expiré compté, état des flux enregistré), création, idempotence, couleurs (nuance + famille, repli sur la famille annoncée par le flux), techniques, catégorie de repli, dry-run sans écriture, échec isolé, activation et désactivation (flux complet, import intégral, flux tronqué), import intégral annulé si un flux annexe manque, slug unique, label éco conservé, images copiées (réutilisation, échec de téléchargement, miniatures générées et replanifiées), registre, extras Midocean (écrits, aucune réécriture au second import identique, réécriture sur changement, aucun prix, rien dans le document Meilisearch).
+- `tests/functional/supplier_feed_import.spec.ts` : validité des prix Midocean (date écrite, recalculée, remise à `null`, prix expiré compté, état des flux enregistré), création, idempotence, couleurs (nuance + famille, repli sur la famille annoncée par le flux), tailles (déclinaison, facettes, taille double, âge, pointure au bilan, réimport), techniques, catégorie de repli, dry-run sans écriture, échec isolé, activation et désactivation (flux complet, import intégral, flux tronqué), import intégral annulé si un flux annexe manque, slug unique, label éco conservé, images copiées (réutilisation, échec de téléchargement, miniatures générées et replanifiées), registre, extras Midocean (écrits, aucune réécriture au second import identique, réécriture sur changement, aucun prix, rien dans le document Meilisearch).

@@ -1,4 +1,5 @@
 import type ReferenceMatcher from '#shared/helpers/reference_matcher'
+import type SizeMatcher from '#shared/helpers/size_matcher'
 import type { ProductDocumentType } from './document.js'
 
 /**
@@ -121,8 +122,9 @@ export interface NormalizedVariant {
   /** Référence Pantone (« 286 C »), `product_variants.pantone`. */
   pantone: string | null
   /**
-   * Taille brute (« XL », « 38 »). **Déclarée, pas encore persistée** : elle
-   * devient un attribut `size` du référentiel au lot 3.
+   * Taille brute (« XL », « M/L », « 5-6 »), rapprochée de l'attribut `size`
+   * du référentiel (`SizeMatcher`) : facette de la fiche et axe de la
+   * déclinaison. Le libellé brut n'est pas stocké.
    */
   sizeLabel: string | null
   gtin: string | null
@@ -323,6 +325,8 @@ export interface SupplierImportSummary {
   deactivationSkipped: number
   unmatchedCategories: string[]
   unmatchedTechniques: string[]
+  /** Tailles brutes sans aucune valeur reconnue (pointures, « MUJ »…), triées. */
+  unmatchedSizes: string[]
   /**
    * Flux annexes indisponibles (prix, stock, marquage…). Non vide sur un import
    * intégral = import annulé avant toute écriture.
@@ -502,6 +506,28 @@ export interface ReferenceEntry {
   priority: number
 }
 
+/** Attribut « Tailles disponibles » du référentiel, commun à tout le catalogue. */
+export const SIZE_ATTRIBUTE_SLUG = 'size'
+
+/** Valeur « Tailles enfant » : reçoit les tailles exprimées en âge (« 5-6 », « 8 »). */
+export const KIDS_SIZE_SLUG = 'kids'
+
+/** Valeur de taille du référentiel et ses libellés connus (synonymes, traductions). */
+export interface SizeReferenceEntry {
+  id: number
+  slug: string
+  labels: string[]
+}
+
+/**
+ * Valeurs d'attribut d'une déclinaison importée : celles de la déclinaison
+ * (une par attribut) et celles qu'elle apporte aux facettes de la fiche.
+ */
+export interface VariantAttributeValueIds {
+  variant: number[]
+  facets: number[]
+}
+
 /** Résultat de l'écriture d'une fiche importée (transaction de `SupplierCatalogueImporter`). */
 export interface SupplierProductWrite {
   productId: number
@@ -545,6 +571,7 @@ export interface SupplierReferences {
   categories: ReferenceMatcher
   colors: ReferenceMatcher
   materials: ReferenceMatcher
+  sizes: SizeMatcher
   techniques: ReferenceMatcher
   fallbackCategoryId: number
   values: Map<number, { attributeId: number; parentValueId: number | null; slug: string }>

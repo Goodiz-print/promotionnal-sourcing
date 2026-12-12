@@ -1,7 +1,7 @@
 {
   "source": {
     "workbook": "Filtres_par_categorie.xlsx",
-    "sha256": "8af1f7ebe31e4aa49ac73deb142531d6e97373b056f9348ab4a83c7e8087198e",
+    "sha256": "16e0c8315f1627a73e36a36b22cbae6f0f680148e9f3d9adb5327a65045c47cb",
     "sheet": "Filtres par catégorie"
   },
   "rows": [
@@ -796,7 +796,7 @@
       "Valeurs possibles": "XS · S · M · L · XL · 2XL · 3XL · 4XL · 5XL · tailles enfant",
       "Affiché par défaut": "Sous « plus de filtres »",
       "Commentaire": null,
-      "Statut": null
+      "Statut": "Validé"
     },
     {
       "row": 66,
@@ -861,7 +861,7 @@
       "Valeurs possibles": "XS · S · M · L · XL · 2XL · 3XL · 4XL · 5XL",
       "Affiché par défaut": "Sous « plus de filtres »",
       "Commentaire": null,
-      "Statut": null
+      "Statut": "Validé"
     },
     {
       "row": 71,
@@ -926,7 +926,7 @@
       "Valeurs possibles": "XS · S · M · L · XL · 2XL · 3XL · 4XL · 5XL",
       "Affiché par défaut": "Sous « plus de filtres »",
       "Commentaire": null,
-      "Statut": null
+      "Statut": "Validé"
     },
     {
       "row": 76,
@@ -991,7 +991,7 @@
       "Valeurs possibles": "XS · S · M · L · XL · 2XL · 3XL · 4XL",
       "Affiché par défaut": "Sous « plus de filtres »",
       "Commentaire": null,
-      "Statut": null
+      "Statut": "Validé"
     },
     {
       "row": 81,
@@ -1069,7 +1069,7 @@
       "Valeurs possibles": "S · M · L · XL · 2XL · 3XL · 4XL",
       "Affiché par défaut": "Sous « plus de filtres »",
       "Commentaire": null,
-      "Statut": null
+      "Statut": "Validé"
     },
     {
       "row": 87,
