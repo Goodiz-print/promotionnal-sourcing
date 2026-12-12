@@ -195,6 +195,8 @@ jobs:
       - uses: ./.github/actions/setup
       - name: Jeu de référence (Meilisearch, mots-clés)
         run: node ace test functional --files="tests/functional/search_reference.spec.ts"
+      - name: Parité des filtres (Meilisearch / PostgreSQL)
+        run: node ace test functional --files="tests/functional/search_filter_parity.spec.ts"
       - name: Jeu de référence (Meilisearch + embedder huggingface)
         env:
           AI_EMBEDDINGS_ENABLED: true
