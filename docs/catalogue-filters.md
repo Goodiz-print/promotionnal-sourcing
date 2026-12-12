@@ -129,7 +129,7 @@ En portée `all` : 212 attributs (106 servent de filtre), 302 liens de catégori
 | `CATALOGUE_REFERENTIAL_SCOPE` | `reviewed` / `all`            | `all` en développement, `reviewed` ailleurs (production, staging, tests) |
 | `CATALOGUE_REFERENTIAL_MODE`  | `authoritative` / `bootstrap` | `authoritative`                                                          |
 
-- `reviewed` : le référentiel d'aujourd'hui (couleurs, matières, 11 attributs de 3 sous-catégories) plus les lignes dont le Statut vaut « Validé ». Aucune ligne n'est validée à ce jour : la production garde ses 3 sous-catégories.
+- `reviewed` : le référentiel d'aujourd'hui (couleurs, matières, 11 attributs de 3 sous-catégories) plus les lignes dont le Statut vaut « Validé ». Seules les 5 « Tailles disponibles » du textile sont validées à ce jour (champ et filtre, 12 déc. 2026) : la production reçoit l'attribut `size` et ses 5 liens, utilisés par l'import des flux fournisseurs.
 - `all` : toutes les lignes sauf « Supprimer ».
 - `authoritative` : le référentiel fait foi. Ses lignes sont marquées `managed_by = spec`, réécrites si elles diffèrent, retirées si elles disparaissent du référentiel.
 - `bootstrap` : seules les lignes manquantes sont créées, en `managed_by = admin`. Rien n'est écrasé ni retiré : l'admin a la main. La bascule est une décision de Malo, à faire quand Virgile aura validé.

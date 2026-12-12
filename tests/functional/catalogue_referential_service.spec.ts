@@ -346,8 +346,10 @@ test.group('CatalogueReferentialService', (group) => {
 
     const reviewed = await referentialService.sync({ scope: 'reviewed', mode: 'authoritative' })
 
-    assert.lengthOf(reviewed.attributesToSave, 14)
+    // Référentiel d'aujourd'hui (14) + `size`, seul attribut des classeurs validé.
+    assert.lengthOf(reviewed.attributesToSave, 15)
     assert.isNotNull(await Attribute.findBy('slug', 'ink-type'))
-    assert.isNull(await Attribute.findBy('slug', 'size'))
+    assert.isNotNull(await Attribute.findBy('slug', 'size'))
+    assert.isNull(await Attribute.findBy('slug', 'taille-couvre-chef'))
   })
 })

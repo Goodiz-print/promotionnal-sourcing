@@ -170,6 +170,9 @@ export default class SupplierImport extends BaseCommand {
         `Techniques de marquage ignorées : ${summary.unmatchedTechniques.join(' | ')}`
       )
     }
+    if (summary.unmatchedSizes.length > 0) {
+      this.logger.warning(`Tailles non reconnues : ${summary.unmatchedSizes.join(' | ')}`)
+    }
     for (const error of summary.errors.slice(0, 10)) {
       this.logger.error(`  ${error.externalId} : ${error.message}`)
     }

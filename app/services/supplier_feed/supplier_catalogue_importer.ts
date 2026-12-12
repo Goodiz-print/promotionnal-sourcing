@@ -45,6 +45,7 @@ import { retryOnceOnUniqueViolation, violatedConstraint } from '#shared/helpers/
 import TranslationQueueService from '#services/translation_queue_service'
 import GenerateImageVariantsJob from '#jobs/generate_image_variants_job'
 import { findVariantUrl, imageIdsMissingVariants } from '#shared/helpers/image_variant'
+import { variantAttributeValueIds } from '#shared/helpers/supplier_feed_attributes'
 import type Supplier from '#models/supplier'
 import type SupplierConnector from '#services/supplier_feed/supplier_connector'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
@@ -64,6 +65,7 @@ import type {
   SupplierFeedSnapshotInput,
   SupplierProductWrite,
   SupplierReferences,
+  VariantAttributeValueIds,
 } from '#shared/types/supplier_feed'
 
 const IMAGE_EXTENSIONS: Record<string, string> = {
@@ -147,6 +149,7 @@ export default class SupplierCatalogueImporter {
       deactivationSkipped: 0,
       unmatchedCategories: [],
       unmatchedTechniques: [],
+      unmatchedSizes: [],
       missingFeeds: [...missingFeeds].sort(),
       expiredPrices: this.countExpiredPrices(connector.key, products),
       errors: [],
@@ -156,6 +159,7 @@ export default class SupplierCatalogueImporter {
     const refs = await this.references.load({ createFallback: !options.dryRun })
     summary.unmatchedCategories = this.unmatchedCategories(products, refs)
     summary.unmatchedTechniques = this.unmatchedTechniques(products, refs)
+    summary.unmatchedSizes = this.unmatchedSizes(products, refs)
 
     if (options.dryRun) return summary
 
@@ -253,6 +257,14 @@ export default class SupplierCatalogueImporter {
       .flatMap((position) => position.techniques)
       .map((technique) => technique.label)
     return [...new Set(labels)].filter((label) => refs.techniques.match(label) === null).sort()
+  }
+
+  /** Tailles brutes dont aucune partie n'est reconnue (pointures, « MUJ »…), triées. */
+  private unmatchedSizes(products: NormalizedProduct[], refs: SupplierReferences): string[] {
+    const labels = products
+      .flatMap((product) => product.variants)
+      .flatMap((variant) => (variant.sizeLabel ? [variant.sizeLabel] : []))
+    return [...new Set(labels)].filter((label) => refs.sizes.match(label).length === 0).sort()
   }
 
   /**
@@ -490,22 +502,15 @@ export default class SupplierCatalogueImporter {
 
     const needsTranslation = await this.writeSourceText(trx, product, normalized)
 
-    // Facettes : couleurs des variantes (nuance + famille) et matières.
-    // Une nuance reconnue entraîne sa famille (attributs distincts `color-shade` / `color`).
-    const colorBySku = new Map<string, number[]>()
-    const facetIds = new Set<number>()
-    for (const variant of normalized.variants) {
-      // Libellé non reconnu (« Royal ») : repli sur la famille annoncée.
-      const colorId =
-        refs.colors.match(variant.colorLabel) ?? refs.colors.match(variant.colorGroupLabel)
-      if (colorId === null) continue
-      const parent = refs.values.get(colorId)?.parentValueId
-      const ids = parent ? [colorId, parent] : [colorId]
-      colorBySku.set(variant.sku, ids)
-      for (const id of ids) facetIds.add(id)
-    }
+    // Facettes : couleurs (nuance + famille) et tailles des variantes, matières.
+    const valuesBySku = new Map(
+      normalized.variants.map((variant) => [variant.sku, variantAttributeValueIds(variant, refs)])
+    )
     const materialIds = normalized.materialLabels.flatMap((label) => refs.materials.matchAll(label))
-    for (const id of materialIds) facetIds.add(id)
+    const facetIds = new Set([
+      ...[...valuesBySku.values()].flatMap((values) => values.facets),
+      ...materialIds,
+    ])
     const pivot: Record<number, { attribute_id: number }> = {}
     for (const id of facetIds) {
       const value = refs.values.get(id)
@@ -518,7 +523,7 @@ export default class SupplierCatalogueImporter {
         ? { tombstones: [], variantImageIds: [] }
         : await this.syncImages(trx, product, images)
 
-    const variantInputs = this.variantInputs(normalized, colorBySku)
+    const variantInputs = this.variantInputs(normalized, valuesBySku)
     await this.variants.sync(
       trx,
       product,
@@ -605,14 +610,13 @@ export default class SupplierCatalogueImporter {
 
   private variantInputs(
     normalized: NormalizedProduct,
-    colorBySku: Map<string, number[]>
+    valuesBySku: Map<string, VariantAttributeValueIds>
   ): ProductVariantInput[] {
     const seen = new Set<string>()
     const today = DateTime.now().toFormat('yyyy-MM-dd')
     return normalized.variants
       .filter((variant) => variant.sku !== '' && !seen.has(variant.sku) && seen.add(variant.sku))
       .map((variant) => {
-        const colorIds = colorBySku.get(variant.sku) ?? []
         const quantity = variant.stockQuantity
         const feedFields = variantFeedFields(variant)
         return {
@@ -627,7 +631,7 @@ export default class SupplierCatalogueImporter {
             isUpcomingDate(feedFields.nextArrivalDate ?? null, today)
           ),
           ...feedFields,
-          attributeValueIds: colorIds,
+          attributeValueIds: valuesBySku.get(variant.sku)?.variant ?? [],
         }
       })
   }

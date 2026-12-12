@@ -8,7 +8,7 @@ import CatalogueReferentialService from '#services/catalogue_referential_service
 import { ProductFactory } from '#database/factories/product_factory'
 import ProductAttribute from '#models/product_attribute'
 import AttributeValue from '#models/attribute_value'
-import { baseReferential, wantedReferential } from '#database/data/catalogue/spec/referential'
+import { wantedReferential } from '#database/data/catalogue/spec/referential'
 import ReferenceSeeder from '#database/seeders/reference_seeder'
 import { CATEGORY_TREE } from '#database/data/catalogue/categories'
 import { useDatabase } from '#tests/utils/setup'
@@ -92,12 +92,12 @@ test.group('ReferenceSeeder — référentiel de la production', (group) => {
     assert.deepEqual(after.at, before.at)
   })
 
-  test('portée reviewed (défaut hors développement) : le référentiel d’aujourd’hui, marqué spec', async ({
+  test('portée reviewed (défaut hors développement) : référentiel d’aujourd’hui et lignes validées, marqués spec', async ({
     assert,
   }) => {
     await runSeeder()
 
-    const base = baseReferential()
+    const base = wantedReferential('reviewed')
     const attributes = await Attribute.query().orderBy('id')
     assert.sameMembers(
       attributes.map((attribute) => attribute.slug),
@@ -110,6 +110,9 @@ test.group('ReferenceSeeder — référentiel de la production', (group) => {
     assert.isTrue(color?.isMultiple)
     assert.isTrue(color?.isVariantAxis)
     assert.equal(color?.filterMode, 'any')
+    // Lignes « Validé » des classeurs : les « Tailles disponibles » du textile.
+    const size = attributes.find((attribute) => attribute.slug === 'size')
+    assert.isTrue(size?.isVariantAxis)
   })
 
   test('portée all : charge tous les champs des classeurs, puis ne réécrit rien', async ({
@@ -139,24 +142,23 @@ test.group('ReferenceSeeder — référentiel de la production', (group) => {
     await runSeeder()
     const referential = await app.container.make(CatalogueReferentialService)
     await referential.sync({ scope: 'all', mode: 'authoritative' })
-    const size = await Attribute.findByOrFail('slug', 'size')
-    const large = await AttributeValue.query()
-      .where('attributeId', size.id)
-      .where('slug', 'l')
-      .firstOrFail()
+    // Attribut des classeurs non validé : absent de la portée reviewed.
+    const headwear = await Attribute.findByOrFail('slug', 'taille-couvre-chef')
+    const worn = await AttributeValue.query().where('attributeId', headwear.id).firstOrFail()
     const product = await ProductFactory.with('supplier').with('category').create()
     await ProductAttribute.create({
       productId: product.id,
-      attributeId: size.id,
-      attributeValueId: large.id,
+      attributeId: headwear.id,
+      attributeValueId: worn.id,
     })
 
     const diff = await referential.sync({ scope: 'reviewed', mode: 'authoritative' })
 
-    assert.deepEqual(diff.kept, ['attribute:size'])
-    assert.equal(await countOf('attributes'), baseReferential().attributes.length + 1)
-    assert.isNotNull(await AttributeValue.find(large.id))
-    assert.equal(await countOf('category_attributes'), baseReferential().links.length)
+    const reviewed = wantedReferential('reviewed')
+    assert.deepEqual(diff.kept, ['attribute:taille-couvre-chef'])
+    assert.equal(await countOf('attributes'), reviewed.attributes.length + 1)
+    assert.isNotNull(await AttributeValue.find(worn.id))
+    assert.equal(await countOf('category_attributes'), reviewed.links.length)
   })
 
   test('mode bootstrap : une valeur saisie par l’admin n’est pas écrasée', async ({ assert }) => {
@@ -172,9 +174,9 @@ test.group('ReferenceSeeder — référentiel de la production', (group) => {
     const diff = await referential.sync({ scope: 'all', mode: 'bootstrap' })
 
     await cotton.refresh()
-    const size = await Attribute.findByOrFail('slug', 'size')
+    const headwear = await Attribute.findByOrFail('slug', 'taille-couvre-chef')
     assert.deepEqual(cotton.synonyms, ['saisi à la main'])
-    assert.equal(size.managedBy, 'admin')
+    assert.equal(headwear.managedBy, 'admin')
     assert.deepEqual(diff.attributesToRemove, [])
   })
 })
