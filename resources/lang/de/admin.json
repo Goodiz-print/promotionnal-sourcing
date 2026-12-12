@@ -525,6 +525,7 @@
       "attribute_value.created": "Attributwert erstellt",
       "attribute_value.updated": "Attributwert geändert",
       "attribute_value.deleted": "Attributwert gelöscht",
+      "attribute_value.reordered": "Attributwerte neu angeordnet",
       "certification.created": "Zertifizierung erstellt",
       "certification.updated": "Zertifizierung geändert",
       "certification.deleted": "Zertifizierung gelöscht",

@@ -1,5 +1,5 @@
 import { test } from '@japa/runner'
-import { compareCodeUnits, pickDefined, toArray } from '#shared/helpers/collections'
+import { compareCodeUnits, moveItem, pickDefined, toArray } from '#shared/helpers/collections'
 
 test.group('toArray', () => {
   test('garde un tableau tel quel', ({ assert }) => {
@@ -39,5 +39,33 @@ test.group('pickDefined', () => {
   test('ignore les clés non demandées', ({ assert }) => {
     assert.deepEqual(pickDefined({ a: 1, b: 2 }, ['a']), { a: 1 })
     assert.deepEqual(pickDefined({ a: 1 }, []), {})
+  })
+})
+
+test.group('moveItem', () => {
+  test('monte un élément d’un cran', ({ assert }) => {
+    assert.deepEqual(moveItem(['a', 'b', 'c'], 2, 'up'), ['a', 'c', 'b'])
+  })
+
+  test('descend un élément d’un cran', ({ assert }) => {
+    assert.deepEqual(moveItem(['a', 'b', 'c'], 0, 'down'), ['b', 'a', 'c'])
+  })
+
+  test('renvoie null en bout de liste', ({ assert }) => {
+    assert.isNull(moveItem(['a', 'b'], 0, 'up'))
+    assert.isNull(moveItem(['a', 'b'], 1, 'down'))
+    assert.isNull(moveItem(['a'], 0, 'down'))
+  })
+
+  test('renvoie null pour un indice hors liste', ({ assert }) => {
+    assert.isNull(moveItem(['a', 'b'], -1, 'down'))
+    assert.isNull(moveItem(['a', 'b'], 2, 'up'))
+    assert.isNull(moveItem([], 0, 'up'))
+  })
+
+  test('ne modifie pas la liste d’origine', ({ assert }) => {
+    const items = ['a', 'b', 'c']
+    moveItem(items, 1, 'up')
+    assert.deepEqual(items, ['a', 'b', 'c'])
   })
 })

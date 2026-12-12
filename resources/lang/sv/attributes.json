@@ -42,6 +42,13 @@
     "unitPlaceholder": "t.ex. g/m²",
     "isFilterable": "Filtrerbar",
     "isFilterableHint": "Visar attributet i katalogens filter.",
+    "isMultiple": "Flervalslista",
+    "isMultipleHint": "En produkt kan ha flera värden för det här attributet.",
+    "filterMode": "Filterläge",
+    "filterModeHint": "Hur två värden som kryssats i det här filtret kombineras.",
+    "isVariantAxis": "Variantaxel",
+    "isVariantAxisHint": "Erbjuds på varje variant av en produkt (färg, nyans, storlek).",
+    "listOnlyHint": "Endast för attribut av typen ”Lista med värden”.",
     "name": "Namn"
   },
   "types": {
@@ -50,9 +57,15 @@
     "boolean": "Ja / nej",
     "enum": "Värdelista"
   },
+  "filterModes": {
+    "any": "Något av de kryssade värdena (ELLER)",
+    "all": "Alla kryssade värden (OCH)"
+  },
   "form": {
     "identity": "Identifiering",
     "identityDescription": "Teknisk identifierare, typ och enhet för facetten.",
+    "filter": "Filter och varianter",
+    "filterDescription": "Hur attributet beter sig i katalogens filter och på en produkts varianter.",
     "content": "Innehåll på {language}",
     "otherLocale": "Annat språk att visa"
   },
@@ -69,6 +82,8 @@
     "add": "Lägg till",
     "delete": "Ta bort värdet",
     "confirmDelete": "Ta bort detta värde?",
+    "moveUp": "Flytta upp {name}",
+    "moveDown": "Flytta ned {name}",
     "productsCount": "{count, plural, one {# produkt} other {# produkter}}"
   },
   "flash": {
@@ -81,6 +96,7 @@
     },
     "valueCreated": "Värde tillagt.",
     "valueUpdated": "Värde uppdaterat.",
+    "valueMoved": "Värdenas ordning har uppdaterats.",
     "valueDeleted": "Värde borttaget.",
     "valueInUse": {
       "products": "Kan inte tas bort: produkter har detta värde.",

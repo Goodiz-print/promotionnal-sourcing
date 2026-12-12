@@ -12,6 +12,7 @@ const translations: Record<string, string> = {
   'categories.attributes.columns.type': 'Type',
   'categories.attributes.columns.required': 'Obligatoire',
   'categories.attributes.columns.filter': 'Filtre',
+  'categories.attributes.columns.defaultVisible': 'Affiché par défaut',
   'categories.attributes.columns.position': 'Position',
   'categories.attributes.columns.ranges': 'Plages',
   'categories.attributes.columns.actions': 'Actions',
@@ -24,6 +25,7 @@ const translations: Record<string, string> = {
   'categories.attributes.noRanges': 'Aucune plage',
   'categories.attributes.requiredFor': 'Obligatoire pour {name}',
   'categories.attributes.filterFor': 'Filtre pour {name}',
+  'categories.attributes.defaultVisibleFor': 'Affiché par défaut pour {name}',
   'categories.attributes.positionFor': 'Position de {name}',
   'categories.attributes.ranges.min': 'Minimum',
   'categories.attributes.ranges.max': 'Maximum',
@@ -164,6 +166,51 @@ describe('CategoryAttributesSection', () => {
       { isFilter: false },
       expect.objectContaining({ preserveScroll: true })
     )
+  })
+
+  it('affiche l’état « affiché par défaut » de chaque lien, sous sa colonne', () => {
+    const wrapper = mountSection([pivot(), numeric(), pivot({ id: 13, isDefaultVisible: false })])
+
+    const headers = wrapper.findAll('thead th').map((header) => header.text())
+    expect(headers).toEqual([
+      'Attribut',
+      'Type',
+      'Obligatoire',
+      'Filtre',
+      'Affiché par défaut',
+      'Position',
+      'Plages',
+      'Actions',
+    ])
+    const checked = (id: number) =>
+      (wrapper.find(`#attribute-${id}-default-visible`).element as HTMLInputElement).checked
+    expect(checked(11)).toBe(true)
+    expect(checked(13)).toBe(false)
+    expect(wrapper.find('label[for="attribute-11-default-visible"]').text()).toBe(
+      'Affiché par défaut pour Matière'
+    )
+  })
+
+  it('bascule « affiché par défaut » via un PATCH Inertia', async () => {
+    const wrapper = mountSection([pivot()])
+
+    await wrapper.find('#attribute-11-default-visible').setValue(false)
+
+    expect(routerPatch).toHaveBeenCalledWith(
+      '/fr/admin.categories.attributes.update/4/11',
+      { isDefaultVisible: false },
+      expect.objectContaining({ preserveScroll: true })
+    )
+  })
+
+  it('un lien du référentiel garde sa bascule « affiché par défaut » active', async () => {
+    const wrapper = mountSection([pivot({ managedBy: 'spec' })])
+
+    const checkbox = wrapper.find('#attribute-11-default-visible')
+    expect((checkbox.element as HTMLInputElement).disabled).toBe(false)
+    await checkbox.setValue(false)
+
+    expect(routerPatch).toHaveBeenCalledTimes(1)
   })
 
   it('modifie la position', async () => {

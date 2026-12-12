@@ -10,7 +10,7 @@ import type { CategoryAttributeEditType, CategoryAttributeOption } from '#shared
 
 /**
  * Attributs rattachés directement à une catégorie (pas ceux hérités) : bascules
- * obligatoire / filtre, position, plages des attributs numériques, retrait, et
+ * obligatoire / filtre / affiché par défaut, position, plages des attributs numériques, retrait, et
  * ajout d'un attribut pas encore associé.
  */
 const props = defineProps<{
@@ -49,6 +49,7 @@ const hasSpecLink = computed(() => props.attributes.some((link) => link.managedB
           <th scope="col">{{ t('categories.attributes.columns.type') }}</th>
           <th scope="col">{{ t('categories.attributes.columns.required') }}</th>
           <th scope="col">{{ t('categories.attributes.columns.filter') }}</th>
+          <th scope="col">{{ t('categories.attributes.columns.defaultVisible') }}</th>
           <th scope="col">{{ t('categories.attributes.columns.position') }}</th>
           <th scope="col">{{ t('categories.attributes.columns.ranges') }}</th>
           <th scope="col" class="text-right">

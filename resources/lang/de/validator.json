@@ -31,7 +31,8 @@
       "notSameAs": "{field} muss sich vom bisherigen Wert unterscheiden",
       "regex": "Das Format des Felds {field} ist ungültig",
       "accepted": "Sie müssen „{field}“ ankreuzen",
-      "url": "Das Feld {field} muss eine gültige URL sein"
+      "url": "Das Feld {field} muss eine gültige URL sein",
+      "listAttributeOnly": "Diese Einstellung gilt nur für Attribute vom Typ Werteliste"
     }
   }
 }

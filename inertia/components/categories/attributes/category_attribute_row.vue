@@ -13,7 +13,8 @@ import { formatRange } from '~/composables/use_category_attribute_ranges'
 import type { CategoryAttributeEditType } from '#shared/types/category'
 
 /**
- * Une ligne du tableau des attributs d'une catégorie. Les bascules et la position
+ * Une ligne du tableau des attributs d'une catégorie. Les bascules (obligatoire,
+ * filtre, affiché par défaut) et la position
  * enregistrent immédiatement (PATCH Inertia) ; l'éditeur de plages, réservé aux
  * attributs numériques, se déplie dans une seconde ligne.
  */
@@ -37,6 +38,7 @@ function pivotUrl() {
 function patch(data: {
   isRequiredForPublication?: boolean
   isFilter?: boolean
+  isDefaultVisible?: boolean
   position?: number
 }) {
   router.patch(pivotUrl(), data, { preserveScroll: true })
@@ -98,6 +100,17 @@ async function remove() {
       </BaseCheckbox>
     </td>
     <td>
+      <BaseCheckbox
+        :id="`attribute-${attribute.id}-default-visible`"
+        :model-value="attribute.isDefaultVisible"
+        @update:model-value="patch({ isDefaultVisible: $event })"
+      >
+        <span class="sr-only">
+          {{ t('categories.attributes.defaultVisibleFor', { name: displayName() }) }}
+        </span>
+      </BaseCheckbox>
+    </td>
+    <td>
       <input
         :id="`attribute-${attribute.id}-position`"
         type="number"
@@ -134,7 +147,7 @@ async function remove() {
     </td>
   </tr>
   <tr v-if="editingRanges && attribute.type === 'number'">
-    <td colspan="7" class="bg-sunken">
+    <td colspan="8" class="bg-sunken">
       <CategoryAttributeRangesEditor
         :category-id="categoryId"
         :attribute="attribute"

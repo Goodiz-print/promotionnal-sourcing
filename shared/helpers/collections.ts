@@ -36,3 +36,22 @@ export function pickDefined<T extends object, K extends keyof T>(
     keys.filter((key) => source[key] !== undefined).map((key) => [key, source[key]])
   ) as Partial<Pick<T, K>>
 }
+
+/**
+ * Copie de `items` où l'élément d'indice `index` a échangé sa place avec son
+ * voisin (`up` = le précédent, `down` = le suivant). `null` si l'indice est hors
+ * liste ou si l'élément est déjà en bout de liste dans ce sens.
+ */
+export function moveItem<T>(
+  items: readonly T[],
+  index: number,
+  direction: 'up' | 'down'
+): T[] | null {
+  const target = direction === 'up' ? index - 1 : index + 1
+  const isInside = (position: number) => position >= 0 && position < items.length
+  if (!isInside(index) || !isInside(target)) return null
+  return items.map((item, position) => {
+    if (position === index) return items[target]
+    return position === target ? items[index] : item
+  })
+}

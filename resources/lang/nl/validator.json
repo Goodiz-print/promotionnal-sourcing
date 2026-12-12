@@ -31,7 +31,8 @@
       "notSameAs": "Het nieuwe {field} moet verschillen van het oude",
       "regex": "Het formaat van het veld {field} is ongeldig",
       "accepted": "Je moet “{field}” aanvinken",
-      "url": "Het veld {field} moet een geldige URL zijn"
+      "url": "Het veld {field} moet een geldige URL zijn",
+      "listAttributeOnly": "Deze instelling geldt alleen voor attributen van het type lijst met waarden"
     }
   }
 }

@@ -64,6 +64,7 @@
       "type": "Type",
       "required": "Required",
       "filter": "Filter",
+      "defaultVisible": "Shown by default",
       "position": "Position",
       "ranges": "Ranges",
       "actions": "Actions"
@@ -84,6 +85,7 @@
     "noRanges": "No ranges",
     "requiredFor": "Required for {name}",
     "filterFor": "Filter for {name}",
+    "defaultVisibleFor": "Shown by default for {name}",
     "positionFor": "Position of {name}",
     "ranges": {
       "min": "Minimum",

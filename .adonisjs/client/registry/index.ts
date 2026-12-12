@@ -36,6 +36,12 @@ const routes = {
     tokens: [[0,"locale"]],
     types: placeholder as Registry['locale.update']['types'],
   },
+  'translations.show': {
+    methods: ["GET","HEAD"],
+    pattern: '/i18n/:lang/:version',
+    tokens: [[0,"i18n"],[1,"lang"],[1,"version"]],
+    types: placeholder as Registry['translations.show']['types'],
+  },
   'health.show': {
     methods: ["GET","HEAD"],
     pattern: '/health',
@@ -1595,6 +1601,12 @@ const routes = {
     pattern: '/:locale/admin/attributes/:id/values/:valueId',
     tokens: [[1,"locale"],[0,"admin"],[0,"attributes"],[1,"id"],[0,"values"],[1,"valueId"]],
     types: placeholder as Registry['admin.attribute_values.update']['types'],
+  },
+  'admin.attribute_values.move': {
+    methods: ["PATCH"],
+    pattern: '/:locale/admin/attributes/:id/values/:valueId/move',
+    tokens: [[1,"locale"],[0,"admin"],[0,"attributes"],[1,"id"],[0,"values"],[1,"valueId"],[0,"move"]],
+    types: placeholder as Registry['admin.attribute_values.move']['types'],
   },
   'admin.attribute_values.destroy': {
     methods: ["DELETE"],

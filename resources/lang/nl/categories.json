@@ -64,6 +64,7 @@
       "type": "Type",
       "required": "Verplicht",
       "filter": "Filter",
+      "defaultVisible": "Standaard zichtbaar",
       "position": "Positie",
       "ranges": "Bereiken",
       "actions": "Acties"
@@ -84,6 +85,7 @@
     "noRanges": "Geen bereiken",
     "requiredFor": "Verplicht voor {name}",
     "filterFor": "Filter voor {name}",
+    "defaultVisibleFor": "Standaard zichtbaar voor {name}",
     "positionFor": "Positie van {name}",
     "ranges": {
       "min": "Minimum",

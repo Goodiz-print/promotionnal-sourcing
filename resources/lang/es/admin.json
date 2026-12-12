@@ -525,6 +525,7 @@
       "attribute_value.created": "Valor de atributo creado",
       "attribute_value.updated": "Valor de atributo modificado",
       "attribute_value.deleted": "Valor de atributo eliminado",
+      "attribute_value.reordered": "Valores de atributo reordenados",
       "moderation.approved": "Elemento aprobado en moderación",
       "moderation.rejected": "Elemento rechazado en moderación",
       "agency_review.approved": "Alta de agencia aprobada",

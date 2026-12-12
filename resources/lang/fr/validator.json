@@ -31,7 +31,8 @@
       "notSameAs": "Le nouveau {field} doit être différent de l'ancien",
       "regex": "Le champ {field} n'a pas un format valide",
       "accepted": "Vous devez cocher « {field} »",
-      "url": "Le champ {field} doit être une URL valide"
+      "url": "Le champ {field} doit être une URL valide",
+      "listAttributeOnly": "Ce réglage est réservé aux attributs de type liste de valeurs"
     }
   }
 }

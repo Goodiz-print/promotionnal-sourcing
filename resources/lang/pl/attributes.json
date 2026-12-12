@@ -42,6 +42,13 @@
     "unitPlaceholder": "np. g/m²",
     "isFilterable": "Filtrowalny",
     "isFilterableHint": "Pokazuje atrybut w filtrach katalogu.",
+    "isMultiple": "Lista wielokrotna",
+    "isMultipleHint": "Produkt może mieć kilka wartości tego atrybutu.",
+    "filterMode": "Tryb filtra",
+    "filterModeHint": "Sposób łączenia dwóch wartości zaznaczonych w tym filtrze.",
+    "isVariantAxis": "Oś wariantu",
+    "isVariantAxisHint": "Dostępny w każdym wariancie produktu (kolor, odcień, rozmiar).",
+    "listOnlyHint": "Tylko dla atrybutów typu „Lista wartości”.",
     "name": "Nazwa"
   },
   "types": {
@@ -50,9 +57,15 @@
     "boolean": "Tak / nie",
     "enum": "Lista wartości"
   },
+  "filterModes": {
+    "any": "Dowolna z zaznaczonych wartości (LUB)",
+    "all": "Wszystkie zaznaczone wartości (I)"
+  },
   "form": {
     "identity": "Identyfikacja",
     "identityDescription": "Identyfikator techniczny, typ i jednostka fasety.",
+    "filter": "Filtr i warianty",
+    "filterDescription": "Zachowanie atrybutu w filtrach katalogu i w wariantach produktu.",
     "content": "Treść w języku: {language}",
     "otherLocale": "Inny język do wyświetlenia"
   },
@@ -69,6 +82,8 @@
     "add": "Dodaj",
     "delete": "Usuń wartość",
     "confirmDelete": "Usunąć tę wartość?",
+    "moveUp": "Przesuń {name} w górę",
+    "moveDown": "Przesuń {name} w dół",
     "productsCount": "{count, plural, one {# produkt} few {# produkty} many {# produktów} other {# produktu}}"
   },
   "flash": {
@@ -81,6 +96,7 @@
     },
     "valueCreated": "Wartość dodana.",
     "valueUpdated": "Wartość zaktualizowana.",
+    "valueMoved": "Zaktualizowano kolejność wartości.",
     "valueDeleted": "Wartość usunięta.",
     "valueInUse": {
       "products": "Nie można usunąć: produkty mają tę wartość.",

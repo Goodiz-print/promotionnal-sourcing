@@ -17,6 +17,9 @@ export interface ApiDefinition {
   locale: {
     update: typeof routes['locale.update']
   }
+  translations: {
+    show: typeof routes['translations.show']
+  }
   health: {
     show: typeof routes['health.show']
     details: typeof routes['health.details']
@@ -446,6 +449,7 @@ export interface ApiDefinition {
     attributeValues: {
       store: typeof routes['admin.attribute_values.store']
       update: typeof routes['admin.attribute_values.update']
+      move: typeof routes['admin.attribute_values.move']
       destroy: typeof routes['admin.attribute_values.destroy']
     }
     certifications: {

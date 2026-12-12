@@ -14,6 +14,7 @@ export const ADMIN_AUDIT_ACTIONS = [
   'attribute_value.created',
   'attribute_value.updated',
   'attribute_value.deleted',
+  'attribute_value.reordered',
   'certification.created',
   'certification.updated',
   'certification.deleted',

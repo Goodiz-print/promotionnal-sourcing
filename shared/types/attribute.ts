@@ -16,6 +16,10 @@ export type AttributeDataType = (typeof ATTRIBUTE_DATA_TYPES)[number]
 export const ATTRIBUTE_FILTER_MODES = ['any', 'all'] as const
 export type AttributeFilterMode = (typeof ATTRIBUTE_FILTER_MODES)[number]
 
+/** Sens de déplacement d'une valeur dans l'ordre d'affichage de son attribut. */
+export const ATTRIBUTE_VALUE_MOVE_DIRECTIONS = ['up', 'down'] as const
+export type AttributeValueMoveDirection = (typeof ATTRIBUTE_VALUE_MOVE_DIRECTIONS)[number]
+
 /**
  * Qui tient une ligne du référentiel (attribut, valeur, lien de catégorie) :
  * `spec` = le référentiel versionné, réécrit à chaque déploiement ; `admin` =
@@ -97,6 +101,10 @@ export interface CreateAttributeData {
   type: AttributeDataType
   unit?: string | null
   isFilterable?: boolean
+  /** Réservé aux listes (`type = enum`), comme `filterMode = all`. */
+  isMultiple?: boolean
+  filterMode?: AttributeFilterMode
+  isVariantAxis?: boolean
   sourceLocale: ContentLocale
   translations: Partial<Record<ContentLocale, { name: string }>>
 }
@@ -104,8 +112,19 @@ export interface CreateAttributeData {
 export interface UpdateAttributeData {
   unit?: string | null
   isFilterable?: boolean
+  isMultiple?: boolean
+  filterMode?: AttributeFilterMode
+  isVariantAxis?: boolean
   sourceLocale?: ContentLocale
   translations?: Partial<Record<ContentLocale, { name?: string }>>
+}
+
+/**
+ * Contexte du validateur de mise à jour : le type de l'attribut est figé, il
+ * n'est pas dans la saisie, mais « liste multiple » et le mode ET en dépendent.
+ */
+export interface AttributeValidationMeta {
+  attributeType: AttributeDataType
 }
 
 /**

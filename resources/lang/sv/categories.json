@@ -64,6 +64,7 @@
       "type": "Typ",
       "required": "Obligatoriskt",
       "filter": "Filter",
+      "defaultVisible": "Visas som standard",
       "position": "Position",
       "ranges": "Intervall",
       "actions": "Åtgärder"
@@ -84,6 +85,7 @@
     "noRanges": "Inga intervall",
     "requiredFor": "Obligatoriskt för {name}",
     "filterFor": "Filter för {name}",
+    "defaultVisibleFor": "Visas som standard för {name}",
     "positionFor": "Position för {name}",
     "ranges": {
       "min": "Minimum",

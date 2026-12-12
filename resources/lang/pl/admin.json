@@ -525,6 +525,7 @@
       "attribute_value.created": "Utworzono wartość atrybutu",
       "attribute_value.updated": "Zmieniono wartość atrybutu",
       "attribute_value.deleted": "Usunięto wartość atrybutu",
+      "attribute_value.reordered": "Zmieniono kolejność wartości atrybutu",
       "moderation.approved": "Zatwierdzono w moderacji",
       "moderation.rejected": "Odrzucono w moderacji",
       "agency_review.approved": "Rejestracja agencji zatwierdzona",

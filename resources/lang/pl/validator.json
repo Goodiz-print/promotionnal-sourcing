@@ -31,7 +31,8 @@
       "notSameAs": "Nowa wartość pola {field} musi różnić się od poprzedniej",
       "regex": "Pole {field} ma nieprawidłowy format",
       "accepted": "Musisz zaznaczyć „{field}”",
-      "url": "Pole {field} musi być prawidłowym adresem URL"
+      "url": "Pole {field} musi być prawidłowym adresem URL",
+      "listAttributeOnly": "To ustawienie dotyczy tylko atrybutów typu lista wartości"
     }
   }
 }

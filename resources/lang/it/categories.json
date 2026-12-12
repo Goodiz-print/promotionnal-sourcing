@@ -64,6 +64,7 @@
       "type": "Tipo",
       "required": "Obbligatorio",
       "filter": "Filtro",
+      "defaultVisible": "Visibile per impostazione predefinita",
       "position": "Posizione",
       "ranges": "Intervalli",
       "actions": "Azioni"
@@ -84,6 +85,7 @@
     "noRanges": "Nessun intervallo",
     "requiredFor": "Obbligatorio per {name}",
     "filterFor": "Filtro per {name}",
+    "defaultVisibleFor": "Visibile per impostazione predefinita per {name}",
     "positionFor": "Posizione di {name}",
     "ranges": {
       "min": "Minimo",

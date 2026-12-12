@@ -525,6 +525,7 @@
       "attribute_value.created": "Attribuutwaarde aangemaakt",
       "attribute_value.updated": "Attribuutwaarde gewijzigd",
       "attribute_value.deleted": "Attribuutwaarde verwijderd",
+      "attribute_value.reordered": "Attribuutwaarden opnieuw geordend",
       "moderation.approved": "Item goedgekeurd in moderatie",
       "moderation.rejected": "Item afgewezen in moderatie",
       "agency_review.approved": "Bureauaanmelding goedgekeurd",

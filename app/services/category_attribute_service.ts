@@ -11,6 +11,7 @@ import {
 } from '#exceptions/catalogue_errors'
 import type { AdminActionContext } from '#shared/types/admin_audit'
 import Category from '#models/category'
+import { pickDefined } from '#shared/helpers/collections'
 import { resolveTranslation } from '#shared/helpers/translations'
 import type { Locale } from '#shared/types/i18n'
 import type {
@@ -19,6 +20,17 @@ import type {
   UpdateCategoryAttributeData,
   UpdateCategoryAttributeRangesData,
 } from '#shared/types/category'
+
+/**
+ * Champs du pivot modifiables depuis le back-office. `managed_by` n'en fait pas
+ * partie : un lien du referentiel reste `spec` apres une modification.
+ */
+const PIVOT_SETTINGS = [
+  'isRequiredForPublication',
+  'isFilter',
+  'isDefaultVisible',
+  'position',
+] as const
 
 /**
  * Gestion des attributs associes aux categories (#165) : pivot
@@ -153,6 +165,7 @@ export default class CategoryAttributeService {
             attributeId: data.attributeId,
             isRequiredForPublication: data.isRequiredForPublication ?? false,
             isFilter,
+            isDefaultVisible: data.isDefaultVisible ?? true,
             position,
           },
           { client: trx }
@@ -199,7 +212,8 @@ export default class CategoryAttributeService {
   }
 
   /**
-   * Met a jour le pivot (is_required, is_filter, position).
+   * Met a jour le pivot (is_required, is_filter, is_default_visible, position).
+   * Seul ce qui est fourni est modifie.
    *
    * **Regle no-op** (docs/admin.md) : si rien ne change, aucune trace d'audit.
    */
@@ -211,43 +225,27 @@ export default class CategoryAttributeService {
     const snapshot = (source: CategoryAttribute) => ({
       isRequiredForPublication: source.isRequiredForPublication,
       isFilter: source.isFilter,
+      isDefaultVisible: source.isDefaultVisible,
       position: source.position,
     })
     const before = snapshot(pivot)
-
-    // Detecter les changements
-    const newIsRequired =
-      data.isRequiredForPublication !== undefined
-        ? data.isRequiredForPublication
-        : pivot.isRequiredForPublication
-    const newIsFilter = data.isFilter !== undefined ? data.isFilter : pivot.isFilter
-    const newPosition = data.position !== undefined ? data.position : pivot.position
-
-    const wouldChange =
-      before.isRequiredForPublication !== newIsRequired ||
-      before.isFilter !== newIsFilter ||
-      before.position !== newPosition
+    const after = { ...before, ...pickDefined(data, PIVOT_SETTINGS) }
 
     // Aucun changement : retour sans ecriture ni audit
+    const wouldChange = PIVOT_SETTINGS.some((key) => before[key] !== after[key])
     if (!wouldChange) {
       return { pivot, changed: false }
     }
 
     await db.transaction(async (trx) => {
-      pivot.useTransaction(trx)
-      if (data.isRequiredForPublication !== undefined) {
-        pivot.isRequiredForPublication = data.isRequiredForPublication
-      }
-      if (data.isFilter !== undefined) pivot.isFilter = data.isFilter
-      if (data.position !== undefined) pivot.position = data.position
-      await pivot.save()
+      await pivot.useTransaction(trx).merge(after).save()
 
       await this.audit.record(
         {
           action: 'category_attribute.updated',
           targetType: 'category_attribute',
           targetId: pivot.id,
-          changes: { before, after: snapshot(pivot) },
+          changes: { before, after },
         },
         { ...context, client: trx }
       )

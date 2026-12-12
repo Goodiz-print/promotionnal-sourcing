@@ -31,7 +31,8 @@
       "notSameAs": "Det nya värdet för {field} måste skilja sig från det gamla",
       "regex": "Fältet {field} har ett ogiltigt format",
       "accepted": "Du måste markera ”{field}”",
-      "url": "Fältet {field} måste vara en giltig URL"
+      "url": "Fältet {field} måste vara en giltig URL",
+      "listAttributeOnly": "Den här inställningen gäller endast attribut av typen lista med värden"
     }
   }
 }

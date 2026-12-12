@@ -42,6 +42,13 @@
     "unitPlaceholder": "es. g/m²",
     "isFilterable": "Filtrabile",
     "isFilterableHint": "Mostra l’attributo nei filtri del catalogo.",
+    "isMultiple": "Elenco multiplo",
+    "isMultipleHint": "Un prodotto può avere più valori di questo attributo.",
+    "filterMode": "Modalità di filtro",
+    "filterModeHint": "Come vengono combinati due valori selezionati in questo filtro.",
+    "isVariantAxis": "Asse di variante",
+    "isVariantAxisHint": "Proposto su ogni variante di un prodotto (colore, tonalità, taglia).",
+    "listOnlyHint": "Riservato agli attributi di tipo «Elenco di valori».",
     "name": "Nome"
   },
   "types": {
@@ -50,9 +57,15 @@
     "boolean": "Sì / no",
     "enum": "Elenco di valori"
   },
+  "filterModes": {
+    "any": "Uno dei valori selezionati (O)",
+    "all": "Tutti i valori selezionati (E)"
+  },
   "form": {
     "identity": "Identificazione",
     "identityDescription": "Identificativo tecnico, tipo e unità della faccetta.",
+    "filter": "Filtro e varianti",
+    "filterDescription": "Comportamento dell’attributo nei filtri del catalogo e nelle varianti di un prodotto.",
     "content": "Contenuto in {language}",
     "otherLocale": "Altra lingua da mostrare"
   },
@@ -69,6 +82,8 @@
     "add": "Aggiungi",
     "delete": "Elimina il valore",
     "confirmDelete": "Eliminare questo valore?",
+    "moveUp": "Sposta su {name}",
+    "moveDown": "Sposta giù {name}",
     "productsCount": "{count, plural, one {# prodotto} other {# prodotti}}"
   },
   "flash": {
@@ -81,6 +96,7 @@
     },
     "valueCreated": "Valore aggiunto.",
     "valueUpdated": "Valore aggiornato.",
+    "valueMoved": "Ordine dei valori aggiornato.",
     "valueDeleted": "Valore eliminato.",
     "valueInUse": {
       "products": "Impossibile eliminare: alcuni prodotti hanno questo valore.",

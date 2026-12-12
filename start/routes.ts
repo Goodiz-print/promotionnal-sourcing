@@ -849,6 +849,12 @@ router
                   ])
                   .as('admin.attribute_values.update')
                 router
+                  .patch('admin/attributes/:id/values/:valueId/move', [
+                    controllers.admin.AttributeValue,
+                    'move',
+                  ])
+                  .as('admin.attribute_values.move')
+                router
                   .delete('admin/attributes/:id/values/:valueId', [
                     controllers.admin.AttributeValue,
                     'destroy',
