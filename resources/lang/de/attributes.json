@@ -86,5 +86,10 @@
       "products": "Löschen nicht möglich: Produkte tragen diesen Wert.",
       "children": "Löschen nicht möglich: Farbtöne sind diesem Wert zugeordnet."
     }
+  },
+  "managedBy": {
+    "badge": "Vom Referenzkatalog verwaltet",
+    "hint": "Diese Zeile stammt aus dem versionierten Referenzkatalog: Sie wird bei jedem Deployment neu geschrieben.",
+    "warning": "Dieses Attribut wird vom Referenzkatalog verwaltet: Ihre Änderungen werden beim nächsten Deployment überschrieben."
   }
 }

@@ -1,0 +1,226 @@
+{
+  "source": {
+    "workbook": "Filtres_par_categorie.xlsx",
+    "sha256": "8af1f7ebe31e4aa49ac73deb142531d6e97373b056f9348ab4a83c7e8087198e",
+    "sheet": "Matières"
+  },
+  "rows": [
+    {
+      "row": 5,
+      "Matière canonique (liste fermée)": "Plastique (ABS, PP, PS, PET, PC)",
+      "Famille": "Plastique",
+      "Libellés fournisseurs à rattacher": "plastic, ABS, PP, polypropylene, PS, PET, PC, polycarbonate, AS, SAN, acrylique, PMMA",
+      "Statut": null
+    },
+    {
+      "row": 6,
+      "Matière canonique (liste fermée)": "Plastique recyclé (rPET, rABS, rPP)",
+      "Famille": "Plastique",
+      "Libellés fournisseurs à rattacher": "recycled plastic, RPET, rPET, rABS, rPP, ocean plastic, plastique recyclé",
+      "Statut": null
+    },
+    {
+      "row": 7,
+      "Matière canonique (liste fermée)": "Bioplastique / fibres végétales (PLA, paille de blé, fibre de bambou)",
+      "Famille": "Plastique",
+      "Libellés fournisseurs à rattacher": "PLA, wheat straw, paille de blé, bamboo fibre, bio-based, biodegradable, coffee grounds",
+      "Statut": null
+    },
+    {
+      "row": 8,
+      "Matière canonique (liste fermée)": "Silicone",
+      "Famille": "Plastique",
+      "Libellés fournisseurs à rattacher": "silicone, silicon",
+      "Statut": null
+    },
+    {
+      "row": 9,
+      "Matière canonique (liste fermée)": "Tritan",
+      "Famille": "Plastique",
+      "Libellés fournisseurs à rattacher": "tritan, eastman tritan",
+      "Statut": null
+    },
+    {
+      "row": 10,
+      "Matière canonique (liste fermée)": "Aluminium",
+      "Famille": "Métal",
+      "Libellés fournisseurs à rattacher": "aluminium, aluminum, alu",
+      "Statut": null
+    },
+    {
+      "row": 11,
+      "Matière canonique (liste fermée)": "Acier inoxydable",
+      "Famille": "Métal",
+      "Libellés fournisseurs à rattacher": "stainless steel, inox, acier inoxydable, 304, 18/8, 316",
+      "Statut": null
+    },
+    {
+      "row": 12,
+      "Matière canonique (liste fermée)": "Métal (zinc, fer, laiton, acier)",
+      "Famille": "Métal",
+      "Libellés fournisseurs à rattacher": "metal, zinc alloy, iron, brass, laiton, steel, acier, nickel",
+      "Statut": null
+    },
+    {
+      "row": 13,
+      "Matière canonique (liste fermée)": "Bois",
+      "Famille": "Naturel",
+      "Libellés fournisseurs à rattacher": "wood, bois, hêtre, beech, pin, pine, acacia, chêne, oak, erable, maple",
+      "Statut": null
+    },
+    {
+      "row": 14,
+      "Matière canonique (liste fermée)": "Bambou",
+      "Famille": "Naturel",
+      "Libellés fournisseurs à rattacher": "bamboo, bambou",
+      "Statut": null
+    },
+    {
+      "row": 15,
+      "Matière canonique (liste fermée)": "Liège",
+      "Famille": "Naturel",
+      "Libellés fournisseurs à rattacher": "cork, liège",
+      "Statut": null
+    },
+    {
+      "row": 16,
+      "Matière canonique (liste fermée)": "Papier / Carton",
+      "Famille": "Naturel",
+      "Libellés fournisseurs à rattacher": "paper, papier, cardboard, carton, kraft, recycled paper",
+      "Statut": null
+    },
+    {
+      "row": 17,
+      "Matière canonique (liste fermée)": "Coton",
+      "Famille": "Textile",
+      "Libellés fournisseurs à rattacher": "cotton, coton, baumwolle, cotone, algodón",
+      "Statut": null
+    },
+    {
+      "row": 18,
+      "Matière canonique (liste fermée)": "Coton biologique",
+      "Famille": "Textile",
+      "Libellés fournisseurs à rattacher": "organic cotton, coton bio, GOTS cotton",
+      "Statut": null
+    },
+    {
+      "row": 19,
+      "Matière canonique (liste fermée)": "Coton recyclé",
+      "Famille": "Textile",
+      "Libellés fournisseurs à rattacher": "recycled cotton, coton recyclé",
+      "Statut": null
+    },
+    {
+      "row": 20,
+      "Matière canonique (liste fermée)": "Polyester",
+      "Famille": "Textile",
+      "Libellés fournisseurs à rattacher": "polyester, poly, 600D, 210D, pongee, pongée",
+      "Statut": null
+    },
+    {
+      "row": 21,
+      "Matière canonique (liste fermée)": "Polyester recyclé (RPET)",
+      "Famille": "Textile",
+      "Libellés fournisseurs à rattacher": "RPET, recycled polyester, polyester recyclé",
+      "Statut": null
+    },
+    {
+      "row": 22,
+      "Matière canonique (liste fermée)": "Nylon",
+      "Famille": "Textile",
+      "Libellés fournisseurs à rattacher": "nylon, polyamide, PA",
+      "Statut": null
+    },
+    {
+      "row": 23,
+      "Matière canonique (liste fermée)": "Jute",
+      "Famille": "Textile",
+      "Libellés fournisseurs à rattacher": "jute, toile de jute, burlap",
+      "Statut": null
+    },
+    {
+      "row": 24,
+      "Matière canonique (liste fermée)": "Toile / Canvas",
+      "Famille": "Textile",
+      "Libellés fournisseurs à rattacher": "canvas, toile, canvas cotton",
+      "Statut": null
+    },
+    {
+      "row": 25,
+      "Matière canonique (liste fermée)": "Non-tissé",
+      "Famille": "Textile",
+      "Libellés fournisseurs à rattacher": "non-woven, non tissé, TNT, PP non-woven",
+      "Statut": null
+    },
+    {
+      "row": 26,
+      "Matière canonique (liste fermée)": "Feutre",
+      "Famille": "Textile",
+      "Libellés fournisseurs à rattacher": "felt, feutre, RPET felt",
+      "Statut": null
+    },
+    {
+      "row": 27,
+      "Matière canonique (liste fermée)": "Laine / Acrylique",
+      "Famille": "Textile",
+      "Libellés fournisseurs à rattacher": "wool, laine, acrylic, acrylique, merino",
+      "Statut": null
+    },
+    {
+      "row": 28,
+      "Matière canonique (liste fermée)": "Néoprène",
+      "Famille": "Textile",
+      "Libellés fournisseurs à rattacher": "neoprene, néoprène",
+      "Statut": null
+    },
+    {
+      "row": 29,
+      "Matière canonique (liste fermée)": "Microfibre",
+      "Famille": "Textile",
+      "Libellés fournisseurs à rattacher": "microfibre, microfiber",
+      "Statut": null
+    },
+    {
+      "row": 30,
+      "Matière canonique (liste fermée)": "Cuir",
+      "Famille": "Cuir",
+      "Libellés fournisseurs à rattacher": "leather, cuir, genuine leather, cuir véritable",
+      "Statut": null
+    },
+    {
+      "row": 31,
+      "Matière canonique (liste fermée)": "Similicuir / PU",
+      "Famille": "Cuir",
+      "Libellés fournisseurs à rattacher": "PU, polyurethane, faux leather, similicuir, vegan leather, PU leather",
+      "Statut": null
+    },
+    {
+      "row": 32,
+      "Matière canonique (liste fermée)": "Verre",
+      "Famille": "Minéral",
+      "Libellés fournisseurs à rattacher": "glass, verre, borosilicate, glas, vetro, vidrio",
+      "Statut": null
+    },
+    {
+      "row": 33,
+      "Matière canonique (liste fermée)": "Céramique / Porcelaine",
+      "Famille": "Minéral",
+      "Libellés fournisseurs à rattacher": "ceramic, céramique, porcelain, porcelaine, stoneware, grès, bone china",
+      "Statut": null
+    },
+    {
+      "row": 34,
+      "Matière canonique (liste fermée)": "Pierre / Ardoise / Marbre",
+      "Famille": "Minéral",
+      "Libellés fournisseurs à rattacher": "stone, slate, ardoise, marble, marbre",
+      "Statut": null
+    },
+    {
+      "row": 35,
+      "Matière canonique (liste fermée)": "Composite / Multi-matières",
+      "Famille": "Autre",
+      "Libellés fournisseurs à rattacher": "mixed, multi-material, composite",
+      "Statut": null
+    }
+  ]
+}

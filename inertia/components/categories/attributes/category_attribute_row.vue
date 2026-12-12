@@ -5,6 +5,7 @@ import { SlidersHorizontal, Trash2 } from 'lucide-vue-next'
 import { useI18n } from '~/i18n'
 import { useConfirm } from '~/composables/use_confirm'
 import { urlFor } from '~/client'
+import ManagedByBadge from '~/components/admin/managed_by_badge.vue'
 import BaseCheckbox from '~/components/base/base_checkbox.vue'
 import BaseIconButton from '~/components/base/base_icon_button.vue'
 import CategoryAttributeRangesEditor from '~/components/categories/attributes/category_attribute_ranges_editor.vue'
@@ -71,6 +72,7 @@ async function remove() {
     <td class="font-semibold text-text-primary">
       {{ displayName() }}
       <span v-if="attribute.unit" class="font-normal text-text-muted">({{ attribute.unit }})</span>
+      <ManagedByBadge :managed-by="attribute.managedBy" class="ml-2" />
     </td>
     <td>{{ t(`attributes.types.${attribute.type}`) }}</td>
     <td>

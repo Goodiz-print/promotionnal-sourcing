@@ -47,9 +47,8 @@ const SOURCES: readonly SynonymSource[] = [
  * l'entité dans toutes les langues. « gourde » trouve ainsi « bouteille
  * isotherme » par mots-clés, sans dépendre du modèle sémantique.
  *
- * N'importe **aucun modèle Lucid** (requêtes `db` brutes), comme
- * `FilterableFacetsService` : le pilote Meilisearch l'injecte pour appliquer les
- * réglages de l'index.
+ * N'importe **aucun modèle Lucid** (requêtes `db` brutes) : le pilote
+ * Meilisearch l'injecte pour appliquer les réglages de l'index.
  */
 export default class SearchSynonymService {
   /** Groupes de termes équivalents, un par entité qui déclare des synonymes. */

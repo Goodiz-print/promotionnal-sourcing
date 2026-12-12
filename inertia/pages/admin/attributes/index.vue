@@ -6,6 +6,7 @@ import { ListFilter, Plus, Trash2 } from 'lucide-vue-next'
 import { useI18n } from '~/i18n'
 import { useConfirm } from '~/composables/use_confirm'
 import { urlFor } from '~/client'
+import ManagedByBadge from '~/components/admin/managed_by_badge.vue'
 import BaseBadge from '~/components/base/base_badge.vue'
 import BaseEmptyState from '~/components/base/base_empty_state.vue'
 import BaseIconButton from '~/components/base/base_icon_button.vue'
@@ -89,6 +90,7 @@ async function destroy(attribute: AttributeAdminType) {
           >
             {{ attribute.name ?? attribute.slug }}
           </Link>
+          <ManagedByBadge :managed-by="attribute.managedBy" class="ml-2" />
         </td>
         <td class="text-text-secondary">{{ attribute.slug }}</td>
         <td>

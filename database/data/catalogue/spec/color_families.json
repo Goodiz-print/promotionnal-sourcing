@@ -1,0 +1,107 @@
+{
+  "source": {
+    "workbook": "Filtres_par_categorie.xlsx",
+    "sha256": "8af1f7ebe31e4aa49ac73deb142531d6e97373b056f9348ab4a83c7e8087198e",
+    "sheet": "Couleurs N1"
+  },
+  "rows": [
+    {
+      "row": 5,
+      "Famille (niveau 1)": "Noir",
+      "Hex indicatif": "#000000",
+      "Équivalent color_group Midocean (EN, à vérifier)": "Black",
+      "Statut (Validé / À revoir)": null
+    },
+    {
+      "row": 6,
+      "Famille (niveau 1)": "Blanc",
+      "Hex indicatif": "#FFFFFF",
+      "Équivalent color_group Midocean (EN, à vérifier)": "White",
+      "Statut (Validé / À revoir)": null
+    },
+    {
+      "row": 7,
+      "Famille (niveau 1)": "Gris",
+      "Hex indicatif": "#8C8C8C",
+      "Équivalent color_group Midocean (EN, à vérifier)": "Grey",
+      "Statut (Validé / À revoir)": null
+    },
+    {
+      "row": 8,
+      "Famille (niveau 1)": "Bleu",
+      "Hex indicatif": "#1F5FBF",
+      "Équivalent color_group Midocean (EN, à vérifier)": "Blue",
+      "Statut (Validé / À revoir)": null
+    },
+    {
+      "row": 9,
+      "Famille (niveau 1)": "Vert",
+      "Hex indicatif": "#2E8B57",
+      "Équivalent color_group Midocean (EN, à vérifier)": "Green",
+      "Statut (Validé / À revoir)": null
+    },
+    {
+      "row": 10,
+      "Famille (niveau 1)": "Rouge",
+      "Hex indicatif": "#D62828",
+      "Équivalent color_group Midocean (EN, à vérifier)": "Red",
+      "Statut (Validé / À revoir)": null
+    },
+    {
+      "row": 11,
+      "Famille (niveau 1)": "Rose",
+      "Hex indicatif": "#E75480",
+      "Équivalent color_group Midocean (EN, à vérifier)": "Pink",
+      "Statut (Validé / À revoir)": null
+    },
+    {
+      "row": 12,
+      "Famille (niveau 1)": "Violet",
+      "Hex indicatif": "#6A3FA0",
+      "Équivalent color_group Midocean (EN, à vérifier)": "Purple",
+      "Statut (Validé / À revoir)": null
+    },
+    {
+      "row": 13,
+      "Famille (niveau 1)": "Jaune",
+      "Hex indicatif": "#F2C230",
+      "Équivalent color_group Midocean (EN, à vérifier)": "Yellow",
+      "Statut (Validé / À revoir)": null
+    },
+    {
+      "row": 14,
+      "Famille (niveau 1)": "Orange",
+      "Hex indicatif": "#F28C28",
+      "Équivalent color_group Midocean (EN, à vérifier)": "Orange",
+      "Statut (Validé / À revoir)": null
+    },
+    {
+      "row": 15,
+      "Famille (niveau 1)": "Marron",
+      "Hex indicatif": "#7B4B2A",
+      "Équivalent color_group Midocean (EN, à vérifier)": "Brown",
+      "Statut (Validé / À revoir)": null
+    },
+    {
+      "row": 16,
+      "Famille (niveau 1)": "Beige / Naturel",
+      "Hex indicatif": "#D9C8A9",
+      "Équivalent color_group Midocean (EN, à vérifier)": "Beige",
+      "Statut (Validé / À revoir)": null
+    },
+    {
+      "row": 17,
+      "Famille (niveau 1)": "Métal (argent / or / inox)",
+      "Hex indicatif": "#B8B8B8",
+      "Équivalent color_group Midocean (EN, à vérifier)": "Silver / Gold",
+      "Statut (Validé / À revoir)": null
+    },
+    {
+      "row": 18,
+      "Famille (niveau 1)": "Transparent / Multicolore",
+      "Hex indicatif": "#DDDDDD",
+      "Équivalent color_group Midocean (EN, à vérifier)": "Transparent / Multicolour",
+      "Statut (Validé / À revoir)": null
+    }
+  ]
+}

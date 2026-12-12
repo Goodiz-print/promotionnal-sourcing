@@ -26,7 +26,9 @@ function platformAdmin(): Promise<User> {
 }
 
 /**
- * Cree un espion pour SearchSyncService qui enregistre les appels.
+ * Cree un espion pour SearchSyncService qui enregistre les appels : aucun
+ * changement de pivot ne doit rafraichir les reglages de l'index, le motif
+ * `attributes.*` rendant deja tout attribut filtrable.
  */
 function createSearchSyncSpy() {
   const calls = {
@@ -76,7 +78,10 @@ test.group('Administration des attributs de categorie - ACL', (group) => {
 test.group('Administration des attributs de categorie - CRUD', (group) => {
   useDatabase(group, { seed: 'full' })
 
-  test("ajout d'un attribut filtrable declenche queueSettings", async ({ client, assert }) => {
+  test("ajout d'un attribut filtrable ne declenche pas queueSettings", async ({
+    client,
+    assert,
+  }) => {
     const admin = await platformAdmin()
     const category = await Category.firstOrFail()
     // Trouver un attribut non encore lie a cette categorie
@@ -104,7 +109,7 @@ test.group('Administration des attributs de categorie - CRUD', (group) => {
         .where('attributeId', attribute.id)
         .firstOrFail()
       assert.isTrue(pivot.isFilter)
-      assert.equal(calls.queueSettings, 1, 'queueSettings doit etre appele pour isFilter=true')
+      assert.equal(calls.queueSettings, 0, 'le motif attributes.* couvre deja le nouvel attribut')
     } finally {
       app.container.restore(SearchSyncService)
     }
@@ -181,7 +186,7 @@ test.group('Administration des attributs de categorie - CRUD', (group) => {
     assert.lengthOf(pivots, 1)
   })
 
-  test('mise a jour de isFilter declenche queueSettings', async ({ client, assert }) => {
+  test('mise a jour de isFilter ne declenche pas queueSettings', async ({ client, assert }) => {
     const admin = await platformAdmin()
     const category = await Category.firstOrFail()
     const attribute = await Attribute.firstOrFail()
@@ -208,7 +213,7 @@ test.group('Administration des attributs de categorie - CRUD', (group) => {
       response.assertStatus(302)
       await pivot.refresh()
       assert.isTrue(pivot.isFilter)
-      assert.equal(calls.queueSettings, 1, 'queueSettings doit etre appele quand isFilter change')
+      assert.equal(calls.queueSettings, 0, 'isFilter ne change plus les reglages de l index')
     } finally {
       app.container.restore(SearchSyncService)
       await pivot.delete()
@@ -256,7 +261,10 @@ test.group('Administration des attributs de categorie - CRUD', (group) => {
     }
   })
 
-  test("suppression d'un pivot filtrable declenche queueSettings", async ({ client, assert }) => {
+  test("suppression d'un pivot filtrable ne declenche pas queueSettings", async ({
+    client,
+    assert,
+  }) => {
     const admin = await platformAdmin()
     const category = await Category.firstOrFail()
     const attribute = await Attribute.firstOrFail()
@@ -282,7 +290,7 @@ test.group('Administration des attributs de categorie - CRUD', (group) => {
 
       response.assertStatus(302)
       assert.isNull(await CategoryAttribute.find(pivotId))
-      assert.equal(calls.queueSettings, 1, 'queueSettings doit etre appele pour un pivot filtrable')
+      assert.equal(calls.queueSettings, 0, 'retirer un pivot ne change pas les reglages')
     } finally {
       app.container.restore(SearchSyncService)
     }

@@ -51,10 +51,12 @@ export default abstract class SearchEngine {
   abstract replaceAll(batches: AsyncIterable<ProductSearchDocument[]>): Promise<number>
 
   /**
-   * Réapplique les réglages de l'index courant (attributs filtrables, etc.)
-   * sans reconstruire les documents. Utile quand `is_filter` d'un attribut
-   * change : la liste des facettes aplaties (`attributes.<slug>`) doit être
-   * mise à jour dans les réglages. No-op si l'index n'existe pas encore.
+   * Réapplique les réglages de l'index courant (attributs filtrables,
+   * synonymes, embedders) sans reconstruire les documents, et attend la fin de
+   * la tâche du moteur. Utile quand un synonyme du référentiel change, et à
+   * chaque déploiement (`node ace search:sync-settings`). Les facettes aplaties
+   * (`attributes.<slug>`) n'en dépendent pas : un motif les rend toutes
+   * filtrables. No-op si l'index n'existe pas encore.
    */
   abstract refreshSettings(): Promise<void>
   /**

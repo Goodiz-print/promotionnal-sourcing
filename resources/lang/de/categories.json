@@ -92,7 +92,8 @@
       "remove": "Wertebereich löschen",
       "save": "Wertebereiche speichern",
       "hint": "Lassen Sie eine Grenze leer, um einen offenen Wertebereich zu definieren (z. B. unter 400)."
-    }
+    },
+    "managedWarning": "Einige zugeordnete Attribute werden vom Referenzkatalog verwaltet: Ihre Änderungen an diesen Zuordnungen werden beim nächsten Deployment überschrieben."
   },
   "back": "Zurück zu den Kategorien",
   "form": {

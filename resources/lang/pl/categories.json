@@ -92,7 +92,8 @@
       "remove": "Usuń zakres",
       "save": "Zapisz zakresy",
       "hint": "Pozostaw granicę pustą, aby utworzyć zakres otwarty (na przykład poniżej 400)."
-    }
+    },
+    "managedWarning": "Niektóre powiązane atrybuty są zarządzane przez dane referencyjne: Twoje zmiany w tych powiązaniach zostaną nadpisane przy następnym wdrożeniu."
   },
   "back": "Powrót do kategorii",
   "form": {

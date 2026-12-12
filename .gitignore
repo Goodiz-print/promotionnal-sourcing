@@ -45,3 +45,6 @@ yarn-error.log
 
 # Platform specific
 .DS_Store
+
+# Caches Python (scripts/catalogue)
+__pycache__/

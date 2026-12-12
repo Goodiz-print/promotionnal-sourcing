@@ -1,0 +1,217 @@
+{
+  "source": {
+    "workbook": "Filtres_par_categorie.xlsx",
+    "sha256": "8af1f7ebe31e4aa49ac73deb142531d6e97373b056f9348ab4a83c7e8087198e",
+    "sheet": "Couleurs N2"
+  },
+  "rows": [
+    {
+      "row": 5,
+      "Nuance (niveau 2)": "Noir",
+      "Famille (niveau 1)": "Noir",
+      "Hex indicatif": "#000000",
+      "Libellés fournisseurs à rattacher (exemples, toutes langues)": "black, noir, schwarz, nero, negro, jet black",
+      "Statut": null
+    },
+    {
+      "row": 6,
+      "Nuance (niveau 2)": "Blanc",
+      "Famille (niveau 1)": "Blanc",
+      "Hex indicatif": "#FFFFFF",
+      "Libellés fournisseurs à rattacher (exemples, toutes langues)": "white, blanc, weiss, bianco, blanco, off-white, écru",
+      "Statut": null
+    },
+    {
+      "row": 7,
+      "Nuance (niveau 2)": "Gris clair",
+      "Famille (niveau 1)": "Gris",
+      "Hex indicatif": "#C8C8C8",
+      "Libellés fournisseurs à rattacher (exemples, toutes langues)": "light grey, gris clair, silver grey, heather grey, gris chiné",
+      "Statut": null
+    },
+    {
+      "row": 8,
+      "Nuance (niveau 2)": "Gris foncé / Anthracite",
+      "Famille (niveau 1)": "Gris",
+      "Hex indicatif": "#4A4A4A",
+      "Libellés fournisseurs à rattacher (exemples, toutes langues)": "dark grey, anthracite, charcoal, graphite, titanium",
+      "Statut": null
+    },
+    {
+      "row": 9,
+      "Nuance (niveau 2)": "Bleu marine",
+      "Famille (niveau 1)": "Bleu",
+      "Hex indicatif": "#1B2A49",
+      "Libellés fournisseurs à rattacher (exemples, toutes langues)": "navy, marine, dark blue, midnight blue",
+      "Statut": null
+    },
+    {
+      "row": 10,
+      "Nuance (niveau 2)": "Bleu royal",
+      "Famille (niveau 1)": "Bleu",
+      "Hex indicatif": "#1F4FBF",
+      "Libellés fournisseurs à rattacher (exemples, toutes langues)": "royal blue, bleu roi, cobalt, blue",
+      "Statut": null
+    },
+    {
+      "row": 11,
+      "Nuance (niveau 2)": "Bleu ciel",
+      "Famille (niveau 1)": "Bleu",
+      "Hex indicatif": "#7FB6E6",
+      "Libellés fournisseurs à rattacher (exemples, toutes langues)": "light blue, sky blue, bleu ciel, bleu clair, pastel blue",
+      "Statut": null
+    },
+    {
+      "row": 12,
+      "Nuance (niveau 2)": "Turquoise",
+      "Famille (niveau 1)": "Bleu",
+      "Hex indicatif": "#30B5B0",
+      "Libellés fournisseurs à rattacher (exemples, toutes langues)": "turquoise, aqua, teal, bleu pétrole, petrol",
+      "Statut": null
+    },
+    {
+      "row": 13,
+      "Nuance (niveau 2)": "Vert foncé",
+      "Famille (niveau 1)": "Vert",
+      "Hex indicatif": "#1E5631",
+      "Libellés fournisseurs à rattacher (exemples, toutes langues)": "dark green, bottle green, forest green, vert bouteille, vert sapin",
+      "Statut": null
+    },
+    {
+      "row": 14,
+      "Nuance (niveau 2)": "Vert",
+      "Famille (niveau 1)": "Vert",
+      "Hex indicatif": "#2E8B57",
+      "Libellés fournisseurs à rattacher (exemples, toutes langues)": "green, vert, kelly green, grass green",
+      "Statut": null
+    },
+    {
+      "row": 15,
+      "Nuance (niveau 2)": "Vert clair / Lime",
+      "Famille (niveau 1)": "Vert",
+      "Hex indicatif": "#9ACD32",
+      "Libellés fournisseurs à rattacher (exemples, toutes langues)": "lime, light green, apple green, vert pomme, vert anis, mint",
+      "Statut": null
+    },
+    {
+      "row": 16,
+      "Nuance (niveau 2)": "Rouge",
+      "Famille (niveau 1)": "Rouge",
+      "Hex indicatif": "#D62828",
+      "Libellés fournisseurs à rattacher (exemples, toutes langues)": "red, rouge, rot, rosso, rojo",
+      "Statut": null
+    },
+    {
+      "row": 17,
+      "Nuance (niveau 2)": "Bordeaux",
+      "Famille (niveau 1)": "Rouge",
+      "Hex indicatif": "#6E1423",
+      "Libellés fournisseurs à rattacher (exemples, toutes langues)": "burgundy, bordeaux, wine, maroon, dark red",
+      "Statut": null
+    },
+    {
+      "row": 18,
+      "Nuance (niveau 2)": "Rose",
+      "Famille (niveau 1)": "Rose",
+      "Hex indicatif": "#F4A6C1",
+      "Libellés fournisseurs à rattacher (exemples, toutes langues)": "pink, rose, light pink, pastel pink",
+      "Statut": null
+    },
+    {
+      "row": 19,
+      "Nuance (niveau 2)": "Fuchsia",
+      "Famille (niveau 1)": "Rose",
+      "Hex indicatif": "#E0218A",
+      "Libellés fournisseurs à rattacher (exemples, toutes langues)": "fuchsia, magenta, hot pink, pink neon",
+      "Statut": null
+    },
+    {
+      "row": 20,
+      "Nuance (niveau 2)": "Violet",
+      "Famille (niveau 1)": "Violet",
+      "Hex indicatif": "#6A3FA0",
+      "Libellés fournisseurs à rattacher (exemples, toutes langues)": "purple, violet, lilac, lavender, mauve",
+      "Statut": null
+    },
+    {
+      "row": 21,
+      "Nuance (niveau 2)": "Jaune",
+      "Famille (niveau 1)": "Jaune",
+      "Hex indicatif": "#F2C230",
+      "Libellés fournisseurs à rattacher (exemples, toutes langues)": "yellow, jaune, gelb, giallo, amarillo, neon yellow",
+      "Statut": null
+    },
+    {
+      "row": 22,
+      "Nuance (niveau 2)": "Orange",
+      "Famille (niveau 1)": "Orange",
+      "Hex indicatif": "#F28C28",
+      "Libellés fournisseurs à rattacher (exemples, toutes langues)": "orange, neon orange, corail, coral",
+      "Statut": null
+    },
+    {
+      "row": 23,
+      "Nuance (niveau 2)": "Marron",
+      "Famille (niveau 1)": "Marron",
+      "Hex indicatif": "#7B4B2A",
+      "Libellés fournisseurs à rattacher (exemples, toutes langues)": "brown, marron, braun, chocolate, tan, cognac",
+      "Statut": null
+    },
+    {
+      "row": 24,
+      "Nuance (niveau 2)": "Beige / Sable",
+      "Famille (niveau 1)": "Beige / Naturel",
+      "Hex indicatif": "#D9C8A9",
+      "Libellés fournisseurs à rattacher (exemples, toutes langues)": "beige, sand, sable, cream, crème, ivory",
+      "Statut": null
+    },
+    {
+      "row": 25,
+      "Nuance (niveau 2)": "Kaki",
+      "Famille (niveau 1)": "Vert",
+      "Hex indicatif": "#7A7A3A",
+      "Libellés fournisseurs à rattacher (exemples, toutes langues)": "khaki, kaki, olive, army green, military",
+      "Statut": null
+    },
+    {
+      "row": 26,
+      "Nuance (niveau 2)": "Naturel / Bois",
+      "Famille (niveau 1)": "Beige / Naturel",
+      "Hex indicatif": "#C9A86A",
+      "Libellés fournisseurs à rattacher (exemples, toutes langues)": "natural, naturel, wood, bois, bambou, bamboo, kraft, jute, cork, liège",
+      "Statut": null
+    },
+    {
+      "row": 27,
+      "Nuance (niveau 2)": "Argenté / Inox",
+      "Famille (niveau 1)": "Métal (argent / or / inox)",
+      "Hex indicatif": "#C0C0C0",
+      "Libellés fournisseurs à rattacher (exemples, toutes langues)": "silver, argent, matt silver, stainless, inox, chrome, aluminium",
+      "Statut": null
+    },
+    {
+      "row": 28,
+      "Nuance (niveau 2)": "Doré",
+      "Famille (niveau 1)": "Métal (argent / or / inox)",
+      "Hex indicatif": "#D4AF37",
+      "Libellés fournisseurs à rattacher (exemples, toutes langues)": "gold, or, doré, champagne, rose gold, copper, cuivre",
+      "Statut": null
+    },
+    {
+      "row": 29,
+      "Nuance (niveau 2)": "Transparent",
+      "Famille (niveau 1)": "Transparent / Multicolore",
+      "Hex indicatif": "#EEEEEE",
+      "Libellés fournisseurs à rattacher (exemples, toutes langues)": "transparent, clear, frosted, givré, translucent",
+      "Statut": null
+    },
+    {
+      "row": 30,
+      "Nuance (niveau 2)": "Multicolore",
+      "Famille (niveau 1)": "Transparent / Multicolore",
+      "Hex indicatif": "#CCCCCC",
+      "Libellés fournisseurs à rattacher (exemples, toutes langues)": "multicolour, multicolore, assorted, assortis, rainbow, mixed",
+      "Statut": null
+    }
+  ]
+}

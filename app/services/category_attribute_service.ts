@@ -4,7 +4,6 @@ import CategoryAttribute from '#models/category_attribute'
 import CategoryAttributeRange from '#models/category_attribute_range'
 import Attribute from '#models/attribute'
 import AdminAuditService from '#services/admin_audit_service'
-import SearchSyncService from '#services/search_sync_service'
 import {
   AttributeNotFoundException,
   CategoryAttributeAlreadyExistsException,
@@ -28,18 +27,13 @@ import type {
  * Un attribut peut etre rattache a n'importe quel niveau de la taxonomie.
  * `CatalogueFacetsService` resout l'ensemble en remontant la chaine d'ancetres.
  *
- * **Effets de bord** : modifier `is_filter` d'un pivot declenche un
- * rafraichissement des reglages de l'index Meilisearch (liste des
- * `attributes.<slug>` filtrables) via `SearchSyncService.queueSettings()`.
- * Les documents de l'index ne changent pas (ils contiennent deja toutes les
- * valeurs d'attributs) ; seuls les reglages sont mis a jour.
+ * **Aucun effet sur l'index de recherche** : modifier `is_filter` d'un pivot ne
+ * touche ni les documents (ils portent deja toutes les valeurs d'attributs) ni
+ * les reglages (le motif `attributes.*` rend tout attribut filtrable).
  */
 @inject()
 export default class CategoryAttributeService {
-  constructor(
-    private audit: AdminAuditService,
-    private searchSync: SearchSyncService
-  ) {}
+  constructor(private audit: AdminAuditService) {}
 
   /**
    * Attributs rattaches directement a cette categorie (pas les herites),
@@ -113,7 +107,6 @@ export default class CategoryAttributeService {
 
   /**
    * Ajoute un attribut a une categorie. Refuse si l'attribut est deja associe.
-   * Declenche un rafraichissement des reglages si `isFilter` est `true`.
    *
    * La verification d'unicite et l'insertion sont faites dans la meme transaction
    * avec verrou sur la categorie pour eviter les courses (deux requetes simultanees).
@@ -180,11 +173,6 @@ export default class CategoryAttributeService {
           { ...context, client: trx }
         )
 
-        // Si isFilter est true, rafraichir les reglages apres commit
-        if (isFilter) {
-          trx.after('commit', () => this.searchSync.queueSettings())
-        }
-
         return created
       })
 
@@ -212,7 +200,6 @@ export default class CategoryAttributeService {
 
   /**
    * Met a jour le pivot (is_required, is_filter, position).
-   * Declenche un rafraichissement des reglages si `is_filter` change.
    *
    * **Regle no-op** (docs/admin.md) : si rien ne change, aucune trace d'audit.
    */
@@ -227,7 +214,6 @@ export default class CategoryAttributeService {
       position: source.position,
     })
     const before = snapshot(pivot)
-    const wasFilter = pivot.isFilter
 
     // Detecter les changements
     const newIsRequired =
@@ -265,11 +251,6 @@ export default class CategoryAttributeService {
         },
         { ...context, client: trx }
       )
-
-      // Si is_filter a change, rafraichir les reglages apres commit
-      if (wasFilter !== pivot.isFilter) {
-        trx.after('commit', () => this.searchSync.queueSettings())
-      }
     })
 
     return { pivot, changed: true }
@@ -277,11 +258,8 @@ export default class CategoryAttributeService {
 
   /**
    * Retire un attribut d'une categorie (supprime le pivot et ses plages).
-   * Declenche un rafraichissement des reglages si le pivot etait filtrable.
    */
   async remove(pivot: CategoryAttribute, context: AdminActionContext): Promise<void> {
-    const wasFilter = pivot.isFilter
-
     await db.transaction(async (trx) => {
       // Les plages sont supprimees par cascade (FK)
       await pivot.useTransaction(trx).delete()
@@ -300,11 +278,6 @@ export default class CategoryAttributeService {
         },
         { ...context, client: trx }
       )
-
-      // Si le pivot etait filtrable, rafraichir les reglages apres commit
-      if (wasFilter) {
-        trx.after('commit', () => this.searchSync.queueSettings())
-      }
     })
   }
 

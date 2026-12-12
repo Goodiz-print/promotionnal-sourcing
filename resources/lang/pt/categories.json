@@ -92,7 +92,8 @@
       "remove": "Eliminar o intervalo",
       "save": "Guardar os intervalos",
       "hint": "Deixe um limite vazio para um intervalo aberto (por exemplo, menos de 400)."
-    }
+    },
+    "managedWarning": "Alguns atributos associados são geridos pelo referencial: as suas alterações nestas ligações serão substituídas na próxima implementação."
   },
   "back": "Voltar às categorias",
   "form": {

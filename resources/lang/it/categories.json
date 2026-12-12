@@ -92,7 +92,8 @@
       "remove": "Elimina l’intervallo",
       "save": "Salva gli intervalli",
       "hint": "Lascia vuoto un limite per un intervallo aperto (ad esempio, meno di 400)."
-    }
+    },
+    "managedWarning": "Alcuni attributi associati sono gestiti dal referenziale: le tue modifiche a questi collegamenti verranno sovrascritte al prossimo rilascio."
   },
   "back": "Torna alle categorie",
   "form": {

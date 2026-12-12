@@ -92,7 +92,8 @@
       "remove": "Delete range",
       "save": "Save ranges",
       "hint": "Leave a bound empty for an open range (for example, under 400)."
-    }
+    },
+    "managedWarning": "Some linked attributes are managed by the reference data: your changes to these links will be overwritten on the next deployment."
   },
   "back": "Back to categories",
   "form": {

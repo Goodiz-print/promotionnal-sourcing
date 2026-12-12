@@ -1,0 +1,12 @@
+# Index de recherche : attributs filtrables par motif et commande `search:sync-settings`
+
+> Date : 2026-12-11
+
+Partie « index » de l'incrément 2 du chantier filtres du catalogue (ADR 0009).
+
+- **Motif d'attributs filtrables** : `productIndexSettings` ne reçoit plus la liste des slugs filtrables. Les `filterableAttributes` de l'index se terminent par un motif déclaré une fois, `ATTRIBUTE_FACETS_RULE` : `{ attributePatterns: ['attributes.*'], features: { facetSearch: false, filter: { equality: true, comparison: true } } }` (réglage granulaire Meilisearch ≥ 1.14). `equality` sert `=` / `IN` et les distributions de facettes, `comparison` les tranches numériques (`>=`, `<`). Tout nouvel attribut devient filtrable sans réappliquer les réglages ni réindexer. Constante `FACET_FIELD_PATTERN` dans `shared/types/search.ts`.
+- **`FilterableFacetsService` supprimé** : plus aucune dérivation des réglages depuis `category_attributes.is_filter`. `is_filter` continue de décider des facettes affichées et demandées au moteur (`CatalogueFacetBarService`, inchangé). `MeilisearchEngine` n'injecte plus que `SearchSynonymService`.
+- **`CategoryAttributeService`** : ajouter, modifier ou retirer un pivot catégorie-attribut ne met plus en queue de rafraîchissement des réglages (`SearchSyncService.queueSettings()`), devenu inutile. `queueSettings()` et `RefreshSearchSettingsJob` restent en place pour les synonymes (catégories, valeurs d'attribut, certifications, techniques de marquage).
+- **Commande `node ace search:sync-settings`** (`commands/search_sync_settings.ts`) : réapplique les réglages de l'index (`SearchEngine.refreshSettings()`, qui attend la tâche Meilisearch), sans réindexer. Avertissement et sortie 0 si `MEILISEARCH_HOST` est absent ; sortie 1 si le moteur refuse les réglages.
+- **Déploiement** : `deploy.yml` lance cette commande en toute dernière étape (après les workers et la vérification de version), dans l'image déployée, via `scripts/deploy/clever_exec.sh`. Aucune réindexation. Voir « Réglages de l'index de recherche » dans `docs/deploiement.md`.
+- **Tests** : `tests/unit/meilisearch_engine.spec.ts` (motif présent, aucun `attributes.<slug>` en dur, motif envoyé au moteur), `tests/functional/search_sync_settings_command.spec.ts` (commande), `tests/functional/admin_category_attributes.spec.ts` (plus de rafraîchissement sur `is_filter`), `tests/functional/catalogue_facet_bar.spec.ts` (groupe de dérivation retiré). Le motif n'est validé par un vrai Meilisearch qu'en CI (`search_reference.spec.ts`).

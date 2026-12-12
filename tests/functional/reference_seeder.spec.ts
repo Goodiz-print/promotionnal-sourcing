@@ -3,6 +3,12 @@ import db from '@adonisjs/lucid/services/db'
 import Attribute from '#models/attribute'
 import Category from '#models/category'
 import Role from '#models/role'
+import app from '@adonisjs/core/services/app'
+import CatalogueReferentialService from '#services/catalogue_referential_service'
+import { ProductFactory } from '#database/factories/product_factory'
+import ProductAttribute from '#models/product_attribute'
+import AttributeValue from '#models/attribute_value'
+import { baseReferential, wantedReferential } from '#database/data/catalogue/spec/referential'
 import ReferenceSeeder from '#database/seeders/reference_seeder'
 import { CATEGORY_TREE } from '#database/data/catalogue/categories'
 import { useDatabase } from '#tests/utils/setup'
@@ -68,5 +74,107 @@ test.group('ReferenceSeeder — référentiel de la production', (group) => {
 
     assert.equal(await countOf('categories'), categories)
     assert.equal(await countOf('roles'), roles)
+  })
+
+  test('second passage : le référentiel des attributs n’écrit rien', async ({ assert }) => {
+    await runSeeder()
+    const referential = await app.container.make(CatalogueReferentialService)
+    const before = await db.from('attribute_values').max('updated_at as at').firstOrFail()
+
+    const diff = await referential.sync()
+    await runSeeder()
+
+    const after = await db.from('attribute_values').max('updated_at as at').firstOrFail()
+    assert.deepEqual(
+      [diff.attributesToSave, diff.valuesToSave, diff.linksToSave].map((rows) => rows.length),
+      [0, 0, 0]
+    )
+    assert.deepEqual(after.at, before.at)
+  })
+
+  test('portée reviewed (défaut hors développement) : le référentiel d’aujourd’hui, marqué spec', async ({
+    assert,
+  }) => {
+    await runSeeder()
+
+    const base = baseReferential()
+    const attributes = await Attribute.query().orderBy('id')
+    assert.sameMembers(
+      attributes.map((attribute) => attribute.slug),
+      base.attributes.map((attribute) => attribute.slug)
+    )
+    assert.isTrue(attributes.every((attribute) => attribute.managedBy === 'spec'))
+    assert.equal(await countOf('category_attributes'), base.links.length)
+    assert.equal(await countOf('category_attribute_ranges'), 7)
+    const color = attributes.find((attribute) => attribute.slug === 'color')
+    assert.isTrue(color?.isMultiple)
+    assert.isTrue(color?.isVariantAxis)
+    assert.equal(color?.filterMode, 'any')
+  })
+
+  test('portée all : charge tous les champs des classeurs, puis ne réécrit rien', async ({
+    assert,
+  }) => {
+    await runSeeder()
+    const referential = await app.container.make(CatalogueReferentialService)
+    const all = wantedReferential('all')
+
+    await referential.sync({ scope: 'all', mode: 'authoritative' })
+    const second = await referential.sync({ scope: 'all', mode: 'authoritative' })
+
+    const size = await Attribute.query().where('slug', 'size').preload('values').firstOrFail()
+    assert.equal(await countOf('attributes'), all.attributes.length)
+    assert.equal(await countOf('category_attributes'), all.links.length)
+    assert.equal(size.filterMode, 'all')
+    assert.lengthOf(size.values, 11)
+    assert.deepEqual(
+      [second.attributesToSave, second.valuesToSave, second.linksToSave].map((rows) => rows.length),
+      [0, 0, 0]
+    )
+  })
+
+  test('retour à la portée reviewed : les lignes disparues sont retirées, sauf celles portées par un produit', async ({
+    assert,
+  }) => {
+    await runSeeder()
+    const referential = await app.container.make(CatalogueReferentialService)
+    await referential.sync({ scope: 'all', mode: 'authoritative' })
+    const size = await Attribute.findByOrFail('slug', 'size')
+    const large = await AttributeValue.query()
+      .where('attributeId', size.id)
+      .where('slug', 'l')
+      .firstOrFail()
+    const product = await ProductFactory.with('supplier').with('category').create()
+    await ProductAttribute.create({
+      productId: product.id,
+      attributeId: size.id,
+      attributeValueId: large.id,
+    })
+
+    const diff = await referential.sync({ scope: 'reviewed', mode: 'authoritative' })
+
+    assert.deepEqual(diff.kept, ['attribute:size'])
+    assert.equal(await countOf('attributes'), baseReferential().attributes.length + 1)
+    assert.isNotNull(await AttributeValue.find(large.id))
+    assert.equal(await countOf('category_attributes'), baseReferential().links.length)
+  })
+
+  test('mode bootstrap : une valeur saisie par l’admin n’est pas écrasée', async ({ assert }) => {
+    await runSeeder()
+    const referential = await app.container.make(CatalogueReferentialService)
+    const material = await Attribute.findByOrFail('slug', 'material')
+    const cotton = await AttributeValue.query()
+      .where('attributeId', material.id)
+      .where('slug', 'cotton')
+      .firstOrFail()
+    await cotton.merge({ synonyms: ['saisi à la main'], managedBy: 'admin' }).save()
+
+    const diff = await referential.sync({ scope: 'all', mode: 'bootstrap' })
+
+    await cotton.refresh()
+    const size = await Attribute.findByOrFail('slug', 'size')
+    assert.deepEqual(cotton.synonyms, ['saisi à la main'])
+    assert.equal(size.managedBy, 'admin')
+    assert.deepEqual(diff.attributesToRemove, [])
   })
 })

@@ -6,6 +6,7 @@ import { useConfirm } from '~/composables/use_confirm'
 import { urlFor } from '~/client'
 import type { ContentLocale } from '#shared/types/i18n'
 import type { AttributeValueEditType } from '#shared/types/attribute'
+import ManagedByBadge from '~/components/admin/managed_by_badge.vue'
 import BaseButton from '~/components/base/base_button.vue'
 import BaseIconButton from '~/components/base/base_icon_button.vue'
 import BaseInput from '~/components/base/base_input.vue'
@@ -103,6 +104,7 @@ async function destroy() {
       <span v-if="value.productsCount > 0" class="block text-caption text-text-muted">
         {{ t('attributes.values.productsCount', { count: value.productsCount }) }}
       </span>
+      <ManagedByBadge :managed-by="value.managedBy" class="mt-1" />
     </p>
     <BaseInput
       :id="`value-label-${value?.id ?? 'new'}`"

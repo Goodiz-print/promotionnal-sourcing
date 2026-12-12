@@ -86,5 +86,10 @@
       "products": "Impossibile eliminare: alcuni prodotti hanno questo valore.",
       "children": "Impossibile eliminare: a questo valore sono associate delle sfumature."
     }
+  },
+  "managedBy": {
+    "badge": "Gestito dal referenziale",
+    "hint": "Questa riga proviene dal referenziale versionato: viene riscritta a ogni rilascio.",
+    "warning": "Questo attributo è gestito dal referenziale: le tue modifiche verranno sovrascritte al prossimo rilascio."
   }
 }

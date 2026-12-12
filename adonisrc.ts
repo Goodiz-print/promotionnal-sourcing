@@ -153,6 +153,10 @@ export default defineConfig({
       reloadServer: false,
     },
     {
+      pattern: 'database/data/catalogue/spec/*.json',
+      reloadServer: false,
+    },
+    {
       pattern: 'resources/lang/**/*.{json,yaml,yml}',
       reloadServer: false,
     },

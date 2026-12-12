@@ -86,5 +86,10 @@
       "products": "No se puede eliminar: hay productos con este valor.",
       "children": "No se puede eliminar: hay matices asociados a este valor."
     }
+  },
+  "managedBy": {
+    "badge": "Gestionado por el referencial",
+    "hint": "Esta línea procede del referencial versionado: se reescribe en cada despliegue.",
+    "warning": "Este atributo está gestionado por el referencial: sus modificaciones se sobrescribirán en el próximo despliegue."
   }
 }

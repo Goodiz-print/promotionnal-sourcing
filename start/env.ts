@@ -13,6 +13,7 @@ import { Env } from '@adonisjs/core/env'
 import { TRANSMIT_TRANSPORTS } from '#shared/types/realtime'
 import { parseQueueConcurrency, parseQueueNames } from '#shared/helpers/queue'
 import { parseDbPoolEnv } from '#shared/helpers/database_pool'
+import { REFERENTIAL_MODES, REFERENTIAL_SCOPES } from '#shared/types/catalogue_spec'
 
 export default await Env.create(new URL('../', import.meta.url), {
   // Node
@@ -116,6 +117,17 @@ export default await Env.create(new URL('../', import.meta.url), {
   CELLAR_BUCKET: Env.schema.string(),
   CELLAR_ACCESS_KEY_ID: Env.schema.string(),
   CELLAR_SECRET_ACCESS_KEY: Env.schema.secret(),
+
+  /*
+  |----------------------------------------------------------
+  | Référentiel du catalogue (attributs et filtres par catégorie)
+  |----------------------------------------------------------
+  | Optionnelles. Portée : `reviewed` (défaut hors développement) ou `all`
+  | (défaut en développement). Mode : `authoritative` (défaut) ou `bootstrap`.
+  | Voir `config/catalogue.ts`.
+  */
+  CATALOGUE_REFERENTIAL_SCOPE: Env.schema.enum.optional(REFERENTIAL_SCOPES),
+  CATALOGUE_REFERENTIAL_MODE: Env.schema.enum.optional(REFERENTIAL_MODES),
 
   /*
   |----------------------------------------------------------

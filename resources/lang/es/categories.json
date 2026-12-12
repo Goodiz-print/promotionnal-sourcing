@@ -92,7 +92,8 @@
       "remove": "Eliminar el rango",
       "save": "Guardar los rangos",
       "hint": "Deje un límite vacío para un rango abierto (por ejemplo, menos de 400)."
-    }
+    },
+    "managedWarning": "Algunos atributos asociados están gestionados por el referencial: sus modificaciones en estos vínculos se sobrescribirán en el próximo despliegue."
   },
   "back": "Volver a las categorías",
   "form": {

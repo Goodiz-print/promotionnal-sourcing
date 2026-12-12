@@ -86,5 +86,10 @@
       "products": "Kan inte tas bort: produkter har detta värde.",
       "children": "Kan inte tas bort: nyanser är kopplade till detta värde."
     }
+  },
+  "managedBy": {
+    "badge": "Hanteras av referensdata",
+    "hint": "Den här raden kommer från versionshanterad referensdata: den skrivs om vid varje driftsättning.",
+    "warning": "Det här attributet hanteras av referensdata: dina ändringar skrivs över vid nästa driftsättning."
   }
 }

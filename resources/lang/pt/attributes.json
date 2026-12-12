@@ -86,5 +86,10 @@
       "products": "Não é possível eliminar: há produtos com este valor.",
       "children": "Não é possível eliminar: há tonalidades associadas a este valor."
     }
+  },
+  "managedBy": {
+    "badge": "Gerido pelo referencial",
+    "hint": "Esta linha provém do referencial versionado: é reescrita a cada implementação.",
+    "warning": "Este atributo é gerido pelo referencial: as suas alterações serão substituídas na próxima implementação."
   }
 }
