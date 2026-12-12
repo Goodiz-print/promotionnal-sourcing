@@ -7,6 +7,9 @@ import {
   type CatalogueFlag,
 } from '#shared/helpers/catalogue_filters'
 
+import { withAttributeBounds } from '#shared/helpers/catalogue_filter_bar'
+import type { NumericBounds } from '#shared/types/catalogue_filters'
+
 export { CATALOGUE_FLAGS, EMPTY_CATALOGUE_FILTERS, type CatalogueFlag }
 
 /** Copie profonde (tableaux et tranches) : l'état local ne partage rien avec les props. */
@@ -34,6 +37,9 @@ export function cloneCatalogueFilters(filters: ProductDirectoryFilters): Product
  * resynchronise à chaque réponse (terme changé depuis la barre de recherche,
  * retour arrière du navigateur), sans quoi il renverrait des filtres périmés.
  */
+/** Ce que la barre de filtres reçoit du composable : état local et handlers. */
+export type CatalogueFiltersBar = ReturnType<typeof useCatalogueFilters>
+
 export function useCatalogueFilters(
   source: () => ProductDirectoryFilters,
   onApply: (filters: ProductDirectoryFilters) => void
@@ -48,8 +54,8 @@ export function useCatalogueFilters(
     onApply(cloneCatalogueFilters(state))
   }
 
-  function onCategory(value: string | null) {
-    state.categoryId = value ? Number(value) : null
+  function onCategory(categoryId: number | null) {
+    state.categoryId = categoryId
     // Les facettes dépendent de la catégorie : on repart d'une sélection vide pour
     // ne pas garder des valeurs/tranches qui n'appartiennent pas à la nouvelle catégorie.
     state.attributeValueIds = []
@@ -143,6 +149,13 @@ export function useCatalogueFilters(
     apply()
   }
 
+  // Intervalle libre d'un attribut numérique sans tranches : un seul par attribut,
+  // `[min, max[` comme les tranches (`null` = borne ouverte).
+  function setAttributeBounds(slug: string, bounds: NumericBounds) {
+    state.attributeRanges = withAttributeBounds(state.attributeRanges, slug, bounds)
+    apply()
+  }
+
   /** Vide tous les filtres (recherche comprise) et recharge le catalogue. */
   function reset() {
     Object.assign(state, cloneCatalogueFilters(EMPTY_CATALOGUE_FILTERS))
@@ -164,6 +177,7 @@ export function useCatalogueFilters(
     setMoqMax,
     setPriceBounds,
     toggleAttributeRange,
+    setAttributeBounds,
     reset,
   }
 }

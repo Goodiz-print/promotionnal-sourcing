@@ -14,6 +14,7 @@ import type { SearchFilterChipType, SearchFilterLabels } from '#shared/types/sea
 const LABELS: SearchFilterLabels = {
   categories: { 1: 'Mugs' },
   attributeValues: { 10: 'Céramique' },
+  attributeFlags: { 70: 'Passe au lave-vaisselle' },
   certifications: { 30: 'OEKO-TEX' },
   suppliers: { 50: 'Atelier du Nord' },
 }
@@ -75,11 +76,63 @@ test.group('Pastilles de filtres — helpers', () => {
         stockStatuses: ['in_stock'],
         priceBuckets: [0],
         newOnly: true,
-        attributeFlagIds: [7],
       },
       LABELS
     )
     assert.deepEqual(chips, [])
+  })
+
+  test('buildFilterChips : prix minimum et attributs oui / non ont leur pastille', ({ assert }) => {
+    const chips = buildFilterChips(
+      { ...EMPTY_CATALOGUE_FILTERS, priceFrom: 1.5, priceMax: 4, attributeFlagIds: [70, 71] },
+      LABELS
+    )
+
+    assert.deepEqual(
+      chips.map((chip) => [chip.kind, chip.param, chip.value, chip.label, chip.amount]),
+      [
+        ['priceFrom', 'priceFrom', null, null, 1.5],
+        ['priceMax', 'priceMax', null, null, 4],
+        ['attributeFlag', 'attributeFlagIds', '70', 'Passe au lave-vaisselle', null],
+        // Attribut sans libellé (supprimé) : la pastille reste retirable.
+        ['attributeFlag', 'attributeFlagIds', '71', null, null],
+      ]
+    )
+  })
+
+  test('withoutChip retire le prix minimum ou un oui / non, et lui seul', ({ assert }) => {
+    const filters = {
+      ...EMPTY_CATALOGUE_FILTERS,
+      priceFrom: 1.5,
+      priceMax: 4,
+      attributeFlagIds: [70, 71],
+    }
+    const chips = buildFilterChips(filters, LABELS)
+
+    const withoutFloor = withoutChip(filters, chipOf('priceFrom', chips))
+    assert.isNull(withoutFloor.priceFrom)
+    assert.equal(withoutFloor.priceMax, 4)
+    assert.deepEqual(
+      withoutChip(filters, chipOf('attributeFlag', chips, '70')).attributeFlagIds,
+      [71]
+    )
+  })
+
+  test('catalogueUrlWithoutChip retire le prix minimum et un oui / non de l’URL', ({ assert }) => {
+    const url = '/fr/products?priceFrom=1.5&priceMax=4&attributeFlagIds[]=70&attributeFlagIds[]=71'
+    const chips = buildFilterChips(
+      { ...EMPTY_CATALOGUE_FILTERS, priceFrom: 1.5, priceMax: 4, attributeFlagIds: [70, 71] },
+      LABELS
+    )
+
+    assert.equal(
+      catalogueUrlWithoutChip(url, chipOf('priceFrom', chips)),
+      '/fr/products?priceMax=4&attributeFlagIds%5B%5D=70&attributeFlagIds%5B%5D=71'
+    )
+    assert.equal(
+      catalogueUrlWithoutChip(url, chipOf('attributeFlag', chips, '70')),
+      '/fr/products?priceFrom=1.5&priceMax=4&attributeFlagIds=71'
+    )
   })
 
   test('withoutChip retire le filtre désigné, et lui seul', ({ assert }) => {

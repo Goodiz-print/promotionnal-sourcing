@@ -4,6 +4,7 @@ import BaseCheckbox from '~/components/base/base_checkbox.vue'
 import FacetSection from '~/components/catalogue/facet_section.vue'
 import FacetOption from '~/components/catalogue/facet_option.vue'
 import { useRangeLabel } from '~/composables/use_range_label'
+import { isFacetOptionVisible } from '#shared/helpers/catalogue_filter_bar'
 import type { NumericFacetBarType, NumericFacetBucketType } from '#shared/types/product'
 
 const props = defineProps<{
@@ -28,18 +29,20 @@ const rangeLabel = useRangeLabel()
 // Avec des compteurs, on masque les tranches à 0 — sauf celles déjà cochées, pour
 // pouvoir les décocher. Sans compteur (moteur inerte), on affiche tout.
 const visibleBuckets = computed<NumericFacetBucketType[]>(() =>
-  props.facet.buckets.filter(
-    (bucket) =>
-      !props.facet.hasCounts ||
-      bucket.count === null ||
-      bucket.count > 0 ||
-      props.selectedIndices.includes(bucket.index)
+  props.facet.buckets.filter((bucket) =>
+    isFacetOptionVisible({
+      count: bucket.count,
+      selected: props.selectedIndices.includes(bucket.index),
+      hasCounts: props.facet.hasCounts,
+    })
   )
 )
 </script>
 
 <template>
-  <FacetSection v-if="visibleBuckets.length > 0" :title="title">
+  <!-- Le slot accueille une saisie libre (champs min et max) sous les tranches :
+       le groupe reste alors affiché même sans tranche à proposer. -->
+  <FacetSection v-if="visibleBuckets.length > 0 || $slots.default" :title="title">
     <BaseCheckbox
       v-for="bucket in visibleBuckets"
       :id="`numeric-${idPrefix}-${bucket.index}`"
@@ -52,5 +55,6 @@ const visibleBuckets = computed<NumericFacetBucketType[]>(() =>
         :count="facet.hasCounts ? bucket.count : null"
       />
     </BaseCheckbox>
+    <slot />
   </FacetSection>
 </template>

@@ -16,8 +16,10 @@ const props = withDefaults(
     as?: 'fieldset' | 'section'
     // Ouvert à la première visite ; ensuite l'état mémorisé (par titre) prend le relais.
     defaultOpen?: boolean
+    // Précision affichée sous le titre (« tous les critères cochés »…).
+    hint?: string
   }>(),
-  { as: 'fieldset', defaultOpen: true }
+  { as: 'fieldset', defaultOpen: true, hint: '' }
 )
 
 const { open, toggle } = useFacetOpen(props.title, props.defaultOpen)
@@ -48,6 +50,7 @@ const bodyId = useId()
       :class="as === 'fieldset' ? 'gap-2' : 'gap-3'"
       :aria-label="title"
     >
+      <p v-if="hint" class="text-caption text-text-muted" data-testid="facet-hint">{{ hint }}</p>
       <slot />
     </component>
   </div>

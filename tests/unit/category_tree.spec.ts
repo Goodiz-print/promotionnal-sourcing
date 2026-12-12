@@ -1,11 +1,33 @@
 import { test } from '@japa/runner'
-import { compareSiblingCategories, orderCategoriesAsTree } from '#shared/helpers/category_tree'
+import {
+  compareSiblingCategories,
+  missingParentIds,
+  orderCategoriesAsTree,
+} from '#shared/helpers/category_tree'
 
 const node = (id: number, parentId: number | null, position: number, slug: string) => ({
   id,
   parentId,
   position,
   slug,
+})
+
+test.group('Parents manquants d’une liste de catégories', () => {
+  test('rend les parents référencés mais absents, sans doublon', ({ assert }) => {
+    const ids = missingParentIds([
+      node(3, 2, 0, 'enfant'),
+      node(4, 2, 1, 'autre-enfant'),
+      node(6, 5, 0, 'petit-enfant'),
+      node(5, null, 0, 'racine'),
+    ])
+
+    assert.deepEqual(ids, [2])
+  })
+
+  test('aucun parent manquant : liste vide', ({ assert }) => {
+    assert.deepEqual(missingParentIds([node(1, null, 0, 'a'), node(2, 1, 0, 'b')]), [])
+    assert.deepEqual(missingParentIds([]), [])
+  })
 })
 
 test.group('Ordre d’arbre des catégories', () => {

@@ -6,11 +6,13 @@ import type { SearchFilterChipType } from '#shared/types/search_interpretation'
 const translations: Record<string, string> = {
   'common.search.chips.label': 'Filtres de la recherche',
   'common.search.chips.remove': 'Retirer le filtre « {label} »',
+  'common.search.chips.priceFrom': 'Prix min. {amount} €',
   'common.search.chips.priceMax': 'Prix max. {amount} €',
   'common.search.chips.moqMax': 'Minimum de commande ≤ {amount}',
   'common.search.chips.leadTimeMax': 'Délai ≤ {amount} jours',
   'common.search.chips.category': 'Catégorie',
   'common.search.chips.attributeValue': 'Caractéristique',
+  'common.search.chips.attributeFlag': 'Caractéristique',
   'common.search.chips.certification': 'Certification',
   'common.search.chips.eco': 'Éco-responsable',
   'common.search.chips.origin.france': 'Fabriqué en France',
@@ -69,6 +71,24 @@ describe('SearchFilterChips', () => {
       'Éco-responsable',
     ])
     expect(wrapper.findAll('li').map((item) => item.attributes('data-chip'))).toContain('priceMax')
+  })
+
+  it('prix minimum et oui / non : libellé du référentiel, sinon nom générique', () => {
+    const wrapper = mount(SearchFilterChips, {
+      props: {
+        chips: [
+          chip('priceFrom', 'priceFrom', { amount: 1.5 }),
+          chip('attributeFlag', 'attributeFlagIds', { value: '70', label: 'Rechargeable' }),
+          chip('attributeFlag', 'attributeFlagIds', { value: '71' }),
+        ],
+      },
+    })
+
+    expect(wrapper.findAll('li').map((item) => item.text())).toEqual([
+      'Prix min. 1.5 €',
+      'Rechargeable',
+      'Caractéristique',
+    ])
   })
 
   it('le bouton de retrait nomme le filtre et émet la pastille', async () => {

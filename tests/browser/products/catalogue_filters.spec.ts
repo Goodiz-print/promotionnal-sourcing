@@ -57,7 +57,10 @@ test.group('Catalogue — filtres', (group) => {
     assert.isAbove(union.size, blues.length)
 
     const page = await visit(`/fr/products?categoryId=${crayon.id}`)
-    const colors = page.getByRole('group', { name: 'Couleur', exact: true })
+    // Pastilles des familles : une nuance peut porter le même nom qu'une famille.
+    const colors = page
+      .getByRole('group', { name: 'Couleur', exact: true })
+      .getByTestId('color-families')
 
     await colors.getByLabel('Bleu', { exact: true }).check()
     await page.waitForURL((url) => url.search.includes('attributeValueIds'))
@@ -70,7 +73,9 @@ test.group('Catalogue — filtres', (group) => {
     // Persistance : les deux cases et l'union survivent au rechargement.
     await page.reload()
     await waitForHydration(page)
-    const reloaded = page.getByRole('group', { name: 'Couleur', exact: true })
+    const reloaded = page
+      .getByRole('group', { name: 'Couleur', exact: true })
+      .getByTestId('color-families')
     assert.isTrue(await reloaded.getByLabel('Bleu', { exact: true }).isChecked())
     assert.isTrue(await reloaded.getByLabel('Rouge', { exact: true }).isChecked())
     await waitForCount(page, union.size)
@@ -88,15 +93,18 @@ test.group('Catalogue — filtres', (group) => {
     assert.isBelow(expected.length, all.length)
 
     const page = await visit('/fr/products')
-    const threshold = page.getByLabel('Quantité minimum', { exact: true })
+    const thresholds = page.getByRole('group', { name: 'Quantité minimum', exact: true })
 
-    await threshold.selectOption({ label: '≤ 50' })
+    await thresholds.getByLabel('≤ 50', { exact: true }).check()
     await page.waitForURL((url) => url.searchParams.get('moqMax') === '50')
     await waitForCount(page, expected.length)
 
     await page.reload()
     await waitForHydration(page)
-    assert.equal(await page.getByLabel('Quantité minimum', { exact: true }).inputValue(), '50')
+    const reloaded = page.getByRole('group', { name: 'Quantité minimum', exact: true })
+    assert.isTrue(await reloaded.getByLabel('≤ 50', { exact: true }).isChecked())
+    // Un seul choix : les autres seuils sont décochés.
+    assert.isFalse(await reloaded.getByLabel('≤ 100', { exact: true }).isChecked())
     await waitForCount(page, expected.length)
   })
 

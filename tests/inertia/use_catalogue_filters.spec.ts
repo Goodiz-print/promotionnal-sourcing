@@ -67,7 +67,7 @@ describe('useCatalogueFilters', () => {
       originZones: ['europe'],
     })
 
-    filters.onCategory('2')
+    filters.onCategory(2)
 
     expect(applied()).toMatchObject({
       categoryId: 2,
@@ -77,6 +77,32 @@ describe('useCatalogueFilters', () => {
       // Les filtres transverses sont conservés.
       originZones: ['europe'],
     })
+  })
+
+  it('revenir à « toutes les catégories » retire la catégorie et ses filtres', () => {
+    const { filters, applied } = setup({ categoryId: 1, attributeValueIds: [10] })
+
+    filters.onCategory(null)
+
+    expect(applied()).toMatchObject({ categoryId: null, attributeValueIds: [] })
+  })
+
+  it('intervalle libre d’un attribut : un seul par attribut, retiré quand il est ouvert', () => {
+    const { filters, applied } = setup({
+      attributeRanges: [
+        { slug: 'length', minValue: 10, maxValue: null },
+        { slug: 'width', minValue: null, maxValue: 4 },
+      ],
+    })
+
+    filters.setAttributeBounds('length', { min: 5, max: 20 })
+    expect(applied().attributeRanges).toEqual([
+      { slug: 'width', minValue: null, maxValue: 4 },
+      { slug: 'length', minValue: 5, maxValue: 20 },
+    ])
+
+    filters.setAttributeBounds('length', { min: null, max: null })
+    expect(applied().attributeRanges).toEqual([{ slug: 'width', minValue: null, maxValue: 4 }])
   })
 
   it('réinitialiser vide tout, prix minimum et oui / non compris', () => {

@@ -1,12 +1,14 @@
 import type { ContentLocale } from './i18n.js'
+import { MATERIAL_ATTRIBUTE_SLUG } from './catalogue_filters.js'
 
 /**
- * Slug de l'attribut « Matière ». La dérivation « Éco-responsable » ne teste
+ * Slug de l'attribut « Matière », déclaré par le registre des filtres communs
+ * (`catalogue_filters.ts`). La dérivation « Éco-responsable » ne teste
  * `ECO_MATERIAL_SLUGS` que contre les valeurs de **cet** attribut : un slug
  * homonyme sous un autre attribut (finition, couleur…) ne doit pas marquer un
  * produit éco.
  */
-export const MATERIAL_ATTRIBUTE_SLUG = 'material'
+export { MATERIAL_ATTRIBUTE_SLUG }
 
 /**
  * Domaines d'un label de conformité (écart 4). Liste fermée, sert à regrouper

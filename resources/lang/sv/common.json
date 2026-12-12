@@ -80,11 +80,13 @@
     "chips": {
       "label": "Sökfilter",
       "remove": "Ta bort filtret ”{label}”",
+      "priceFrom": "Minpris {amount} €",
       "priceMax": "Maxpris {amount} €",
       "moqMax": "Minsta beställning ≤ {amount}",
       "leadTimeMax": "Leveranstid ≤ {amount} dagar",
       "category": "Kategori",
       "attributeValue": "Egenskap",
+      "attributeFlag": "Egenskap",
       "certification": "Certifiering",
       "supplier": "Leverantör",
       "eco": "Miljövänlig",

@@ -76,6 +76,7 @@ export default class SearchFallbackService {
       {
         categoryId: null,
         attributeValueIds: [],
+        attributeFlagIds: [],
         certificationIds: [],
         supplierIds: [],
       },
