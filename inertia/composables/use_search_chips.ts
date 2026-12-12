@@ -8,11 +8,13 @@ import type { SearchChipKind, SearchFilterChipType } from '#shared/types/search_
 /** Clé du libellé de chaque type de pastille (repli quand le référentiel n'en donne pas). */
 const CHIP_KEYS: Record<SearchChipKind, string> = {
   category: 'common.search.chips.category',
+  priceFrom: 'common.search.chips.priceFrom',
   priceMax: 'common.search.chips.priceMax',
   moqMax: 'common.search.chips.moqMax',
   leadTimeMax: 'common.search.chips.leadTimeMax',
   originZone: 'common.search.chips.origin',
   attributeValue: 'common.search.chips.attributeValue',
+  attributeFlag: 'common.search.chips.attributeFlag',
   certification: 'common.search.chips.certification',
   supplier: 'common.search.chips.supplier',
   eco: 'common.search.chips.eco',

@@ -100,7 +100,9 @@ function visit(filters: ProductDirectoryFilters, sort: ProductSearchSort, page =
             <CatalogueFilters
               :filters="filters"
               :categories="categories"
+              :category-facet="categoryFacet"
               :facet-bar="facetBar"
+              :common-facet-bar="commonFacetBar"
               :certification-facet="certificationFacet"
               :supplier-facet="supplierFacet"
               :numeric-facets="numericFacets"

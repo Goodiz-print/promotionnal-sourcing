@@ -119,11 +119,13 @@ export interface SearchInterpretationRequest {
  */
 export const SEARCH_CHIP_KINDS = [
   'category',
+  'priceFrom',
   'priceMax',
   'moqMax',
   'leadTimeMax',
   'originZone',
   'attributeValue',
+  'attributeFlag',
   'certification',
   'supplier',
   'eco',
@@ -137,7 +139,7 @@ export type SearchFilterChipType = {
   value: string | null
   /** Libellé localisé issu du référentiel (catégorie, valeur, label). */
   label: string | null
-  /** Valeur numérique d'un plafond (prix, MOQ, délai) ; `null` pour les autres pastilles. */
+  /** Valeur numérique d'une borne (prix, MOQ, délai) ; `null` pour les autres pastilles. */
   amount: number | null
 }
 
@@ -145,6 +147,8 @@ export type SearchFilterChipType = {
 export interface SearchFilterLabels {
   categories: Record<number, string>
   attributeValues: Record<number, string>
+  /** Noms des attributs oui / non cochés. */
+  attributeFlags: Record<number, string>
   certifications: Record<number, string>
   /** Fiches fournisseur publiées seulement : une fiche masquée n'a pas de libellé. */
   suppliers: Record<number, string>
@@ -171,7 +175,7 @@ export interface SupplierLabelScope {
 /** Filtres qui référencent des entités du référentiel (leurs libellés font les pastilles). */
 export type LabelledFilters = Pick<
   ProductDirectoryFilters,
-  'categoryId' | 'attributeValueIds' | 'certificationIds' | 'supplierIds'
+  'categoryId' | 'attributeValueIds' | 'attributeFlagIds' | 'certificationIds' | 'supplierIds'
 >
 
 /** Suivi d'un appel au modèle d'interprétation : tokens à remplir, signal d'interruption. */

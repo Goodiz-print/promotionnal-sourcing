@@ -6,7 +6,7 @@ import { ORIGIN_ZONES, type ProductDirectoryFilters } from '#shared/types/produc
 import { latestDecisionIsRejectedSql } from '#shared/helpers/moderation'
 import { buildFilterChips } from '#shared/helpers/search_chips'
 import { labelsById } from '#shared/helpers/reference_data'
-import { COLOR_ATTRIBUTE_SLUG } from '#shared/types/catalogue_filters'
+import { COLOR_ATTRIBUTE_SLUG, MATERIAL_ATTRIBUTE_SLUG } from '#shared/types/catalogue_filters'
 import type {
   LabelledFilters,
   SearchFilterChipType,
@@ -18,7 +18,7 @@ import type {
 } from '#shared/types/search_interpretation'
 
 /** Attributs dont les valeurs entrent dans le référentiel montré au modèle. */
-const MATERIAL_ATTRIBUTE = 'material'
+const MATERIAL_ATTRIBUTE = MATERIAL_ATTRIBUTE_SLUG
 const COLOR_ATTRIBUTE = COLOR_ATTRIBUTE_SLUG
 
 /**
@@ -59,8 +59,9 @@ export default class SearchReferenceService {
     extraCategoryIds: number[] = []
   ): Promise<SearchFilterLabels> {
     const categoryIds = [...(filters.categoryId ? [filters.categoryId] : []), ...extraCategoryIds]
-    const [categories, values, certifications, suppliers] = await Promise.all([
+    const [categories, attributes, values, certifications, suppliers] = await Promise.all([
       this.referenceData.categories(),
+      this.referenceData.attributes(),
       this.referenceData.attributeValues(),
       this.referenceData.certifications(),
       this.supplierNames(locale, { ids: filters.supplierIds }),
@@ -72,6 +73,7 @@ export default class SearchReferenceService {
         locale,
         label: (row) => row.label,
       }),
+      attributeFlags: labelsById(attributes, filters.attributeFlagIds, byName),
       certifications: labelsById(certifications, filters.certificationIds, byName),
       suppliers,
     }

@@ -4,6 +4,7 @@
  * Voir `docs/catalogue-filters.md`.
  */
 import type { AttributeDataType } from '../types/attribute.js'
+import { MATERIAL_ATTRIBUTE_SLUG } from '../types/catalogue_filters.js'
 import {
   SPEC_STATUS_REMOVED,
   SPEC_STATUS_REVIEWED,
@@ -22,8 +23,8 @@ import {
   type WantedReferentialInput,
 } from '../types/catalogue_spec.js'
 
-/** Slug de l'attribut « Matière » (liste fermée). */
-export const MATERIAL_ATTRIBUTE_SLUG = 'material'
+/** Slug de l'attribut « Matière » (liste fermée), déclaré par le registre des filtres communs. */
+export { MATERIAL_ATTRIBUTE_SLUG }
 
 /** Position du premier filtre propre à une sous-catégorie (après les filtres communs). */
 export const SPEC_FILTER_POSITION_START = 10

@@ -80,11 +80,13 @@
     "chips": {
       "label": "Zoekfilters",
       "remove": "Filter ‘{label}’ verwijderen",
+      "priceFrom": "Min. prijs € {amount}",
       "priceMax": "Max. prijs € {amount}",
       "moqMax": "Minimale bestelling ≤ {amount}",
       "leadTimeMax": "Levertijd ≤ {amount} dagen",
       "category": "Categorie",
       "attributeValue": "Kenmerk",
+      "attributeFlag": "Kenmerk",
       "certification": "Certificering",
       "supplier": "Leverancier",
       "eco": "Milieuvriendelijk",

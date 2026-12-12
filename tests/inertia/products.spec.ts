@@ -35,7 +35,16 @@ const translations = {
     'Sélectionnez une catégorie pour afficher ses filtres.',
   'products.index.filtersTitle': 'Filtres',
   'products.index.reset': 'Réinitialiser',
-  'products.index.quickFilters': 'Filtres rapides',
+  'products.index.moreFilters': '{count, plural, =0 {Plus de filtres} other {Plus de filtres (#)}}',
+  'products.index.lessFilters': 'Moins de filtres',
+  'products.index.color.title': 'Couleur',
+  'products.index.color.more': 'Plus de couleurs',
+  'products.index.color.less': 'Moins de couleurs',
+  'products.index.color.shades': 'Nuances',
+  'products.index.allCriteria': 'Tous les critères cochés',
+  'products.index.yes': 'Oui',
+  'products.index.bounds.min': 'Min',
+  'products.index.bounds.max': 'Max',
   'products.index.emptyHint': 'Élargissez vos critères.',
   'products.card.minQuantity': '{count, plural, one {Min. # pièce} other {Min. # pièces}}',
   'products.card.madeInEurope': 'Fabriqué en Europe',
@@ -44,7 +53,7 @@ const translations = {
   'products.index.rangeUnder': '< {max}',
   'products.index.rangeOver': '≥ {min}',
   'products.index.rangeBetween': '{min}–{max}',
-  'products.index.price.title': 'Prix',
+  'products.index.price.title': 'Prix unitaire HT',
   'products.index.price.currency': '€',
   'products.index.moq.title': 'Quantité minimum',
   'products.index.moq.any': 'Toutes les quantités',
@@ -315,7 +324,9 @@ describe('products/index.vue', () => {
     expect(wrapper.text()).toContain('Fabriqué en Europe')
     // Le terme se saisit dans la barre de recherche globale, plus dans les filtres.
     expect(wrapper.find('#search').exists()).toBe(false)
-    expect(wrapper.find('#category').findAll('option')).toHaveLength(2)
+    // Catégorie : un arbre (« Toutes les catégories » + la catégorie), plus de liste déroulante.
+    expect(wrapper.find('#category').exists()).toBe(false)
+    expect(wrapper.findAll('[data-testid="category-tree"] button')).toHaveLength(2)
     // La case « Fabriqué en Europe » a disparu : la provenance « Europe » la remplace.
     expect(wrapper.find('#madeInEurope').exists()).toBe(false)
     expect(wrapper.find('#origin-europe').exists()).toBe(true)
@@ -523,7 +534,7 @@ describe('products/index.vue', () => {
     })
 
     // Facettes transverses toujours affichées, libellés rendus depuis les bornes.
-    expect(wrapper.text()).toContain('Prix')
+    expect(wrapper.text()).toContain('Prix unitaire HT')
     expect(wrapper.text()).toContain('Quantité minimum')
     // Premier bucket prix (« < 1 € ») cliquable ; on coche le 3ᵉ (index 2 : 3–5 €).
     // L'id utilise un préfixe slug stable (`price`), jamais le titre localisé.
@@ -550,23 +561,24 @@ describe('products/index.vue', () => {
       },
     })
 
-    // Plus de tranches de quantité : une liste de seuils, « Toutes » en tête.
+    // Plus de tranches de quantité : des seuils à choix unique, « Toutes » en tête.
     expect(wrapper.find('#numeric-moq-0').exists()).toBe(false)
-    const select = wrapper.get<HTMLSelectElement>('#moq-max')
-    expect(select.findAll('option').map((option) => option.text())).toEqual([
+    expect(wrapper.find('#moq-max').exists()).toBe(false)
+    const radios = wrapper.findAll<HTMLInputElement>('input[type="radio"][name="moq"]')
+    expect(radios.map((radio) => radio.element.closest('label')?.textContent?.trim())).toEqual([
       'Toutes les quantités',
-      '≤ 25',
-      '≤ 50',
+      '≤ 251',
+      '≤ 501',
       '≤ 60',
-      '≤ 100',
-      '≤ 250',
-      '≤ 500',
-      '≤ 1000',
+      '≤ 1001',
+      '≤ 2501',
+      '≤ 5001',
+      '≤ 10001',
     ])
-    expect(select.element.value).toBe('60')
+    expect(wrapper.get<HTMLInputElement>('#moq-60').element.checked).toBe(true)
 
-    await select.setValue('100')
-    await select.setValue('')
+    await wrapper.get('#moq-100').setValue(true)
+    await wrapper.get('#moq-any').setValue(true)
 
     const [set, cleared] = vi
       .mocked(router.get)

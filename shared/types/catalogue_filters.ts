@@ -1,5 +1,10 @@
 import type { AttributeDataType, AttributeFilterMode } from './attribute.js'
-import type { CategoryAttributeType, CategoryFacetBarType } from './category.js'
+import type {
+  CategoryAttributeType,
+  CategoryFacetBarType,
+  CategoryFacetType,
+  CategoryType,
+} from './category.js'
 import type { CertificationFacetBarType } from './certification.js'
 import type { CatalogueEnumFacetsType, CatalogueNumericFacetsType } from './product.js'
 import type { SupplierFacetBarType } from './supplier.js'
@@ -133,15 +138,141 @@ export interface CatalogueBarAttributes {
   common: FacetAttributeSource[]
 }
 
+/** Attribut « matière » : une seule liste fermée pour tout le catalogue. */
+export const MATERIAL_ATTRIBUTE_SLUG = 'material'
+
+/** Filtres communs à tout le catalogue, quelle que soit la catégorie. */
+export const COMMON_FILTER_KEYS = [
+  'category',
+  'origin',
+  'color',
+  'material',
+  'price',
+  'moq',
+  'eco',
+  'supplier',
+  'certifications',
+  'newOnly',
+  'stock',
+] as const
+
+export type CommonFilterKey = (typeof COMMON_FILTER_KEYS)[number]
+
+/**
+ * Où un filtre commun se range dans la barre : affiché d'emblée (`default`),
+ * sous « plus de filtres » (`more`), ou pas du tout (`hidden`).
+ */
+export const COMMON_FILTER_VISIBILITIES = ['default', 'more', 'hidden'] as const
+
+export type CommonFilterVisibility = (typeof COMMON_FILTER_VISIBILITIES)[number]
+
+/** Un filtre commun du registre : sa place, et les attributs du référentiel qu'il lit. */
+export interface CommonFilterDefinition {
+  key: CommonFilterKey
+  visibility: CommonFilterVisibility
+  /** Slugs des attributs portés par ce filtre (vide : le filtre ne lit pas d'attribut). */
+  attributeSlugs: readonly string[]
+}
+
+/**
+ * Registre des filtres communs : **l'ordre du tableau est l'ordre d'affichage**
+ * (classeur « Filtres communs »), `visibility` range chaque filtre. C'est aussi
+ * la seule déclaration des slugs d'attributs communs (couleur, nuance, matière).
+ * La barre acheteur (`inertia/components/catalogue_filters.vue`) se construit
+ * dessus, puis ajoute les filtres de la catégorie.
+ */
+export const COMMON_FILTER_REGISTRY: readonly CommonFilterDefinition[] = [
+  { key: 'category', visibility: 'default', attributeSlugs: [] },
+  { key: 'origin', visibility: 'default', attributeSlugs: [] },
+  {
+    key: 'color',
+    visibility: 'default',
+    attributeSlugs: [COLOR_ATTRIBUTE_SLUG, COLOR_SHADE_ATTRIBUTE_SLUG],
+  },
+  { key: 'material', visibility: 'default', attributeSlugs: [MATERIAL_ATTRIBUTE_SLUG] },
+  { key: 'price', visibility: 'default', attributeSlugs: [] },
+  { key: 'moq', visibility: 'default', attributeSlugs: [] },
+  { key: 'eco', visibility: 'default', attributeSlugs: [] },
+  { key: 'supplier', visibility: 'default', attributeSlugs: [] },
+  { key: 'certifications', visibility: 'more', attributeSlugs: [] },
+  { key: 'newOnly', visibility: 'more', attributeSlugs: [] },
+  // Stock : masqué tant que la donnée n'est pas fiable (#325).
+  { key: 'stock', visibility: 'hidden', attributeSlugs: [] },
+]
+
 /**
  * Slugs des attributs communs à tout le catalogue, dans l'ordre d'affichage :
- * couleur (famille puis nuance) et matière.
+ * couleur (famille puis nuance) et matière. Lus dans le registre.
  */
-export const COMMON_FILTER_ATTRIBUTE_SLUGS: readonly string[] = [
-  COLOR_ATTRIBUTE_SLUG,
-  COLOR_SHADE_ATTRIBUTE_SLUG,
-  'material',
-]
+export const COMMON_FILTER_ATTRIBUTE_SLUGS: readonly string[] = COMMON_FILTER_REGISTRY.flatMap(
+  (filter) => filter.attributeSlugs
+)
+
+/** Attributs de la barre répartis entre filtres communs et bloc de la catégorie. */
+export interface CatalogueBarLayout {
+  /** Attributs communs présents (couleur, nuance, matière), par slug. */
+  common: Record<string, CategoryFacetType>
+  /** Filtres de la catégorie « affichés par défaut », dans l'ordre reçu. */
+  categoryDefault: CategoryFacetType[]
+  /** Filtres de la catégorie rangés sous « plus de filtres ». */
+  categoryMore: CategoryFacetType[]
+}
+
+/**
+ * Ce que les filtres communs de la barre lisent pour s'afficher : les facettes
+ * reçues par la page, et les attributs communs déjà dédoublonnés.
+ */
+export interface CatalogueBarFacets {
+  categories: CategoryType[]
+  categoryFacet?: CategoryFacetCountsType
+  /** Attributs communs présents (couleur, nuance, matière), par slug. */
+  attributes: Record<string, CategoryFacetType>
+  /** Faux : compteurs des attributs communs indisponibles (moteur éteint). */
+  hasAttributeCounts: boolean
+  certificationFacet: CertificationFacetBarType
+  supplierFacet?: SupplierFacetBarType
+  numericFacets: CatalogueNumericFacetsType
+  enumFacets?: CatalogueEnumFacetsType
+}
+
+/** Une sous-catégorie de l'arbre de la barre. */
+export interface CategoryTreeLeaf {
+  id: number
+  label: string
+  /** Nombre de produits ; `null` sans compteurs. */
+  count: number | null
+}
+
+/** Une catégorie de premier niveau de l'arbre de la barre, avec ses sous-catégories. */
+export interface CategoryTreeBranch extends CategoryTreeLeaf {
+  children: CategoryTreeLeaf[]
+}
+
+/** Ce que l'arbre de la barre lit pour se construire. */
+export interface CategoryTreeInput {
+  categories: readonly CategoryType[]
+  counts?: CategoryFacetCountsType
+  selectedId: number | null
+}
+
+/** Ce qu'il faut savoir d'une option de facette pour décider de l'afficher. */
+export interface FacetOptionState {
+  count: number | null
+  selected: boolean
+  hasCounts: boolean
+}
+
+/**
+ * Contrôle d'un filtre de catégorie, selon le type de son attribut : case
+ * « Oui » (`flag`), champs min et max (`bounds`), cases à cocher (`options`).
+ */
+export type FacetControl = 'flag' | 'bounds' | 'options'
+
+/** Intervalle libre saisi dans deux champs min et max (`null` = borne ouverte). */
+export interface NumericBounds {
+  min: number | null
+  max: number | null
+}
 
 /**
  * Compteurs de catégorie : nombre de produits par catégorie, une catégorie

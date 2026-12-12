@@ -29,7 +29,7 @@
       "on_order": "Por encomenda"
     },
     "price": {
-      "title": "Preço",
+      "title": "Preço unitário sem IVA",
       "currency": "€"
     },
     "moq": {
@@ -51,7 +51,6 @@
     },
     "filtersTitle": "Filtros",
     "reset": "Repor",
-    "quickFilters": "Filtros rápidos",
     "emptyHint": "Alargue os critérios ou reponha os filtros.",
     "sort": {
       "label": "Ordenar por",
@@ -67,7 +66,21 @@
       "title": "Fornecedor",
       "search": "Procurar um fornecedor",
       "empty": "Nenhum fornecedor corresponde."
-    }
+    },
+    "color": {
+      "title": "Cor",
+      "more": "Mais cores",
+      "less": "Menos cores",
+      "shades": "Tons"
+    },
+    "allCriteria": "Todos os critérios assinalados",
+    "yes": "Sim",
+    "bounds": {
+      "min": "Mín.",
+      "max": "Máx."
+    },
+    "moreFilters": "{count, plural, =0 {Mais filtros} other {Mais filtros (#)}}",
+    "lessFilters": "Menos filtros"
   },
   "show": {
     "backToCatalogue": "Voltar ao catálogo",

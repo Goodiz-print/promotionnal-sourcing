@@ -4,6 +4,9 @@ import db from '@adonisjs/lucid/services/db'
 import ReferenceDataCache from '#services/reference_data/reference_data_cache'
 import DatabaseReferenceDataVersionStore from '#services/reference_data/reference_data_version_store'
 import ProductCatalogueService from '#services/product_catalogue_service'
+import Supplier from '#models/supplier'
+import { CategoryFactory } from '#database/factories/category_factory'
+import { ProductFactory } from '#database/factories/product_factory'
 import { REFERENCE_DATA_VERSION_CHECK_MS } from '#shared/types/reference_data'
 import { useDatabase } from '#tests/utils/setup'
 
@@ -75,5 +78,61 @@ test.group('ProductCatalogueService — catégories disponibles partagées', (gr
     assert.isAbove(categories.length, 0)
     assert.isTrue(Object.isFrozen(categories))
     assert.isTrue(categories.every((category) => Object.isFrozen(category.$extras)))
+  })
+
+  test('ajoute les parents des sous-catégories fournies, jusqu’à la racine, avant elles', async ({
+    assert,
+  }) => {
+    const supplier = await Supplier.findByOrFail('slug', 'eurogoods')
+    const root = await CategoryFactory.create()
+    const middle = await CategoryFactory.merge({ parentId: root.id }).create()
+    const leaf = await CategoryFactory.merge({ parentId: middle.id }).create()
+    const emptySibling = await CategoryFactory.merge({ parentId: root.id }).create()
+    await ProductFactory.merge({ supplierId: supplier.id, categoryId: leaf.id }).create()
+    const service = await app.container.make(ProductCatalogueService)
+
+    const categories = await service.availableCategories()
+    const ids = categories.map((category) => category.id)
+
+    // Les ancêtres sans produit direct sont là, chacun avant ses enfants.
+    assert.includeMembers(ids, [root.id, middle.id, leaf.id])
+    assert.isBelow(ids.indexOf(root.id), ids.indexOf(middle.id))
+    assert.isBelow(ids.indexOf(middle.id), ids.indexOf(leaf.id))
+    // Une catégorie sans produit ni sous-catégorie fournie reste absente.
+    assert.notInclude(ids, emptySibling.id)
+    assert.lengthOf(new Set(ids), ids.length)
+  })
+
+  test('une sous-catégorie sans produit actif n’amène pas son parent', async ({ assert }) => {
+    const supplier = await Supplier.findByOrFail('slug', 'eurogoods')
+    const root = await CategoryFactory.create()
+    const child = await CategoryFactory.merge({ parentId: root.id }).create()
+    await ProductFactory.apply('unpublished')
+      .merge({ supplierId: supplier.id, categoryId: child.id })
+      .create()
+    const service = await app.container.make(ProductCatalogueService)
+
+    const categories = await service.availableCategories()
+    const ids = categories.map((category) => category.id)
+
+    assert.notInclude(ids, root.id)
+    assert.notInclude(ids, child.id)
+  })
+
+  test('featuredCategories ne met en avant que des catégories qui ont des produits', async ({
+    assert,
+  }) => {
+    const supplier = await Supplier.findByOrFail('slug', 'eurogoods')
+    const root = await CategoryFactory.create()
+    const child = await CategoryFactory.merge({ parentId: root.id }).create()
+    await ProductFactory.merge({ supplierId: supplier.id, categoryId: child.id }).create()
+    const service = await app.container.make(ProductCatalogueService)
+
+    const categories = await service.featuredCategories(1000)
+    const featured = categories.map((category) => category.id)
+
+    assert.include(featured, child.id)
+    assert.notInclude(featured, root.id)
+    assert.lengthOf(await service.featuredCategories(1), 1)
   })
 })

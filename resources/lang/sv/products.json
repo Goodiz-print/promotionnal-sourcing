@@ -29,7 +29,7 @@
       "on_order": "På beställning"
     },
     "price": {
-      "title": "Pris",
+      "title": "Styckpris exkl. moms",
       "currency": "€"
     },
     "moq": {
@@ -51,7 +51,6 @@
     },
     "filtersTitle": "Filter",
     "reset": "Återställ",
-    "quickFilters": "Snabbfilter",
     "emptyHint": "Utvidga dina kriterier eller återställ filtren.",
     "sort": {
       "label": "Sortera efter",
@@ -67,7 +66,21 @@
       "title": "Leverantör",
       "search": "Sök leverantör",
       "empty": "Ingen leverantör matchar."
-    }
+    },
+    "color": {
+      "title": "Färg",
+      "more": "Fler färger",
+      "less": "Färre färger",
+      "shades": "Nyanser"
+    },
+    "allCriteria": "Alla markerade kriterier",
+    "yes": "Ja",
+    "bounds": {
+      "min": "Min",
+      "max": "Max"
+    },
+    "moreFilters": "{count, plural, =0 {Fler filter} other {Fler filter (#)}}",
+    "lessFilters": "Färre filter"
   },
   "show": {
     "backToCatalogue": "Tillbaka till katalogen",

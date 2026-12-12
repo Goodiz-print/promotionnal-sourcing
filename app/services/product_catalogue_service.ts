@@ -7,7 +7,7 @@ import ReferenceDataService from '#services/reference_data_service'
 import CatalogueFilterService from '#services/catalogue_filter_service'
 import { applyProductFilter } from '#services/product_filter_query'
 import { freezeSharedModel } from '#shared/helpers/reference_data'
-import { orderCategoriesAsTree } from '#shared/helpers/category_tree'
+import { orderCategoriesAsTree, missingParentIds } from '#shared/helpers/category_tree'
 import type { ProductDirectoryFilters } from '#shared/types/product'
 import type { ProductSearchFilter, ProductSearchSort } from '#shared/types/search'
 
@@ -158,16 +158,19 @@ export default class ProductCatalogueService {
   }
 
   /**
-   * Catégories ayant au moins un produit actif (pour le filtre catégorie).
-   * Liste calculée gardée en cache le temps de sa durée de vie (#338) : un
-   * produit activé ou désactivé y apparaît au plus tard à son expiration.
+   * Catégories du filtre catégorie : celles qui ont au moins un produit actif,
+   * **et leurs parents** (l'arbre catégorie > sous-catégorie de la barre a
+   * besoin du premier niveau, même sans produit direct ; choisir un parent
+   * inclut ses sous-catégories). Liste calculée gardée en cache le temps de sa
+   * durée de vie (#338) : un produit activé ou désactivé y apparaît au plus
+   * tard à son expiration.
    */
   availableCategories(): Promise<readonly Category[]> {
     return this.referenceData.remember('availableCategories', () => this.loadAvailableCategories())
   }
 
   private async loadAvailableCategories(): Promise<readonly Category[]> {
-    const categories = await Category.query()
+    const stocked = await Category.query()
       .whereHas('products', (products) =>
         products
           .where('isActive', true)
@@ -178,20 +181,40 @@ export default class ProductCatalogueService {
           )
       )
       .preload('translations')
+    const ancestors = await this.loadMissingAncestors(stocked)
+    // Marque lue par `featuredCategories` : un parent ajouté pour l'arbre n'a
+    // pas de produit à lui.
+    ancestors.forEach((category) => (category.$extras.withoutOwnProducts = true))
     // `position` est relatif aux sœurs : on suit l'arbre plutôt qu'un tri plat.
     // Liste partagée entre requêtes : tableau et modèles figés.
     return Object.freeze(
-      orderCategoriesAsTree(categories).map((entry) => freezeSharedModel(entry.category))
+      orderCategoriesAsTree([...stocked, ...ancestors]).map((entry) =>
+        freezeSharedModel(entry.category)
+      )
     )
   }
 
   /**
+   * Ancêtres absents de `categories`, remontés niveau par niveau jusqu'aux
+   * racines. Étape d'orchestration à effets (une requête par niveau manquant).
+   */
+  private async loadMissingAncestors(categories: readonly Category[]): Promise<Category[]> {
+    const missing = missingParentIds(categories)
+    if (missing.length === 0) return []
+    const parents = await Category.query().whereIn('id', missing).preload('translations')
+    if (parents.length === 0) return []
+    const above = await this.loadMissingAncestors([...categories, ...parents])
+    return [...parents, ...above]
+  }
+
+  /**
    * Catégories mises en avant sur l'accueil : les premières catégories ayant
-   * au moins un produit actif (même règle de visibilité que le filtre).
+   * au moins un produit actif (même règle de visibilité que le filtre). Les
+   * parents ajoutés pour l'arbre du filtre n'en font pas partie.
    */
   async featuredCategories(limit: number): Promise<Category[]> {
     const categories = await this.availableCategories()
-    return categories.slice(0, limit)
+    return categories.filter((category) => !category.$extras.withoutOwnProducts).slice(0, limit)
   }
 
   /**

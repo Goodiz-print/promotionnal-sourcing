@@ -26,6 +26,7 @@ const KEPT_WITHOUT_FILTERS = ['search', 'sort']
 /** Filtres à liste d'identifiants qui donnent une pastille par valeur, et leurs libellés. */
 const ID_LIST_CHIPS = [
   { key: 'attributeValueIds', kind: 'attributeValue', labels: 'attributeValues' },
+  { key: 'attributeFlagIds', kind: 'attributeFlag', labels: 'attributeFlags' },
   { key: 'certificationIds', kind: 'certification', labels: 'certifications' },
   { key: 'supplierIds', kind: 'supplier', labels: 'suppliers' },
 ] as const
@@ -39,8 +40,14 @@ const chip = (source: ChipSource): SearchFilterChipType => ({
   ...source,
 })
 
-function ceilingChips(filters: ProductDirectoryFilters): SearchFilterChipType[] {
-  return CATALOGUE_CEILING_FILTERS.flatMap((key: CatalogueCeilingFilter) => {
+/** Bornes libres qui donnent une pastille : le prix minimum, puis les plafonds. */
+const BOUND_CHIPS: readonly ('priceFrom' | CatalogueCeilingFilter)[] = [
+  'priceFrom',
+  ...CATALOGUE_CEILING_FILTERS,
+]
+
+function boundChips(filters: ProductDirectoryFilters): SearchFilterChipType[] {
+  return BOUND_CHIPS.flatMap((key) => {
     const amount = filters[key]
     return amount === null ? [] : [chip({ kind: key, param: key, amount })]
   })
@@ -59,11 +66,11 @@ function idListChips(
 
 /**
  * Pastilles des filtres actifs montrées dans la barre de recherche : catégorie,
- * plafonds (prix, MOQ, délai), provenance, valeurs d'attribut, certifications,
- * fournisseurs, éco-responsable — les filtres qu'une
- * requête en langage naturel peut poser, et le fournisseur coché à la main. Un
- * identifiant sans libellé (entité supprimée) garde sa pastille, pour rester
- * retirable.
+ * bornes libres (prix minimum, plafonds de prix, de MOQ et de délai),
+ * provenance, valeurs d'attribut, attributs oui / non, certifications,
+ * fournisseurs, éco-responsable — les filtres qu'une requête en langage naturel
+ * peut poser, et ceux cochés à la main dans la barre. Un identifiant sans
+ * libellé (entité supprimée) garde sa pastille, pour rester retirable.
  */
 export function buildFilterChips(
   filters: ProductDirectoryFilters,
@@ -84,13 +91,14 @@ export function buildFilterChips(
   )
   const eco = filters.ecoOnly ? [chip({ kind: 'eco', param: 'ecoOnly' })] : []
 
-  return [...category, ...ceilingChips(filters), ...zones, ...idListChips(filters, labels), ...eco]
+  return [...category, ...boundChips(filters), ...zones, ...idListChips(filters, labels), ...eco]
 }
 
 /** Remise à zéro d'un filtre scalaire, par type de pastille. */
 const SCALAR_RESETS: Partial<Record<SearchChipKind, Partial<ProductDirectoryFilters>>> = {
   // Les facettes d'attributs dépendent de la catégorie : elles partent avec elle.
   category: { categoryId: null, attributeValueIds: [], attributeFlagIds: [], attributeRanges: [] },
+  priceFrom: { priceFrom: null },
   priceMax: { priceMax: null },
   moqMax: { moqMax: null },
   leadTimeMax: { leadTimeMax: null },

@@ -80,11 +80,13 @@
     "chips": {
       "label": "Filtry wyszukiwania",
       "remove": "Usuń filtr „{label}”",
+      "priceFrom": "Cena min. {amount} €",
       "priceMax": "Cena maks. {amount} €",
       "moqMax": "Minimalne zamówienie ≤ {amount}",
       "leadTimeMax": "Termin ≤ {amount} dni",
       "category": "Kategoria",
       "attributeValue": "Cecha",
+      "attributeFlag": "Cecha",
       "certification": "Certyfikat",
       "supplier": "Dostawca",
       "eco": "Ekologiczny",

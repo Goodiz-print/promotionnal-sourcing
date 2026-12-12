@@ -29,6 +29,20 @@ export function compareSiblingCategories(a: CategoryTreeNode, b: CategoryTreeNod
 }
 
 /**
+ * Identifiants des parents référencés par ces catégories mais absents de la
+ * liste, sans doublon : ce qu'il reste à charger pour compléter l'arbre.
+ */
+export function missingParentIds(
+  categories: readonly Pick<CategoryTreeNode, 'id' | 'parentId'>[]
+): number[] {
+  const ids = new Set(categories.map((category) => category.id))
+  const parentIds = categories
+    .map((category) => category.parentId)
+    .filter((parentId): parentId is number => parentId !== null && !ids.has(parentId))
+  return [...new Set(parentIds)]
+}
+
+/**
  * Parcours en profondeur. Une catégorie dont le parent est absent de la liste
  * (ex. parent sans produit actif) est traitée comme une racine, pour ne jamais
  * disparaître. Chaque catégorie apparaît une seule fois, même si les données

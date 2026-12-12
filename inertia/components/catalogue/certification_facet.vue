@@ -18,7 +18,8 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 
-// Avec des compteurs, on masque les labels à 0 (aucun produit dans le jeu
+// Les labels cochés se combinent en ET (le produit les porte tous) : la mention
+// « tous les critères cochés » le dit. Avec des compteurs, on masque les labels à 0 (aucun produit dans le jeu
 // courant) — sauf ceux déjà cochés, pour pouvoir les décocher. Sans compteur
 // (moteur inerte), on affiche tout.
 const visible = computed<CertificationFacetType[]>(() =>
@@ -46,6 +47,7 @@ const groups = computed(() =>
     v-if="groups.length > 0"
     as="section"
     :title="t('products.index.certifications.title')"
+    :hint="t('products.index.allCriteria')"
   >
     <fieldset v-for="group in groups" :key="group.domain" class="flex flex-col gap-2">
       <legend class="pb-1.5 text-caption font-semibold text-text-secondary">

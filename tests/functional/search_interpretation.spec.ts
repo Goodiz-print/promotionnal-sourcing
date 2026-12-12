@@ -2,6 +2,7 @@ import { test } from '@japa/runner'
 import app from '@adonisjs/core/services/app'
 import db from '@adonisjs/lucid/services/db'
 import limiter from '@adonisjs/limiter/services/main'
+import { AttributeFactory } from '#database/factories/attribute_factory'
 import { UserFactory } from '#database/factories/user_factory'
 import aiConfig from '#config/ai'
 import Attribute from '#models/attribute'
@@ -97,6 +98,7 @@ test.group('Recherche — référentiel de l’interprétation', (group) => {
       {
         categoryId: category.id,
         attributeValueIds: [],
+        attributeFlagIds: [],
         certificationIds: [certification.id],
         supplierIds: [],
       },
@@ -106,6 +108,43 @@ test.group('Recherche — référentiel de l’interprétation', (group) => {
     assert.deepEqual(labels.categories, { [category.id]: category.label })
     assert.deepEqual(Object.keys(labels.certifications), [String(certification.id)])
     assert.deepEqual(labels.attributeValues, {})
+    assert.deepEqual(labels.attributeFlags, {})
+  })
+
+  test('labels nomme les attributs oui / non cochés, dans la langue demandée sinon la source', async ({
+    assert,
+  }) => {
+    const reference = await app.container.make(SearchReferenceService)
+    const flag = await AttributeFactory.apply('boolean').create()
+    await flag.related('translations').create({ locale: 'fr', name: 'Rechargeable', isAuto: false })
+    const unnamed = await AttributeFactory.apply('boolean').create()
+    const filters = { ...EMPTY_CATALOGUE_FILTERS, attributeFlagIds: [flag.id, unnamed.id, 999_999] }
+
+    const french = await reference.labels(filters, 'fr')
+    const english = await reference.labels(filters, 'en')
+
+    // Attribut sans nom ou inconnu : pas de libellé (la pastille garde son repli).
+    assert.deepEqual(french.attributeFlags, { [flag.id]: 'Rechargeable' })
+    assert.deepEqual(english.attributeFlags, { [flag.id]: 'Rechargeable' })
+  })
+
+  test('chips : un oui / non et un prix minimum ont leur pastille', async ({ assert }) => {
+    const reference = await app.container.make(SearchReferenceService)
+    const flag = await AttributeFactory.apply('boolean').create()
+    await flag.related('translations').create({ locale: 'fr', name: 'Rechargeable', isAuto: false })
+
+    const chips = await reference.chips(
+      { ...EMPTY_CATALOGUE_FILTERS, priceFrom: 1.5, attributeFlagIds: [flag.id] },
+      'fr'
+    )
+
+    assert.deepEqual(
+      chips.map((chip) => [chip.kind, chip.param, chip.label, chip.amount, chip.value]),
+      [
+        ['priceFrom', 'priceFrom', null, 1.5, null],
+        ['attributeFlag', 'attributeFlagIds', 'Rechargeable', null, String(flag.id)],
+      ]
+    )
   })
 
   test('chips libelle les pastilles des filtres actifs', async ({ assert }) => {

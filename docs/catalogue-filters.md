@@ -7,7 +7,7 @@ Chantier décidé dans l'[ADR 0009](adr/0009-filtres-catalogue-par-categorie.md)
 | 1         | Socle : colonnes, contraintes, types, transformers           | livré   |
 | 2         | Référentiel : chargement des classeurs, configuration, index | livré   |
 | 3         | Moteur : OU dans un filtre, ET entre filtres, compteurs      | livré   |
-| 4         | Barre de filtres de l'acheteur                               | à venir |
+| 4         | Barre de filtres de l'acheteur                               | livré   |
 | 5         | Formulaire fournisseur piloté par la catégorie               | à venir |
 | 6         | Connecteurs de flux                                          | à venir |
 | 7         | Réglages dans le back-office                                 | à venir |
@@ -215,7 +215,7 @@ Aucun champ nouveau, **aucune réindexation**. `attributes.<slug>` vaut `[1]` po
 
 Les services de facettes ne font plus que la mise en forme (`CatalogueCertificationFacetService`, `CatalogueSupplierFacetService`, `CatalogueFacetBarService.attributes` ; prix, quantité minimum, provenance et attributs par les fonctions pures de `shared/helpers/catalogue_facet_counts.ts`). Moteur inerte ou injoignable : aucune barre n'a de compteur (`hasCounts: false`), toutes les options restent proposées.
 
-Props de la page catalogue : `categoryFacet` (compteurs de l'arbre), `facetBar` (attributs de la catégorie), `commonFacetBar` (couleur, nuances, matière, disponibles sans catégorie), `certificationFacet`, `supplierFacet`, `numericFacets` (`price.buckets`, `moq.thresholds`), `enumFacets`. Chaque attribut de barre porte `isDefaultVisible`, `isMultiple`, `filterMode` et `flagCount` (compteur du « oui »). L'écran de l'incrément 4 les consommera ; la barre actuelle n'a reçu que le strict nécessaire (case « Fabriqué en Europe » et facette « Techniques de marquage » retirées, quantité minimum en liste de seuils).
+Props de la page catalogue : `categoryFacet` (compteurs de l'arbre), `facetBar` (attributs de la catégorie), `commonFacetBar` (couleur, nuances, matière, disponibles sans catégorie), `certificationFacet`, `supplierFacet`, `numericFacets` (`price.buckets`, `moq.thresholds`), `enumFacets`. Chaque attribut de barre porte `isDefaultVisible`, `isMultiple`, `filterMode` et `flagCount` (compteur du « oui »). L'écran qui les consomme est décrit dans « Barre acheteur (incrément 4) ».
 
 ### Interprétation d'une phrase, jeu de référence
 
@@ -231,3 +231,62 @@ La colonne `made_in_europe` (zone d'origine, badge, formulaire), le référentie
 - Services et contrôleur : `tests/functional/{catalogue_filter_service,catalogue_facet_count,catalogue_filter_semantics,catalogue_facet_bar,catalogue_certification_facet,catalogue_supplier_facet,product_search,product_numeric_facets,product_ceiling_filters}.spec.ts`.
 - **Parité moteur / PostgreSQL** : `tests/functional/search_filter_parity.spec.ts`, contre un vrai Meilisearch (job CI `test-search`, ignorée sans `MEILISEARCH_HOST`). Les cas (`tests/utils/catalogue_filter_fixtures.ts`) sont les mêmes que ceux de la spec PostgreSQL : OU dans un filtre, ET entre filtres, listes en ET, famille de couleur → nuances, Europe ⊃ France, parent ⊃ sous-catégories, filtre et compteur sur un slug couvert par le seul motif `attributes.*`.
 - Écran : `tests/inertia/{products,use_catalogue_filters,catalogue_toolbar}.spec.ts`, `tests/browser/products/catalogue_filters.spec.ts`.
+
+## Barre acheteur (incrément 4)
+
+`inertia/components/catalogue_filters.vue` se construit sur le **registre des filtres communs**, puis ajoute le bloc de la catégorie choisie. Aucune migration, aucune réindexation.
+
+### Registre des filtres communs
+
+`COMMON_FILTER_REGISTRY` (`shared/types/catalogue_filters.ts`) : **l'ordre du tableau est l'ordre d'affichage**, `visibility` range chaque filtre.
+
+| Ordre | Clé              | Place               | Contrôle                                                                 |
+| ----- | ---------------- | ------------------- | ------------------------------------------------------------------------ |
+| 1     | `category`       | affiché             | arbre catégorie > sous-catégorie, compteurs (`category_tree.vue`)        |
+| 2     | `origin`         | affiché             | 3 cases ; « Europe » inclut la France, origine inconnue sous aucune case |
+| 3     | `color`          | affiché             | pastilles des familles, « Plus de couleurs » déplie les nuances          |
+| 4     | `material`       | affiché             | cases ; avec compteurs, valeurs présentes seulement                      |
+| 5     | `price`          | affiché             | tranches + champs « Min » et « Max » (pas de curseur)                    |
+| 6     | `moq`            | affiché             | seuils « ≤ N », un seul choix (radios)                                   |
+| 7     | `eco`            | affiché             | case                                                                     |
+| 8     | `supplier`       | affiché             | liste avec recherche                                                     |
+| 9     | `certifications` | « plus de filtres » | cases par domaine, en ET (mention « Tous les critères cochés »)          |
+| 10    | `newOnly`        | « plus de filtres » | case                                                                     |
+| —     | `stock`          | masqué (#325)       | aucun rendu ; le filtre d'URL et le composable sont conservés            |
+
+Le registre est aussi la **seule déclaration des slugs d'attributs communs** : `color`, `color-shade`, `material` (`COMMON_FILTER_ATTRIBUTE_SLUGS` s'en déduit). `MATERIAL_ATTRIBUTE_SLUG` de `shared/types/certification.ts` et de `shared/helpers/catalogue_spec.ts`, et l'attribut matière de `SearchReferenceService`, le relisent. Déplacer un filtre (ordre, « plus de filtres », masqué) se fait dans le registre, sans toucher aux composants ; `common_filter.vue` rend un filtre d'après sa clé.
+
+### Bloc de la catégorie
+
+Les attributs de `facetBar` s'affichent dans l'ordre reçu. `layoutBarAttributes` (`shared/helpers/catalogue_filter_bar.ts`) les répartit :
+
+- `color`, `color-shade` et `material` peuvent figurer dans `facetBar` **et** dans `commonFacetBar` : ils ne sont gardés qu'**une fois**, à leur place de filtre commun (la version commune l'emporte, celle de la catégorie sert de repli) ;
+- `isDefaultVisible` vrai : affiché sous les filtres communs ; faux : rangé sous « plus de filtres », après les filtres communs qui s'y trouvent.
+
+Un contrôle par type (`facetControl`, rendu par `facet_group.vue`) :
+
+| Attribut             | Contrôle                                       | Filtre posé                        |
+| -------------------- | ---------------------------------------------- | ---------------------------------- |
+| liste (`any`)        | cases                                          | `attributeValueIds`                |
+| liste (`all`)        | cases + mention « Tous les critères cochés »   | `attributeValueIds`                |
+| oui / non            | une case « Oui » (décochée : pas de filtre)    | `attributeFlagIds`                 |
+| nombre à tranches    | une case par tranche                           | `attributeRanges` (`slug:min:max`) |
+| nombre sans tranches | champs « Min » et « Max » (`range_inputs.vue`) | un `attributeRanges` par attribut  |
+
+L'intervalle libre d'un nombre sans tranches réutilise `attributeRanges` : aucun paramètre d'URL ni prédicat nouveau, mais le maximum est **exclu** (`[min, max[`, comme une tranche). Les bornes de prix (`priceFrom`, `priceMax`), elles, sont incluses.
+
+### Comportements
+
+- **Sans moteur** (`hasCounts` faux partout) : la barre reste entière, sans compteur ; toutes les options sont proposées. Avec compteurs, une option sans produit est masquée sauf si elle est cochée (`isFacetOptionVisible`), y compris dans l'arbre (la catégorie choisie et son parent restent visibles).
+- **Arbre** : `ProductCatalogueService.availableCategories` ajoute les parents des sous-catégories qui ont des produits, jusqu'à la racine. Les sous-catégories ne s'affichent que sous la catégorie dépliée (celle choisie, ou le parent de celle choisie). `featuredCategories` (accueil) écarte ces parents sans produit à eux.
+- **« Plus de filtres »** : replié d'emblée, ouvert dès qu'un filtre y est posé (`countMoreFilters`) ; replié, le bouton annonce leur nombre. Son contenu reste dans le DOM.
+- **Champs min et max** : appliqués à la touche Entrée ou à la sortie du champ, jamais à chaque frappe ; un minimum supérieur au maximum les échange (`normalizeBounds`).
+- **Changer de catégorie** vide les valeurs, oui / non et tranches d'attributs, comme avant.
+- **Pastilles** (`shared/helpers/search_chips.ts`) : `priceFrom` et chaque `attributeFlagIds` ont la leur ; `SearchReferenceService.labels` rend les noms des attributs oui / non (`attributeFlags`). Tranches de prix, tranches d'attribut, nouveautés et stock restent sans pastille.
+
+### Tests
+
+- Unitaires : `tests/unit/{catalogue_filter_bar,category_tree,search_chips}.spec.ts`.
+- Services : `tests/functional/reference_data_version_store.spec.ts` (catégories disponibles et parents), `tests/functional/search_interpretation.spec.ts` (libellés et pastilles).
+- Écran : `tests/inertia/{catalogue_filters,catalogue_filter_components,products,use_catalogue_filters,search_filter_chips}.spec.ts`.
+- Navigateur : `tests/browser/products/catalogue_filter_bar.spec.ts` (« Écriture > Stylos », « Bille » puis « Roller », rechargement ; prix minimum et pastille ; « plus de filtres ») et `catalogue_filters.spec.ts`. Le seed de démo n'a pas de produit dans « Écriture > Stylos » : la spec crée ses stylos avec les factories.
