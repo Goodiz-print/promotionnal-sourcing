@@ -225,6 +225,29 @@ test.group('SupplierDocumentService — rattachement à la fiche', (group) => {
     assert.lengthOf(await documentsOf(sheet.id), 1)
   })
 
+  test('templateIds : gabarits de la fiche par URL, jamais un document d’un autre type', async ({
+    assert,
+  }) => {
+    const template = 'https://assets.fixture.example/docs/template.pdf'
+    const { service } = await serviceWith({ [template]: PDF, [FSC_URL]: PDF })
+    const [sheet, other] = [await product(), await product()]
+    await importDocuments(service, sheet, [
+      { url: template, type: 'marking_template', name: null },
+      certificate(FSC_URL),
+    ])
+    await importDocuments(service, other, [{ url: template, type: 'marking_template', name: null }])
+
+    const ids = await db.transaction((trx) =>
+      service.templateIds(trx, sheet, [template, FSC_URL, REACH_URL])
+    )
+
+    const [row] = await ProductDocument.query()
+      .where('productId', sheet.id)
+      .where('sourceUrl', template)
+    assert.deepEqual([...ids.entries()], [[template, row.id]])
+    assert.equal(row.originalName, 'template.pdf')
+  })
+
   test('syncFromFeed : un fichier partagé avec une autre fiche n’est pas libéré', async ({
     assert,
   }) => {

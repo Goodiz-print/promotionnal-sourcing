@@ -117,6 +117,10 @@ export type ProductMarkingPositionType = {
   maxWidthMm: number | null
   maxHeightMm: number | null
   templateDocumentId: number | null
+  /** Photo de la zone (lot 4c), `null` sans photo ou hors fiche publique. */
+  imageUrl: string | null
+  /** Gabarit PDF de la zone (lot 4c), `null` sans gabarit ou hors fiche publique. */
+  templateUrl: string | null
   position: number
   techniques: ProductMarkingPositionTechniqueType[]
 }
@@ -156,13 +160,31 @@ export interface ProductMarkingPositionTechniqueInput {
  * Position de marquage saisie (écart 2). `templateDocumentId` doit pointer un
  * document du produit de type `marking_template` (contrôlé par le service).
  * L'ordre du tableau donne la `position`.
+ *
+ * Photo (lot 4c) : renseignée par l'import seulement, jamais par le formulaire.
+ * `imageStorageObjectId` absent = photo de la position de même nom conservée.
  */
 export interface ProductMarkingPositionInput {
   name: string
   maxWidthMm?: number | null
   maxHeightMm?: number | null
   templateDocumentId?: number | null
+  imageStorageObjectId?: number | null
+  imageSourceUrl?: string | null
   techniques?: ProductMarkingPositionTechniqueInput[]
+}
+
+/** Photo d'une zone de marquage : copie Cellar et URL d'origine dans le flux. */
+export interface MarkingPositionImage {
+  imageStorageObjectId: number | null
+  imageSourceUrl: string | null
+}
+
+/** État d'une position avant sa réécriture (retrouvée ensuite par son nom). */
+export interface PreviousMarkingPosition {
+  name: string
+  defaultTechniqueId: number | null
+  image: MarkingPositionImage
 }
 
 /**

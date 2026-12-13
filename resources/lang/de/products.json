@@ -102,6 +102,8 @@
     "cartonDimensions": "Maße Umkarton (L × B × H, mm)",
     "marking": "Markierung",
     "markingPrices": "Markierungspreise",
+    "markingImageAlt": "Foto der Zone {name}",
+    "markingTemplate": "Vorlage",
     "markingTechnique": "Veredelungstechnik",
     "specifications": "Spezifikationen"
   },

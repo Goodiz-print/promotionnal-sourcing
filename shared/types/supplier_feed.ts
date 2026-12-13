@@ -168,7 +168,8 @@ export interface NormalizedMarkingPosition {
   maxHeightMm: number | null
   /**
    * Photos de la position (avec la zone de marquage dessinée, puis sans) et
-   * gabarit PDF. **Déclarés, pas encore persistés** : copiés dans Cellar au lot 4c.
+   * gabarit PDF. Lot 4c : une seule photo copiée dans Cellar (la zone dessinée
+   * d'abord), le gabarit devient un document `marking_template` de la fiche.
    */
   imageWithAreaUrl: string | null
   imageWithoutAreaUrl: string | null
@@ -560,7 +561,51 @@ export interface SupplierProductWrite {
  */
 export interface SupplierProductDownloads {
   images: ResolvedSupplierImage[] | null
+  /** Photos des zones de marquage ; `null` avec `--skip-images`. */
+  markingImages: ResolvedMarkingImages | null
   documents: ResolvedFeedDocuments | null
+}
+
+/**
+ * Photos des zones de marquage copiées dans Cellar (lot 4c) : objet Cellar par
+ * URL du flux. Une URL absente n'a pas pu être copiée cette fois (photo connue
+ * gardée). `freshStorageObjectIds` : copies neuves, à libérer si l'écriture échoue.
+ */
+export interface ResolvedMarkingImages {
+  byUrl: Map<string, number>
+  freshStorageObjectIds: number[]
+}
+
+/**
+ * Médias des zones de marquage pour l'écriture d'une fiche : gabarits rattachés
+ * (id du document `marking_template` par URL) et photos copiées (`null` = photos
+ * laissées telles quelles).
+ */
+export interface SupplierMarkingMedia {
+  templateIds: Map<string, number>
+  images: ResolvedMarkingImages | null
+}
+
+/** Ce qu'il faut pour réécrire le marquage d'une fiche importée. */
+export interface SupplierMarkingSync {
+  normalized: NormalizedProduct
+  refs: SupplierReferences
+  images: ResolvedMarkingImages | null
+}
+
+/** Image de flux téléchargée et acceptée, prête à stocker. */
+export interface FeedImageFile {
+  content: Buffer
+  extension: string
+  mimeType: string
+}
+
+/** Extension de fichier par type MIME des images de flux acceptées. */
+export const FEED_IMAGE_EXTENSIONS: Record<string, string> = {
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp',
+  'image/gif': 'gif',
 }
 
 /** Résultat de la synchronisation d'une galerie importée. */

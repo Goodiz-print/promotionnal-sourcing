@@ -102,6 +102,8 @@
     "cartonDimensions": "Dimensioni cartone master (L × l × H, mm)",
     "marking": "Marcatura",
     "markingPrices": "Prezzi di marcatura",
+    "markingImageAlt": "Foto della zona {name}",
+    "markingTemplate": "Modello",
     "markingTechnique": "Tecnica di marcatura",
     "specifications": "Specifiche"
   },

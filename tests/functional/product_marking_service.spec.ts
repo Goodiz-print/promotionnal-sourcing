@@ -4,23 +4,29 @@ import db from '@adonisjs/lucid/services/db'
 import ProductMarkingPosition from '#models/product_marking_position'
 import ProductMarkingPriceTier from '#models/product_marking_price_tier'
 import ProductMarkingService from '#services/product_marking_service'
+import StorageObject from '#models/storage_object'
 import { MarkingTechniqueFactory } from '#database/factories/marking_technique_factory'
 import { ProductFactory } from '#database/factories/product_factory'
+import { StorageObjectFactory } from '#database/factories/storage_object_factory'
 import { useDatabase } from '#tests/utils/setup'
+import { useFakeStorage } from '#tests/utils/storage'
 import type Product from '#models/product'
 import type {
   ProductMarkingPositionInput,
   ProductMarkingPriceTierInput,
 } from '#shared/types/marking'
 
-/** Synchronise le marquage dans une transaction, comme l'appelant réel. */
+/**
+ * Synchronise le marquage dans une transaction, comme l'appelant réel ; renvoie
+ * les pierres tombales des photos de zone.
+ */
 async function sync(
   product: Product,
   positions: ProductMarkingPositionInput[] | undefined,
   priceTiers?: ProductMarkingPriceTierInput[]
-) {
+): Promise<number[]> {
   const service = await app.container.make(ProductMarkingService)
-  await db.transaction((trx) => service.sync(trx, product, positions, priceTiers))
+  return db.transaction((trx) => service.sync(trx, product, positions, priceTiers))
 }
 
 function positionsOf(product: Product) {
@@ -209,5 +215,86 @@ test.group('ProductMarkingService — sync', (group) => {
 
     await assert.rejects(() => sync(product, undefined, [tier, tier]))
     assert.lengthOf(await ProductMarkingPriceTier.query().where('productId', product.id), 0)
+  })
+})
+
+test.group('ProductMarkingService — photos des zones (lot 4c)', (group) => {
+  useDatabase(group, { seed: 'none' })
+  useFakeStorage(group)
+
+  const FACE_URL = 'https://assets.fixture.example/zones/face.jpg'
+
+  /** Statut actuel de la clé d'un objet (`release` la remplace par une pierre tombale). */
+  async function statusOf(object: StorageObject) {
+    const rows = await StorageObject.query().where('key', object.key)
+    return rows.map((row) => row.status)
+  }
+
+  test('photo écrite par l’import, gardée par une saisie sans photo (formulaire)', async ({
+    assert,
+  }) => {
+    const product = await ProductFactory.with('supplier').with('category').create()
+    const photo = await StorageObjectFactory.create()
+    await sync(product, [
+      { name: 'Face', imageStorageObjectId: photo.id, imageSourceUrl: FACE_URL },
+    ])
+
+    const tombstones = await sync(product, [{ name: 'Face', maxWidthMm: 80 }])
+
+    const [position] = await positionsOf(product)
+    assert.include(position.serialize(), {
+      maxWidthMm: 80,
+      imageStorageObjectId: photo.id,
+      imageSourceUrl: FACE_URL,
+    })
+    assert.deepEqual(tombstones, [])
+    assert.deepEqual(await statusOf(photo), ['ready'])
+  })
+
+  test('photo remplacée, retirée ou zone renommée : l’ancienne devient une pierre tombale', async ({
+    assert,
+  }) => {
+    const product = await ProductFactory.with('supplier').with('category').create()
+    const [face, back, next] = await StorageObjectFactory.createMany(3)
+    await sync(product, [
+      { name: 'Face', imageStorageObjectId: face.id, imageSourceUrl: FACE_URL },
+      { name: 'Dos', imageStorageObjectId: back.id, imageSourceUrl: null },
+    ])
+
+    // Face : nouvelle photo ; Dos renommé « Manche » : sa photo n'est plus reprise.
+    const tombstones = await sync(product, [
+      { name: 'Face', imageStorageObjectId: next.id, imageSourceUrl: FACE_URL },
+      { name: 'Manche' },
+    ])
+
+    const purged = await StorageObject.query().whereIn('id', tombstones)
+    assert.sameMembers(
+      purged.map((row) => row.key),
+      [face.key, back.key]
+    )
+    assert.deepEqual(await statusOf(face), ['pending_delete'])
+    assert.deepEqual(await statusOf(back), ['pending_delete'])
+    assert.deepEqual(await statusOf(next), ['ready'])
+    const positions = await positionsOf(product)
+    assert.deepEqual(
+      positions.map((position) => [position.name, position.imageStorageObjectId]),
+      [
+        ['Face', next.id],
+        ['Manche', null],
+      ]
+    )
+  })
+
+  test('photo partagée avec la zone d’une autre fiche : jamais libérée', async ({ assert }) => {
+    const [first, second] = await ProductFactory.with('supplier').with('category').createMany(2)
+    const photo = await StorageObjectFactory.create()
+    const shared = { name: 'Face', imageStorageObjectId: photo.id, imageSourceUrl: FACE_URL }
+    await sync(first, [shared])
+    await sync(second, [shared])
+
+    const tombstones = await sync(first, [])
+
+    assert.deepEqual(tombstones, [])
+    assert.deepEqual(await statusOf(photo), ['ready'])
   })
 })

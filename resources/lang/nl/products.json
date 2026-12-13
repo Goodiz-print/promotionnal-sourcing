@@ -102,6 +102,8 @@
     "cartonDimensions": "Afmetingen master carton (L × B × H, mm)",
     "marking": "Bedrukking",
     "markingPrices": "Bedrukkingsprijzen",
+    "markingImageAlt": "Foto van de zone {name}",
+    "markingTemplate": "Sjabloon",
     "markingTechnique": "Bedrukkingstechniek",
     "specifications": "Specificaties"
   },

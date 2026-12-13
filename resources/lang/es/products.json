@@ -102,6 +102,8 @@
     "cartonDimensions": "Dimensiones de la caja exterior (L × An × Al, mm)",
     "marking": "Marcaje",
     "markingPrices": "Precios de marcaje",
+    "markingImageAlt": "Foto de la zona {name}",
+    "markingTemplate": "Plantilla",
     "markingTechnique": "Técnica de marcaje",
     "specifications": "Especificaciones"
   },

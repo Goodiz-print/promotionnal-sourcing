@@ -22,12 +22,15 @@ import ProductFeedExtrasService from '#services/product_feed_extras_service'
 import StorageService from '#services/storage/storage_service'
 import SupplierHttpClient from '#services/supplier_feed/supplier_http_client'
 import SupplierDocumentService from '#services/supplier_feed/supplier_document_service'
+import SupplierMarkingImageService from '#services/supplier_feed/supplier_marking_image_service'
 import SupplierReferenceService from '#services/supplier_feed/supplier_reference_service'
 import SupplierFeedSnapshotService from '#services/supplier_feed/supplier_feed_snapshot_service'
 import { SupplierFeedIncompleteException } from '#exceptions/supplier_feed_errors'
 import { isEuEeaCountry } from '#shared/types/country'
 import {
+  downloadedObjectIds,
   expiredPriceSkus,
+  feedImageExtension,
   isoDate,
   isUpcomingDate,
   openEndedDate,
@@ -54,6 +57,7 @@ import {
   unmatchedTechniqueLabels,
   variantAttributeValueIds,
 } from '#shared/helpers/supplier_feed_attributes'
+import { markingPositionMedia, markingTemplateDocuments } from '#shared/helpers/feed_marking'
 import type Supplier from '#models/supplier'
 import type SupplierConnector from '#services/supplier_feed/supplier_connector'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
@@ -70,6 +74,8 @@ import type {
   SupplierImportOptions,
   SupplierImportSummary,
   SupplierFeedKey,
+  SupplierMarkingMedia,
+  SupplierMarkingSync,
   SupplierFeedSnapshotInput,
   ResolvedFeedDocuments,
   SupplierProductDownloads,
@@ -77,13 +83,6 @@ import type {
   SupplierReferences,
   VariantAttributeValueIds,
 } from '#shared/types/supplier_feed'
-
-const IMAGE_EXTENSIONS: Record<string, string> = {
-  'image/jpeg': 'jpg',
-  'image/png': 'png',
-  'image/webp': 'webp',
-  'image/gif': 'gif',
-}
 
 /** Un point d'avancement est journalisé toutes les N fiches (imports complets). */
 const PROGRESS_EVERY = 500
@@ -135,7 +134,8 @@ export default class SupplierCatalogueImporter {
     protected snapshots: SupplierFeedSnapshotService,
     protected feedExtras: ProductFeedExtrasService,
     protected certifications: ProductCertificationService,
-    protected documents: SupplierDocumentService
+    protected documents: SupplierDocumentService,
+    protected markingImages: SupplierMarkingImageService
   ) {}
 
   async import(
@@ -325,10 +325,7 @@ export default class SupplierCatalogueImporter {
   ): Promise<boolean> {
     // Téléchargements hors transaction (réseau lent) ; libérés si l'écriture échoue.
     const downloads = await this.download(supplier, normalized, options)
-    const storedIds = [
-      ...(downloads.images ?? []).map((image) => image.storageObjectId),
-      ...(downloads.documents?.freshStorageObjectIds ?? []),
-    ]
+    const storedIds = downloadedObjectIds(downloads)
 
     const writeOnce = () =>
       db.transaction((trx) =>
@@ -352,8 +349,9 @@ export default class SupplierCatalogueImporter {
   }
 
   /**
-   * Images et documents PDF copiés dans Cellar. `null` = laissés tels quels :
-   * `--skip-images` / `--skip-documents`, ou galerie en échec de téléchargement.
+   * Images, photos des zones de marquage et documents PDF (gabarits des zones
+   * compris) copiés dans Cellar. `null` = laissés tels quels : `--skip-images` /
+   * `--skip-documents`, ou galerie en échec de téléchargement.
    */
   private async download(
     supplier: Supplier,
@@ -361,13 +359,21 @@ export default class SupplierCatalogueImporter {
     options: SupplierImportOptions
   ): Promise<SupplierProductDownloads> {
     const images = options.skipImages ? null : await this.resolveImages(supplier, normalized)
+    const fresh = (images ?? []).map((image) => image.storageObjectId)
     try {
+      const markingImages = options.skipImages
+        ? null
+        : await this.markingImages.resolve(normalized.markingPositions)
+      fresh.push(...(markingImages?.freshStorageObjectIds ?? []))
       const documents = options.skipDocuments
         ? null
-        : await this.documents.resolve(normalized.documents)
-      return { images, documents }
+        : await this.documents.resolve([
+            ...normalized.documents,
+            ...markingTemplateDocuments(normalized.markingPositions),
+          ])
+      return { images, markingImages, documents }
     } catch (error) {
-      await this.storage.discard((images ?? []).map((image) => image.storageObjectId))
+      await this.storage.discard(fresh)
       throw error
     }
   }
@@ -464,7 +470,7 @@ export default class SupplierCatalogueImporter {
     normalized: NormalizedProduct,
     refs: SupplierReferences,
     options: SupplierImportOptions,
-    { images, documents }: SupplierProductDownloads
+    { images, markingImages, documents }: SupplierProductDownloads
   ): Promise<SupplierProductWrite> {
     const existing = await Product.query({ client: trx })
       .where('supplierId', supplier.id)
@@ -546,12 +552,15 @@ export default class SupplierCatalogueImporter {
       this.priceTierInputs(normalized, variantInputs)
     )
 
-    const { positions, tiers } = this.markingInputs(normalized, refs)
-    await this.marking.sync(trx, product, positions, tiers)
-
     await this.syncPackaging(trx, product, normalized)
     await this.syncFeedExtras(trx, product, normalized)
+    // Documents d'abord : les zones de marquage pointent leurs gabarits.
     const documentTombstones = await this.syncDocuments(trx, product, documents)
+    const markingTombstones = await this.syncMarking(trx, product, {
+      normalized,
+      refs,
+      images: markingImages,
+    })
 
     product.stockStatus = this.stock.deriveStatus(
       variantInputs.map((input) => ({ isActive: true, stockStatus: input.stockStatus ?? null }))
@@ -574,7 +583,7 @@ export default class SupplierCatalogueImporter {
       created: !existing,
       isActive: product.isActive,
       needsTranslation,
-      tombstones: [...tombstones, ...documentTombstones],
+      tombstones: [...tombstones, ...documentTombstones, ...markingTombstones],
       variantImageIds,
     }
   }
@@ -587,6 +596,21 @@ export default class SupplierCatalogueImporter {
   ): Promise<number[]> {
     if (documents === null) return []
     return this.documents.syncFromFeed(trx, product, documents)
+  }
+
+  /**
+   * Zones et grille de marquage, gabarits rattachés aux documents tout juste
+   * synchronisés ; pierres tombales des photos de zone à purger.
+   */
+  private async syncMarking(
+    trx: TransactionClientContract,
+    product: Product,
+    { normalized, refs, images }: SupplierMarkingSync
+  ): Promise<number[]> {
+    const templateUrls = markingTemplateDocuments(normalized.markingPositions).map(({ url }) => url)
+    const templateIds = await this.documents.templateIds(trx, product, templateUrls)
+    const { positions, tiers } = this.markingInputs(normalized, refs, { templateIds, images })
+    return this.marking.sync(trx, product, positions, tiers)
   }
 
   /**
@@ -695,7 +719,8 @@ export default class SupplierCatalogueImporter {
    */
   private markingInputs(
     normalized: NormalizedProduct,
-    refs: SupplierReferences
+    refs: SupplierReferences,
+    media: SupplierMarkingMedia
   ): { positions: ProductMarkingPositionInput[]; tiers: ProductMarkingPriceTierInput[] } {
     const pricedTechniques = new Set<number>()
     const tiers: ProductMarkingPriceTierInput[] = []
@@ -738,6 +763,7 @@ export default class SupplierCatalogueImporter {
         name: position.name.slice(0, 255),
         maxWidthMm: position.maxWidthMm,
         maxHeightMm: position.maxHeightMm,
+        ...markingPositionMedia(position, media),
         techniques,
       }
     })
@@ -817,7 +843,7 @@ export default class SupplierCatalogueImporter {
           return null
         }
         const type = download.mimeType.split(';')[0].trim()
-        const extension = IMAGE_EXTENSIONS[type]
+        const extension = feedImageExtension(download.mimeType)
         if (!extension) continue
         const object = await this.storage.storeContent(download.content, extension, type)
         fresh.push(object.id)

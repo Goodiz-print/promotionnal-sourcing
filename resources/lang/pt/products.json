@@ -102,6 +102,8 @@
     "cartonDimensions": "Dimensões da caixa de transporte (C × L × A, mm)",
     "marking": "Marcação",
     "markingPrices": "Preços de marcação",
+    "markingImageAlt": "Foto da zona {name}",
+    "markingTemplate": "Modelo",
     "markingTechnique": "Técnica de marcação",
     "specifications": "Especificações"
   },

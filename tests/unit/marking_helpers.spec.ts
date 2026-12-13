@@ -1,5 +1,10 @@
 import { test } from '@japa/runner'
-import { defaultTechniqueId, hasSeveralDefaultTechniques } from '#shared/helpers/marking'
+import {
+  defaultTechniqueId,
+  hasSeveralDefaultTechniques,
+  markingImageObjectIds,
+  positionImage,
+} from '#shared/helpers/marking'
 
 test.group('marking helpers', () => {
   test('defaultTechniqueId : sans indicateur, la technique connue est conservée', ({ assert }) => {
@@ -31,5 +36,37 @@ test.group('marking helpers', () => {
     assert.isFalse(hasSeveralDefaultTechniques([]))
     assert.isFalse(hasSeveralDefaultTechniques([one, { markingTechniqueId: 2 }]))
     assert.isTrue(hasSeveralDefaultTechniques([one, { markingTechniqueId: 2, isDefault: true }]))
+  })
+
+  test('positionImage : la photo fournie fait foi, sinon celle de la position de même nom', ({
+    assert,
+  }) => {
+    const known = { imageStorageObjectId: 4, imageSourceUrl: 'https://supplier.example/a.jpg' }
+
+    // Formulaire : aucune photo fournie, la photo connue est gardée.
+    assert.deepEqual(positionImage({ name: 'Face' }, known), known)
+    assert.deepEqual(positionImage({ name: 'Face' }, undefined), {
+      imageStorageObjectId: null,
+      imageSourceUrl: null,
+    })
+    // Import : photo remplacée, ou retirée.
+    assert.deepEqual(
+      positionImage({ name: 'Face', imageStorageObjectId: 9, imageSourceUrl: 'b' }, known),
+      { imageStorageObjectId: 9, imageSourceUrl: 'b' }
+    )
+    assert.deepEqual(positionImage({ name: 'Face', imageStorageObjectId: null }, known), {
+      imageStorageObjectId: null,
+      imageSourceUrl: null,
+    })
+  })
+
+  test('markingImageObjectIds : objets distincts, sans zone sans photo', ({ assert }) => {
+    const ids = markingImageObjectIds([
+      { imageStorageObjectId: 4, imageSourceUrl: 'a' },
+      { imageStorageObjectId: null, imageSourceUrl: null },
+      { imageStorageObjectId: 4, imageSourceUrl: 'a' },
+      { imageStorageObjectId: 6, imageSourceUrl: null },
+    ])
+    assert.deepEqual(ids, [4, 6])
   })
 })

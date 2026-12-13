@@ -17,6 +17,7 @@ import AttributeValue from '#models/attribute_value'
 import Category from '#models/category'
 import Certification from '#models/certification'
 import MarkingTechnique from '#models/marking_technique'
+import StorageObject from '#models/storage_object'
 import Supplier from '#models/supplier'
 import SupplierFeedSnapshot from '#models/supplier_feed_snapshot'
 import MidoceanConnector from '#services/supplier_feed/midocean_connector'
@@ -54,6 +55,7 @@ import {
 } from '#tests/utils/supplier_feed'
 import { blankMarkingPositionExtras } from '#shared/helpers/supplier_feed'
 import type {
+  NormalizedMarkingPosition,
   NormalizedMarkingTechnique,
   NormalizedProduct,
   SupplierImportOptions,
@@ -466,7 +468,7 @@ test.group('Import de catalogue fournisseur', (group) => {
     )
   })
 
-  test('PDF injoignable écarté sans bloquer la fiche ; gabarit pas encore persisté (lot 4c)', async ({
+  test('PDF et photo de zone injoignables écartés sans bloquer la fiche ; zone sans gabarit', async ({
     assert,
   }) => {
     await runImport(new InMemorySupplierConnector([RICH]))
@@ -474,6 +476,7 @@ test.group('Import de catalogue fournisseur', (group) => {
 
     assert.lengthOf(await ProductDocument.query().where('productId', product.id), 0)
     assert.isNull(positions[0].templateDocumentId)
+    assert.isNull(positions[0].imageStorageObjectId)
   })
 
   test('flux pauvre : champs étendus à null, aucune technique par défaut', async ({ assert }) => {
@@ -1574,5 +1577,98 @@ test.group('Import de catalogue fournisseur — documents PDF (lot 4b)', (group)
 
     assert.notInclude(downloads.http.downloads, FSC_URL)
     assert.lengthOf(await feedDocuments(), 0)
+  })
+})
+
+test.group('Import de catalogue fournisseur — zones de marquage (lot 4c)', (group) => {
+  useDatabase(group, { seed: 'full' })
+  const storage = useFakeStorage(group)
+  useFakeGhostscript(group)
+  const AREA_URL = 'https://images.fixture.example/zone-face-area.jpg'
+  const TEMPLATE_URL = 'https://docs.fixture.example/gabarit-face.pdf'
+  const downloads = useFakeImageDownloads(group, [DEFAULT_IMAGE_URL, AREA_URL])
+
+  const withZone = (zone: Partial<NormalizedMarkingPosition> = {}) =>
+    normalizedProduct({
+      markingPositions: [
+        {
+          ...blankMarkingPositionExtras(),
+          name: 'Face',
+          maxWidthMm: 60,
+          maxHeightMm: 30,
+          imageWithAreaUrl: AREA_URL,
+          templateUrl: TEMPLATE_URL,
+          techniques: [],
+          ...zone,
+        },
+      ],
+    })
+
+  async function zoneOf() {
+    const product = await Product.findByOrFail('externalId', 'EXT-1')
+    const [position] = await ProductMarkingPosition.query().where('productId', product.id)
+    const templates = await ProductDocument.query()
+      .where('productId', product.id)
+      .where('type', 'marking_template')
+    return { position, templates }
+  }
+
+  group.each.setup(() => {
+    downloads.http.files[TEMPLATE_URL] = { content: pdfBuffer(2_000), mimeType: 'application/pdf' }
+  })
+
+  test('photo copiée et gabarit rattaché, réutilisés sans retéléchargement au réimport', async ({
+    assert,
+  }) => {
+    await runImport(new InMemorySupplierConnector([withZone()]))
+    const first = await zoneOf()
+    assert.lengthOf(first.templates, 1)
+    assert.include(first.templates[0].serialize(), {
+      sourceUrl: TEMPLATE_URL,
+      originalName: 'gabarit-face.pdf',
+    })
+    assert.equal(first.position.templateDocumentId, first.templates[0].id)
+    assert.equal(first.position.imageSourceUrl, AREA_URL)
+    assert.isNotNull(first.position.imageStorageObjectId)
+
+    await runImport(new InMemorySupplierConnector([withZone()]))
+
+    const second = await zoneOf()
+    assert.deepEqual(
+      downloads.http.downloads.filter((url) => url === AREA_URL || url === TEMPLATE_URL),
+      [AREA_URL, TEMPLATE_URL]
+    )
+    assert.equal(second.position.templateDocumentId, first.templates[0].id)
+    assert.equal(second.position.imageStorageObjectId, first.position.imageStorageObjectId)
+  })
+
+  test('--skip-images / --skip-documents gardent photo et gabarit ; flux qui les retire les libère', async ({
+    assert,
+  }) => {
+    await runImport(new InMemorySupplierConnector([withZone()]))
+    const { position: imported } = await zoneOf()
+    const photo = await StorageObject.findOrFail(imported.imageStorageObjectId)
+
+    await runImport(new InMemorySupplierConnector([withZone()]), {
+      ...OPTIONS,
+      skipImages: true,
+      skipDocuments: true,
+    })
+    const skipped = await zoneOf()
+    assert.equal(skipped.position.imageStorageObjectId, imported.imageStorageObjectId)
+    assert.equal(skipped.position.templateDocumentId, imported.templateDocumentId)
+
+    await runImport(
+      new InMemorySupplierConnector([withZone({ imageWithAreaUrl: null, templateUrl: null })])
+    )
+    const emptied = await zoneOf()
+    assert.include(emptied.position.serialize(), {
+      imageStorageObjectId: null,
+      imageSourceUrl: null,
+      templateDocumentId: null,
+    })
+    assert.lengthOf(emptied.templates, 0)
+    // Photo que plus rien ne référence : purgée de Cellar après le commit.
+    assert.isFalse(storage.driver.objects.has(photo.key))
   })
 })

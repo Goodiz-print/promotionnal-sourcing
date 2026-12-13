@@ -124,8 +124,9 @@ export default class ProductCatalogueService {
       // Marquage structuré (écart 2) : positions (et leurs techniques) + grille de
       // prix de marquage, groupée par technique puis quantité croissante (chaque
       // échelle dégressive reste lisible d'un bloc). Donnée de fiche, jamais un filtre.
+      // Photo et gabarit de chaque zone (lot 4c) : fichiers Cellar affichés.
       .preload('markingPositions', (positions) =>
-        positions.orderBy('position').preload('techniques', (rows) => rows.orderBy('id'))
+        positions.withScopes((scopes) => scopes.forProductPage())
       )
       .preload('markingPriceTiers', (tiers) =>
         tiers.orderBy('markingTechniqueId').orderBy('minQuantity')

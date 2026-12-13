@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { FileDown } from 'lucide-vue-next'
 import { useI18n } from '~/i18n'
 import BaseSection from '~/components/base/base_section.vue'
 import BaseTable from '~/components/base/base_table.vue'
@@ -8,7 +9,8 @@ import type { ProductMarkingPositionType, ProductMarkingPriceTierType } from '#s
 /**
  * Marquage structuré (écart 2) : positions (surface maximale, techniques) et
  * grille de prix de marquage. Donnée de fiche, jamais un filtre. Affiché dès
- * qu'une position ou un palier est renseigné.
+ * qu'une position ou un palier est renseigné. Chaque zone montre sa photo en
+ * vignette et un lien vers son gabarit PDF quand ils existent (lot 4c).
  */
 const props = defineProps<{
   positions: ProductMarkingPositionType[]
@@ -33,20 +35,47 @@ function techniques(position: ProductMarkingPositionType): string {
         <li
           v-for="position in positions"
           :key="position.id"
-          class="flex flex-col gap-0.5 py-3 first:pt-0 last:pb-0"
+          class="flex items-start gap-3 py-3 first:pt-0 last:pb-0"
+          data-testid="marking-position"
         >
-          <div class="flex items-baseline justify-between gap-4">
-            <span class="text-body-sm font-semibold text-text-primary">{{ position.name }}</span>
-            <span
-              v-if="position.maxWidthMm || position.maxHeightMm"
-              class="text-tabular text-caption text-text-muted"
+          <a
+            v-if="position.imageUrl"
+            :href="position.imageUrl"
+            target="_blank"
+            rel="noopener"
+            class="shrink-0"
+          >
+            <img
+              :src="position.imageUrl"
+              :alt="t('products.show.markingImageAlt', { name: position.name })"
+              loading="lazy"
+              class="size-16 rounded-md border border-hairline bg-card object-cover"
+            />
+          </a>
+          <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+            <div class="flex items-baseline justify-between gap-4">
+              <span class="text-body-sm font-semibold text-text-primary">{{ position.name }}</span>
+              <span
+                v-if="position.maxWidthMm || position.maxHeightMm"
+                class="text-tabular text-caption text-text-muted"
+              >
+                {{ position.maxWidthMm ?? '—' }} × {{ position.maxHeightMm ?? '—' }} mm
+              </span>
+            </div>
+            <p v-if="position.techniques.length > 0" class="text-body-sm text-text-secondary">
+              {{ techniques(position) }}
+            </p>
+            <a
+              v-if="position.templateUrl"
+              :href="position.templateUrl"
+              target="_blank"
+              rel="noopener"
+              class="inline-flex items-center gap-1 self-start text-body-sm font-semibold text-indigo-600 hover:underline"
             >
-              {{ position.maxWidthMm ?? '—' }} × {{ position.maxHeightMm ?? '—' }} mm
-            </span>
+              <FileDown class="size-4" aria-hidden="true" />
+              {{ t('products.show.markingTemplate') }}
+            </a>
           </div>
-          <p v-if="position.techniques.length > 0" class="text-body-sm text-text-secondary">
-            {{ techniques(position) }}
-          </p>
         </li>
       </ul>
 
