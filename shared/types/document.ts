@@ -27,6 +27,9 @@ export const DEFAULT_PRODUCT_DOCUMENT_TYPE: ProductDocumentType = 'spec_sheet'
 /** Taille maximale d'un PDF accepté, avant compression. */
 export const DOCUMENT_MAX_SIZE = '20mb' as const
 
+/** Même plafond en octets : un PDF de flux fournisseur plus lourd n'est pas copié (lot 4b). */
+export const DOCUMENT_MAX_BYTES = 20 * 1024 * 1024
+
 /** Type MIME servi pour tous les documents stockés. */
 export const DOCUMENT_MIME_TYPE = 'application/pdf' as const
 

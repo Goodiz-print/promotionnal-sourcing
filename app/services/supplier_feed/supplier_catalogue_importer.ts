@@ -21,6 +21,7 @@ import ProductCertificationService from '#services/product_certification_service
 import ProductFeedExtrasService from '#services/product_feed_extras_service'
 import StorageService from '#services/storage/storage_service'
 import SupplierHttpClient from '#services/supplier_feed/supplier_http_client'
+import SupplierDocumentService from '#services/supplier_feed/supplier_document_service'
 import SupplierReferenceService from '#services/supplier_feed/supplier_reference_service'
 import SupplierFeedSnapshotService from '#services/supplier_feed/supplier_feed_snapshot_service'
 import { SupplierFeedIncompleteException } from '#exceptions/supplier_feed_errors'
@@ -70,6 +71,8 @@ import type {
   SupplierImportSummary,
   SupplierFeedKey,
   SupplierFeedSnapshotInput,
+  ResolvedFeedDocuments,
+  SupplierProductDownloads,
   SupplierProductWrite,
   SupplierReferences,
   VariantAttributeValueIds,
@@ -131,7 +134,8 @@ export default class SupplierCatalogueImporter {
     protected translations: TranslationQueueService,
     protected snapshots: SupplierFeedSnapshotService,
     protected feedExtras: ProductFeedExtrasService,
-    protected certifications: ProductCertificationService
+    protected certifications: ProductCertificationService,
+    protected documents: SupplierDocumentService
   ) {}
 
   async import(
@@ -320,15 +324,15 @@ export default class SupplierCatalogueImporter {
     options: SupplierImportOptions
   ): Promise<boolean> {
     // Téléchargements hors transaction (réseau lent) ; libérés si l'écriture échoue.
-    // `null` = galerie laissée telle quelle (`--skip-images` ou téléchargement en échec).
-    const images = options.skipImages ? null : await this.resolveImages(supplier, normalized)
-    const storedIds = (images ?? [])
-      .map((image) => image.storageObjectId)
-      .filter((id): id is number => id !== null)
+    const downloads = await this.download(supplier, normalized, options)
+    const storedIds = [
+      ...(downloads.images ?? []).map((image) => image.storageObjectId),
+      ...(downloads.documents?.freshStorageObjectIds ?? []),
+    ]
 
     const writeOnce = () =>
       db.transaction((trx) =>
-        this.write(trx, supplier, supplierSlug, normalized, refs, options, images)
+        this.write(trx, supplier, supplierSlug, normalized, refs, options, downloads)
       )
     // Import concurrent (voir PRODUCT_IDENTITY_CONSTRAINTS) : rejoué une fois.
     const result = await retryOnceOnUniqueViolation(
@@ -345,6 +349,27 @@ export default class SupplierCatalogueImporter {
     await emitter.emit(ProductChanged, new ProductChanged(result.productId))
     await this.queueTranslation(result, options.locale)
     return result.created
+  }
+
+  /**
+   * Images et documents PDF copiés dans Cellar. `null` = laissés tels quels :
+   * `--skip-images` / `--skip-documents`, ou galerie en échec de téléchargement.
+   */
+  private async download(
+    supplier: Supplier,
+    normalized: NormalizedProduct,
+    options: SupplierImportOptions
+  ): Promise<SupplierProductDownloads> {
+    const images = options.skipImages ? null : await this.resolveImages(supplier, normalized)
+    try {
+      const documents = options.skipDocuments
+        ? null
+        : await this.documents.resolve(normalized.documents)
+      return { images, documents }
+    } catch (error) {
+      await this.storage.discard((images ?? []).map((image) => image.storageObjectId))
+      throw error
+    }
   }
 
   /**
@@ -439,7 +464,7 @@ export default class SupplierCatalogueImporter {
     normalized: NormalizedProduct,
     refs: SupplierReferences,
     options: SupplierImportOptions,
-    images: ResolvedSupplierImage[] | null
+    { images, documents }: SupplierProductDownloads
   ): Promise<SupplierProductWrite> {
     const existing = await Product.query({ client: trx })
       .where('supplierId', supplier.id)
@@ -526,6 +551,7 @@ export default class SupplierCatalogueImporter {
 
     await this.syncPackaging(trx, product, normalized)
     await this.syncFeedExtras(trx, product, normalized)
+    const documentTombstones = await this.syncDocuments(trx, product, documents)
 
     product.stockStatus = this.stock.deriveStatus(
       variantInputs.map((input) => ({ isActive: true, stockStatus: input.stockStatus ?? null }))
@@ -548,9 +574,19 @@ export default class SupplierCatalogueImporter {
       created: !existing,
       isActive: product.isActive,
       needsTranslation,
-      tombstones,
+      tombstones: [...tombstones, ...documentTombstones],
       variantImageIds,
     }
+  }
+
+  /** Documents PDF du flux (`null` = laissés tels quels) ; pierres tombales à purger. */
+  private async syncDocuments(
+    trx: TransactionClientContract,
+    product: Product,
+    documents: ResolvedFeedDocuments | null
+  ): Promise<number[]> {
+    if (documents === null) return []
+    return this.documents.syncFromFeed(trx, product, documents)
   }
 
   /**

@@ -29,6 +29,7 @@ Sur le staging, l'import passe par le workflow **Seed staging**, qui rattache au
 | `--locale`                  | Langue du flux : `fr` (défaut), `en`, `de`, `es`                                               |
 | `--dry-run`                 | Bilan (produits, catégories, techniques et tailles non reconnues) sans aucune écriture en base |
 | `--skip-images`             | Ne touche pas à la galerie (sinon les images sont copiées dans Cellar)                         |
+| `--skip-documents`          | Ne touche pas aux documents PDF (sinon copiés dans Cellar, voir « Documents PDF »)             |
 | `--force`                   | Autorise l'exécution avec `NODE_ENV=production` (refusée sinon)                                |
 
 Relançable sans risque : un second import met les fiches à jour, sans doublon.
@@ -128,7 +129,7 @@ Un connecteur **ne fait que lire** : il traduit le flux en `NormalizedProduct[]`
 | Technique d'une position : `isDefault`                              | `product_marking_position_techniques.is_default`                                                |
 | Variante : `sizeLabel`                                              | Attribut `size` : `product_variant_attributes` et `product_attributes` (voir « Rapprochement ») |
 | `certificationLabels`                                               | `product_certifications`, origine `feed` (voir « Certifications »)                              |
-| `documents` (URL, type `ProductDocumentType`, nom)                  | **Pas encore persisté** (copie des PDF dans Cellar, lot 4b)                                     |
+| `documents` (URL, type `ProductDocumentType`, nom)                  | `product_documents` (copie Cellar, `source_url`), voir « Documents PDF »                        |
 | Position : `imageWithAreaUrl`, `imageWithoutAreaUrl`, `templateUrl` | **Pas encore persisté** (photos de zone et gabarit copiés dans Cellar, lot 4c)                  |
 
 Les champs « pas encore persistés » sont déclarés pour que les connecteurs les renseignent dès maintenant ; l'importeur les ignore. Aucun de ces champs n'est exposé au frontend ni indexé dans Meilisearch à ce stade, sauf la validité des prix de la fiche (`products.price_valid_until`, voir « Validité des prix »).
@@ -190,6 +191,21 @@ Les labels reconnus sont rattachés à la fiche dans `product_certifications`, a
 - une ligne `manual` n'est jamais retirée, et un label déjà saisi à la main reste `manual` même si le flux l'annonce.
 
 Le formulaire fournisseur remplace la liste par sa saisie : un label ajouté y est `manual`, un label gardé conserve son origine. Un label `feed` retiré au formulaire revient au prochain import tant que le flux l'annonce. Les labels éco, importés ou saisis, comptent pour `is_eco`. Les certifications de la fiche sont indexées dans Meilisearch (`certificationIds`) par la réindexation habituelle.
+
+### Documents PDF
+
+Les PDF annoncés par un flux (`NormalizedProduct.documents` : certificats, tests, notices…) sont copiés dans Cellar et rattachés à la fiche dans `product_documents`, avec leur URL d'origine dans `source_url`. Un document sans `source_url` a été déposé à la main : l'import n'y touche jamais.
+
+- **Copie** (`SupplierDocumentService.resolve`, hors transaction) : chaque URL est copiée **une seule fois**, toutes fiches confondues. Une URL déjà présente dans `product_documents` est réutilisée sans être retéléchargée. Sinon le PDF est téléchargé (timeout `http.documentTimeoutMs`, 2 min), son en-tête `%PDF-` vérifié, puis il est compressé par Ghostscript et stocké par `StorageService.storeContent`.
+- **Plafond de 20 Mo** (`DOCUMENT_MAX_BYTES`) : un fichier annoncé plus lourd (`Content-Length`) n'est pas lu, et un fichier qui dépasse le plafond une fois lu est écarté.
+- **Échecs** : un PDF injoignable, trop lourd ou qui n'est pas un PDF est écarté avec un warning, sans faire échouer la fiche. Le prochain import réessaie. Toute autre erreur (Cellar indisponible…) libère les copies déjà faites et fait échouer la fiche.
+- **Rattachement** (`syncFromFeed`, dans la transaction de la fiche) :
+  - une URL nouvelle est ajoutée, avec le type et le nom donnés par le connecteur (à défaut, le nom du fichier dans l'URL) ;
+  - le type et le nom d'une URL déjà rattachée sont mis à jour ;
+  - une ligne dont l'URL a disparu du flux est supprimée et son fichier libéré (`release`), puis purgé après le commit s'il n'est plus référencé nulle part ;
+  - une URL encore annoncée mais en échec cette fois garde sa ligne.
+- Unicité `(product_id, source_url)`. Un document de flux supprimé au formulaire fournisseur revient au prochain import tant que le flux l'annonce.
+- Affichage : section « Fiche technique » de la fiche produit, avec un lien vers la copie Cellar, jamais vers l'URL du fournisseur.
 
 ## PF Concept
 
@@ -322,7 +338,7 @@ Midocean est le fournisseur de référence du modèle de données : tout ce que 
 - **Calcul par soustraction** (`midocean_feed_extras.ts`) : le helper générique `feedExtras(node, persistedKeys)` (`shared/helpers/feed_extras.ts`) garde toutes les clés d'un nœud **absentes** de `MIDOCEAN_PERSISTED_KEYS` (fiche, déclinaison, ligne de stock, marquage, position, technique), et retire les valeurs vides (`null`, chaîne blanche, liste ou objet vides, en profondeur). Un champ que Midocean ajoutera plus tard entre donc seul dans les extras ; un champ promu en colonne (lots 3, 4 et 6) en sort dès qu'il est ajouté à la liste.
 - `MIDOCEAN_PERSISTED_KEYS` ne liste que les clés persistées **sans perte**. Une clé lue mais transformée avec perte reste archivée brute : nom concaténé (`product_name`, `short_description`), code douanier réduit aux chiffres, matière rapprochée des facettes, catégorie agrégée sur trois niveaux, statut et date de sortie agrégés sur les déclinaisons, libellé de technique traduit, une seule des deux arrivées de stock, photos de zone d'une seule couleur.
 - `MIDOCEAN_PARTIAL_KEYS` : clés persistées **en partie**, archivées par une règle dédiée : `pms_color` (seulement `SKIP`, écarté du Pantone), `digital_assets` d'une déclinaison (images seules) et `printing_techniques` d'une position (ce que la technique n'a pas en colonne).
-- **Exclus** : les flux de prix (`pricelist`, `printpricelist`) n'y entrent jamais (prix nets confidentiels du compte) ; les documents PDF (`digital_assets` de type `document`) attendent le lot 4b. `valid_until` et les données globales des flux relèvent d'un autre lot.
+- **Exclus** : les flux de prix (`pricelist`, `printpricelist`) n'y entrent jamais (prix nets confidentiels du compte) ; les documents PDF (`digital_assets` de type `document`) sont copiés dans Cellar (voir « Documents PDF »). `valid_until` et les données globales des flux relèvent d'un autre lot.
 - **Écriture** : dans la transaction de la fiche, seulement si `content_hash` diffère de l'empreinte stockée. Sur un catalogue qui change peu, l'import ne réécrit presque aucune ligne (pas de bloat jsonb ni de WAL inutile).
 - **Pas exposés** : aucune relation sur `Product`, aucun transformer, rien dans le document Meilisearch. La table sert d'archive et de réserve pour promouvoir un champ en colonne sans rappeler l'API.
 - **Pourquoi une table dédiée** : une colonne `jsonb` sur `products` serait relue et réécrite avec chaque fiche (requêtes de catalogue, hooks, index) ; une table 1:1 isole ce volume, ne se lit qu'à la demande, et l'empreinte évite les réécritures inutiles. Indexer par SKU et par `position_id` plutôt que recopier les listes du flux garde le lien direct avec `product_variants` et `product_marking_positions`.
@@ -335,7 +351,7 @@ Limites :
 - La grille complète de marquage n'est pas **exploitée** : couleur supplémentaire (`next_price`), réassort (`setup_repeat`), prix par nombre de positions. Seul le prix d'appel alimente les fiches ; la grille entière est conservée brute dans `supplier_feed_snapshots` (`printpricelist/2.0`).
 - Sans colonne, donc seulement archivés dans `product_feed_extras` (voir ci-dessus) : `themes`, `product_class`, `category_code`, `volume` (encombrement en dm³), `top_seller`, `printable`, `discontinued_date`, coupe textile (`sleeve`, `neck`, `details_textile`), seconde arrivée de stock, géométrie des zones (`points`, `rotation`, `print_position_type`), photos de zone par couleur.
 - Les libellés de techniques absents du référentiel (« Embossage », « Étiquette numérique », « Insertion numérique », « Boutons ») sont ignorés et listés au bilan : enrichir les `synonyms` des techniques pour les rattacher.
-- `certificationLabels` est rattaché à la fiche (voir « Certifications ») ; « PETA » n'a pas de label au référentiel et reste au bilan. `documents`, photos de zone et gabarit sont renseignés mais pas encore persistés (lots 4b et 4c). La taille `size_textile` est rapprochée de l'attribut `size` (voir « Rapprochement des référentiels ») et reste archivée brute.
+- `certificationLabels` est rattaché à la fiche (voir « Certifications ») ; « PETA » n'a pas de label au référentiel et reste au bilan. `documents` est copié dans Cellar et rattaché (voir « Documents PDF ») ; photos de zone et gabarit sont renseignés mais pas encore persistés (lot 4c). La taille `size_textile` est rapprochée de l'attribut `size` (voir « Rapprochement des référentiels ») et reste archivée brute.
 - **À confirmer sur le flux réel** (`node ace supplier:feed-keys midocean`) : que `valid_until` varie bien d'un SKU à l'autre (la fixture le suppose ; sinon `products.price_valid_until` vaudra la même date partout) et que `9999-12-31` y signifie « sans échéance » comme dans `printpricelist` ; la forme de `themes`, `top_seller`, `printable` et `type_of_products` ; les écarts de `category_level*` entre déclinaisons ; d'éventuelles clés que nos types ignorent.
 
 ## Écrire un connecteur

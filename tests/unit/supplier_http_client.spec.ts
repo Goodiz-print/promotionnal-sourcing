@@ -4,7 +4,10 @@ import { join } from 'node:path'
 import { test } from '@japa/runner'
 import supplierFeedsConfig from '#config/supplier_feeds'
 import SupplierHttpClient from '#services/supplier_feed/supplier_http_client'
-import { SupplierFeedHttpException } from '#exceptions/supplier_feed_errors'
+import {
+  SupplierFeedFileTooLargeException,
+  SupplierFeedHttpException,
+} from '#exceptions/supplier_feed_errors'
 import { withSupplierCredentials } from '#tests/utils/supplier_feed'
 import type { Group } from '@japa/runner/core'
 
@@ -199,6 +202,28 @@ test.group('Client HTTP des flux — requêtes', (group) => {
   test('getBuffer : image introuvable, erreur', async ({ assert }) => {
     state.responses = [status(404)]
     await assert.rejects(() => new SupplierHttpClient().getBuffer(URL), SupplierFeedHttpException)
+  })
+
+  test('getBuffer : plafond `maxBytes`, annoncé par Content-Length ou constaté à la lecture', async ({
+    assert,
+  }) => {
+    const declared = () =>
+      new Response(Buffer.alloc(4), { headers: { 'content-length': '50000000' } })
+    const undeclared = () => new Response(Buffer.alloc(11))
+    const small = () => new Response(Buffer.alloc(10))
+    state.responses = [declared, undeclared, small]
+    const client = new SupplierHttpClient()
+
+    await assert.rejects(
+      () => client.getBuffer(URL, { maxBytes: 10 }),
+      SupplierFeedFileTooLargeException
+    )
+    await assert.rejects(
+      () => client.getBuffer(URL, { maxBytes: 10 }),
+      SupplierFeedFileTooLargeException
+    )
+    const file = await client.getBuffer(URL, { maxBytes: 10 })
+    assert.lengthOf(file.content, 10)
   })
 })
 

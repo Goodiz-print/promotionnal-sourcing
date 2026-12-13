@@ -12,6 +12,12 @@ export class SupplierFeedHttpException extends Exception {
   static code = 'E_SUPPLIER_FEED_HTTP'
 }
 
+/** Fichier de flux (PDF…) plus lourd que le plafond accepté : non téléchargé. */
+export class SupplierFeedFileTooLargeException extends Exception {
+  static status = 413
+  static code = 'E_SUPPLIER_FEED_FILE_TOO_LARGE'
+}
+
 /**
  * Catalogue ou flux annexe incomplet sur un import intégral : rien n'est écrit,
  * pour ne pas écraser ni désactiver des données existantes.

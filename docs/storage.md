@@ -146,7 +146,7 @@ de purge s'est perdu. Ne touche **jamais** une ligne `ready`.
 
 ## Documents PDF (#60)
 
-- **Tables** : `organization_documents` (catalogue, certificat, autre) et `product_documents` (fiche technique). Toutes deux référencent `storage_objects` et figurent dans `STORAGE_REFERENCES`.
+- **Tables** : `organization_documents` (catalogue, certificat, autre) et `product_documents` (fiche technique). Toutes deux référencent `storage_objects` et figurent dans `STORAGE_REFERENCES`. Une ligne `product_documents` dont `source_url` est renseignée vient d'un flux fournisseur (lot 4b) : son fichier peut être partagé par plusieurs fiches (une copie par URL), et n'est purgé que lorsque plus aucune ligne ne le référence (voir `docs/supplier-feeds.md` § « Documents PDF »).
 - **Flux** : `DocumentService.addTo…` lit le PDF, le compresse via `PdfService`, puis le stocke par `StorageService.storeContent` (clé déterministe, `application/pdf`).
 - **Compression** : `gs -sDEVICE=pdfwrite -dPDFSETTINGS=/ebook`, derrière la classe abstraite `GhostscriptRunner`. Si `gs` est absent, échoue ou n'allège pas le fichier : PDF original, warning loggé.
 - **Retrait** : `removeOrganizationDocument` / `removeProductDocument` suppriment la ligne et libèrent le fichier dans la même transaction, puis planifient la purge.

@@ -6,10 +6,13 @@ import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import logger from '@adonisjs/core/services/logger'
 import supplierFeedsConfig from '#config/supplier_feeds'
-import { SupplierFeedHttpException } from '#exceptions/supplier_feed_errors'
-import { redactUrl } from '#shared/helpers/supplier_feed'
+import {
+  SupplierFeedFileTooLargeException,
+  SupplierFeedHttpException,
+} from '#exceptions/supplier_feed_errors'
+import { exceedsMaxBytes, redactUrl } from '#shared/helpers/supplier_feed'
 import type { ReadableStream as NodeReadableStream } from 'node:stream/web'
-import type { FeedCacheOptions } from '#shared/types/supplier_feed'
+import type { FeedCacheOptions, FeedFileDownloadOptions } from '#shared/types/supplier_feed'
 
 /** URL masquée, y compris les valeurs exactes des secrets configurés. */
 function redact(url: string): string {
@@ -69,15 +72,34 @@ export default class SupplierHttpClient {
     }
   }
 
-  async getBuffer(url: string): Promise<{ content: Buffer; mimeType: string }> {
+  /**
+   * Fichier binaire (image, PDF). Avec `maxBytes`, un fichier annoncé plus lourd
+   * (`Content-Length`) est refusé sans être lu, et un fichier qui dépasse une
+   * fois lu aussi.
+   */
+  async getBuffer(
+    url: string,
+    options: FeedFileDownloadOptions = {}
+  ): Promise<{ content: Buffer; mimeType: string }> {
     const response = await this.request(url, {
       headers: {},
-      timeoutMs: supplierFeedsConfig.http.imageTimeoutMs,
+      timeoutMs: options.timeoutMs ?? supplierFeedsConfig.http.imageTimeoutMs,
     })
+    const declared = Number(response.headers.get('content-length') ?? Number.NaN)
+    if (exceedsMaxBytes(declared, options.maxBytes)) {
+      await response.body?.cancel()
+      throw this.tooLarge(url)
+    }
+    const content = Buffer.from(await response.arrayBuffer())
+    if (exceedsMaxBytes(content.length, options.maxBytes)) throw this.tooLarge(url)
     return {
-      content: Buffer.from(await response.arrayBuffer()),
+      content,
       mimeType: response.headers.get('content-type') ?? 'application/octet-stream',
     }
+  }
+
+  private tooLarge(url: string): SupplierFeedFileTooLargeException {
+    return new SupplierFeedFileTooLargeException(`Fichier trop lourd : ${redact(url)}`)
   }
 
   /**
