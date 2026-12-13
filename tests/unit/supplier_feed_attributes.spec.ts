@@ -1,8 +1,14 @@
 import { test } from '@japa/runner'
 import ReferenceMatcher from '#shared/helpers/reference_matcher'
 import SizeMatcher from '#shared/helpers/size_matcher'
-import { variantAttributeValueIds, variantColorIds } from '#shared/helpers/supplier_feed_attributes'
-import { normalizedVariant } from '#tests/utils/supplier_feed'
+import {
+  unmatchedSizeLabels,
+  unmatchedTechniqueLabels,
+  variantAttributeValueIds,
+  variantColorIds,
+} from '#shared/helpers/supplier_feed_attributes'
+import { normalizedProduct, normalizedVariant } from '#tests/utils/supplier_feed'
+import type { NormalizedMarkingPosition } from '#shared/types/supplier_feed'
 
 /** Famille « bleu » (1), sa nuance « bleu marine » (2) ; tailles M (10) et L (11). */
 const REFS = {
@@ -60,5 +66,53 @@ test.group('Flux fournisseurs — valeurs d’attribut d’une déclinaison', ()
   test('ni couleur ni taille reconnues : aucune valeur', ({ assert }) => {
     const variant = normalizedVariant({ colorLabel: 'Zorglub', sizeLabel: '38' })
     assert.deepEqual(variantAttributeValueIds(variant, REFS), { variant: [], facets: [] })
+  })
+})
+
+/** Position de marquage minimale proposant les techniques données. */
+function position(labels: string[]): NormalizedMarkingPosition {
+  return {
+    name: 'Face',
+    maxWidthMm: null,
+    maxHeightMm: null,
+    imageWithAreaUrl: null,
+    imageWithoutAreaUrl: null,
+    templateUrl: null,
+    techniques: labels.map((label) => ({
+      label,
+      maxColors: null,
+      setupCharge: null,
+      isDefault: false,
+      priceTiers: [],
+    })),
+  }
+}
+
+test.group('Flux fournisseurs — libellés non reconnus au bilan', () => {
+  test('tailles : non reconnues ou en partie seulement, dédoublonnées et triées', ({ assert }) => {
+    const products = [
+      normalizedProduct({
+        variants: ['M', 'XL/XX', '38', null, 'M/L', '38'].map((sizeLabel) =>
+          normalizedVariant({ sizeLabel })
+        ),
+      }),
+      normalizedProduct({ variants: [normalizedVariant({ sizeLabel: 'M/40' })] }),
+    ]
+    assert.deepEqual(unmatchedSizeLabels(products, REFS.sizes), ['38', 'M/40', 'XL/XX'])
+  })
+
+  test('tailles : tout reconnu ou aucune taille, liste vide', ({ assert }) => {
+    const products = [normalizedProduct({ variants: [normalizedVariant({ sizeLabel: 'L' })] })]
+    assert.deepEqual(unmatchedSizeLabels(products, REFS.sizes), [])
+    assert.deepEqual(unmatchedSizeLabels([], REFS.sizes), [])
+  })
+
+  test('techniques : sans correspondance, dédoublonnées et triées', ({ assert }) => {
+    const techniques = new ReferenceMatcher([{ id: 1, labels: ['tampographie'], priority: 0 }])
+    const products = [
+      normalizedProduct({ markingPositions: [position(['Tampographie', 'Zorglub'])] }),
+      normalizedProduct({ markingPositions: [position(['Laser 3D', 'Zorglub'])] }),
+    ]
+    assert.deepEqual(unmatchedTechniqueLabels(products, techniques), ['Laser 3D', 'Zorglub'])
   })
 })

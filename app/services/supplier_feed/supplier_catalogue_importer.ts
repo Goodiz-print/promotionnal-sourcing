@@ -45,7 +45,11 @@ import { retryOnceOnUniqueViolation, violatedConstraint } from '#shared/helpers/
 import TranslationQueueService from '#services/translation_queue_service'
 import GenerateImageVariantsJob from '#jobs/generate_image_variants_job'
 import { findVariantUrl, imageIdsMissingVariants } from '#shared/helpers/image_variant'
-import { variantAttributeValueIds } from '#shared/helpers/supplier_feed_attributes'
+import {
+  unmatchedSizeLabels,
+  unmatchedTechniqueLabels,
+  variantAttributeValueIds,
+} from '#shared/helpers/supplier_feed_attributes'
 import type Supplier from '#models/supplier'
 import type SupplierConnector from '#services/supplier_feed/supplier_connector'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
@@ -158,8 +162,8 @@ export default class SupplierCatalogueImporter {
     // En dry-run, rien n'est écrit : la catégorie de repli n'est pas créée.
     const refs = await this.references.load({ createFallback: !options.dryRun })
     summary.unmatchedCategories = this.unmatchedCategories(products, refs)
-    summary.unmatchedTechniques = this.unmatchedTechniques(products, refs)
-    summary.unmatchedSizes = this.unmatchedSizes(products, refs)
+    summary.unmatchedTechniques = unmatchedTechniqueLabels(products, refs.techniques)
+    summary.unmatchedSizes = unmatchedSizeLabels(products, refs.sizes)
 
     if (options.dryRun) return summary
 
@@ -245,26 +249,6 @@ export default class SupplierCatalogueImporter {
       .filter((product) => this.categoryFor(product, refs) === refs.fallbackCategoryId)
       .map((product) => product.categoryRaw ?? product.name)
     return [...new Set(labels)].sort()
-  }
-
-  /**
-   * Libellés de technique de marquage sans correspondance, triés. Dédoublonnés
-   * avant le rapprochement : chaque libellé n'est rapproché qu'une fois.
-   */
-  private unmatchedTechniques(products: NormalizedProduct[], refs: SupplierReferences): string[] {
-    const labels = products
-      .flatMap((product) => product.markingPositions)
-      .flatMap((position) => position.techniques)
-      .map((technique) => technique.label)
-    return [...new Set(labels)].filter((label) => refs.techniques.match(label) === null).sort()
-  }
-
-  /** Tailles brutes dont aucune partie n'est reconnue (pointures, « MUJ »…), triées. */
-  private unmatchedSizes(products: NormalizedProduct[], refs: SupplierReferences): string[] {
-    const labels = products
-      .flatMap((product) => product.variants)
-      .flatMap((variant) => (variant.sizeLabel ? [variant.sizeLabel] : []))
-    return [...new Set(labels)].filter((label) => refs.sizes.match(label).length === 0).sort()
   }
 
   /**

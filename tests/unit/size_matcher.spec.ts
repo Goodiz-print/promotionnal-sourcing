@@ -27,14 +27,18 @@ test.group('Tailles — clé de comparaison', () => {
 })
 
 test.group('Tailles — âge d’enfant', () => {
-  test('âge ou plage d’âges de 16 ans au plus', ({ assert }) => {
-    ;['8', '16', '5-6', '11-12', '13 - 14', '12 ans', '4 years'].forEach((size) =>
+  test('plage d’âges ou âge avec unité, de 16 ans au plus', ({ assert }) => {
+    ;['5-6', '4/6', '11-12', '13 - 14', '12 ans', '4 years', '8Y', '16 yrs'].forEach((size) =>
       assert.isTrue(isChildAgeSize(size), size)
     )
   })
 
+  test('nombre seul (taille femme UK/US, pointure) : non', ({ assert }) => {
+    ;['8', '12', '16', '36'].forEach((size) => assert.isFalse(isChildAgeSize(size), size))
+  })
+
   test('pointure, âge nul ou libellé non numérique : non', ({ assert }) => {
-    ;['36', '40-41', '037', '0', '14-18', 'M', 'MUJ', ''].forEach((size) =>
+    ;['40-41', '037', '0 ans', '14-18', '18 ans', 'M', 'MUJ', ''].forEach((size) =>
       assert.isFalse(isChildAgeSize(size), size)
     )
   })
@@ -56,14 +60,35 @@ test.group('Tailles — rapprochement', () => {
     assert.deepEqual(SIZES.match('XL/XX'), [6])
   })
 
+  test('taille multiple au tiret ou à la virgule : chaque valeur', ({ assert }) => {
+    assert.deepEqual(SIZES.match('S-M'), [3, 4])
+    assert.deepEqual(SIZES.match('XS - XL'), [2, 6])
+    assert.deepEqual(SIZES.match('S, M'), [3, 4])
+    assert.deepEqual(SIZES.match('S, M/L'), [3, 4, 5])
+  })
+
+  test('synonyme contenant un tiret : reconnu tel quel, sans découpe', ({ assert }) => {
+    const oneSize = new SizeMatcher([{ id: 20, slug: 'tu', labels: ['one-size'] }])
+    assert.deepEqual(oneSize.match('One-size'), [20])
+    assert.deepEqual(oneSize.unmatchedParts('One-size'), [])
+  })
+
   test('âge d’enfant → « Tailles enfant », sans doublon', ({ assert }) => {
     assert.deepEqual(SIZES.match('5-6'), [10])
-    assert.deepEqual(SIZES.match('8'), [10])
+    assert.deepEqual(SIZES.match('8 ans'), [10])
     assert.deepEqual(SIZES.match('4/6'), [10])
+    assert.deepEqual(SIZES.match('5-6/7-8'), [10])
+  })
+
+  test('nombre seul (« 12 », taille femme UK/US) : aucune valeur', ({ assert }) => {
+    assert.deepEqual(SIZES.match('8'), [])
+    assert.deepEqual(SIZES.match('12'), [])
+    assert.deepEqual(SIZES.match('14'), [])
   })
 
   test('pointure, genre ou vide : aucune valeur', ({ assert }) => {
     assert.deepEqual(SIZES.match('38'), [])
+    assert.deepEqual(SIZES.match('   '), [])
     assert.deepEqual(SIZES.match('40-41'), [])
     assert.deepEqual(SIZES.match('MUJ'), [])
     assert.deepEqual(SIZES.match(''), [])
@@ -74,5 +99,26 @@ test.group('Tailles — rapprochement', () => {
     const adults = new SizeMatcher([{ id: 3, slug: 's', labels: [] }])
     assert.deepEqual(adults.match('S'), [3])
     assert.deepEqual(adults.match('5-6'), [])
+  })
+})
+
+test.group('Tailles — parties non reconnues', () => {
+  test('libellé entièrement reconnu : aucune partie', ({ assert }) => {
+    assert.deepEqual(SIZES.unmatchedParts('M/L'), [])
+    assert.deepEqual(SIZES.unmatchedParts('S-M'), [])
+    assert.deepEqual(SIZES.unmatchedParts('5-6'), [])
+    assert.deepEqual(SIZES.unmatchedParts(null), [])
+  })
+
+  test('partie tronquée ou inconnue : listée, dans l’ordre', ({ assert }) => {
+    assert.deepEqual(SIZES.unmatchedParts('XL/XX'), ['XX'])
+    assert.deepEqual(SIZES.unmatchedParts('M/40'), ['40'])
+    assert.deepEqual(SIZES.unmatchedParts('40-41'), ['40', '41'])
+    assert.deepEqual(SIZES.unmatchedParts('MUJ'), ['MUJ'])
+  })
+
+  test('âge sans valeur « kids » au référentiel : non reconnu', ({ assert }) => {
+    const adults = new SizeMatcher([{ id: 3, slug: 's', labels: [] }])
+    assert.deepEqual(adults.unmatchedParts('5-6'), ['5-6'])
   })
 })

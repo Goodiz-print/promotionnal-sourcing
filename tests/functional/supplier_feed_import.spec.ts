@@ -303,7 +303,7 @@ test.group('Import de catalogue fournisseur', (group) => {
     assert.lengthOf(unknown.attributes, 0)
   })
 
-  test('tailles : axe de la déclinaison, facettes de la fiche, pointure signalée au bilan', async ({
+  test('tailles : axe de la déclinaison, facettes de la fiche, inconnues signalées au bilan', async ({
     assert,
   }) => {
     const sized = (sku: string, sizeLabel: string | null) =>
@@ -316,12 +316,16 @@ test.group('Import de catalogue fournisseur', (group) => {
         sized('EXT-SIZE-ML', 'M/L'),
         sized('EXT-SIZE-KID', '5-6'),
         sized('EXT-SIZE-38', '38'),
+        sized('EXT-SIZE-SM', 'S-M'),
+        sized('EXT-SIZE-XLXX', 'XL/XX'),
+        sized('EXT-SIZE-12', '12'),
       ],
     })
 
     const summary = await runImport(new InMemorySupplierConnector([product]))
 
-    assert.deepEqual(summary.unmatchedSizes, ['38'])
+    // Nombre seul (« 12 ») : pas un âge. « XL/XX » : reconnue en partie, signalée.
+    assert.deepEqual(summary.unmatchedSizes, ['12', '38', 'XL/XX'])
     const imported = await Product.query()
       .where('externalId', 'EXT-SIZE')
       .preload('attributeValues', (query) => query.preload('attribute'))
@@ -329,14 +333,17 @@ test.group('Import de catalogue fournisseur', (group) => {
     const sizeFacets = imported.attributeValues
       .filter((value) => value.attribute.slug === 'size')
       .map((value) => value.slug)
-    assert.sameMembers(sizeFacets, ['s', '2xl', 'm', 'l', 'kids'])
+    assert.sameMembers(sizeFacets, ['s', '2xl', 'm', 'l', 'kids', 'xl'])
 
-    // Une seule valeur par attribut et déclinaison : « M/L » reste à la fiche.
+    // Une seule valeur par attribut et déclinaison : « M/L » et « S-M » restent à la fiche.
     assert.deepEqual(await variantSizes(imported.id), {
+      'EXT-SIZE-12': [],
       'EXT-SIZE-38': [],
       'EXT-SIZE-KID': ['kids'],
       'EXT-SIZE-ML': [],
       'EXT-SIZE-S': ['s'],
+      'EXT-SIZE-SM': [],
+      'EXT-SIZE-XLXX': ['xl'],
       'EXT-SIZE-XXL': ['2xl'],
     })
   })
