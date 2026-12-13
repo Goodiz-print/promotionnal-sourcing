@@ -17,6 +17,7 @@ import ProductMarkingService from '#services/product_marking_service'
 import ProductOriginService from '#services/product_origin_service'
 import ProductEcoService from '#services/product_eco_service'
 import ProductStockService from '#services/product_stock_service'
+import ProductCertificationService from '#services/product_certification_service'
 import ProductFeedExtrasService from '#services/product_feed_extras_service'
 import StorageService from '#services/storage/storage_service'
 import SupplierHttpClient from '#services/supplier_feed/supplier_http_client'
@@ -46,6 +47,8 @@ import TranslationQueueService from '#services/translation_queue_service'
 import GenerateImageVariantsJob from '#jobs/generate_image_variants_job'
 import { findVariantUrl, imageIdsMissingVariants } from '#shared/helpers/image_variant'
 import {
+  productCertificationIds,
+  unmatchedCertificationLabels,
   unmatchedSizeLabels,
   unmatchedTechniqueLabels,
   variantAttributeValueIds,
@@ -127,7 +130,8 @@ export default class SupplierCatalogueImporter {
     protected http: SupplierHttpClient,
     protected translations: TranslationQueueService,
     protected snapshots: SupplierFeedSnapshotService,
-    protected feedExtras: ProductFeedExtrasService
+    protected feedExtras: ProductFeedExtrasService,
+    protected certifications: ProductCertificationService
   ) {}
 
   async import(
@@ -154,6 +158,7 @@ export default class SupplierCatalogueImporter {
       unmatchedCategories: [],
       unmatchedTechniques: [],
       unmatchedSizes: [],
+      unmatchedCertifications: [],
       missingFeeds: [...missingFeeds].sort(),
       expiredPrices: this.countExpiredPrices(connector.key, products),
       errors: [],
@@ -164,6 +169,7 @@ export default class SupplierCatalogueImporter {
     summary.unmatchedCategories = this.unmatchedCategories(products, refs)
     summary.unmatchedTechniques = unmatchedTechniqueLabels(products, refs.techniques)
     summary.unmatchedSizes = unmatchedSizeLabels(products, refs.sizes)
+    summary.unmatchedCertifications = unmatchedCertificationLabels(products, refs.certifications)
 
     if (options.dryRun) return summary
 
@@ -524,15 +530,16 @@ export default class SupplierCatalogueImporter {
     product.stockStatus = this.stock.deriveStatus(
       variantInputs.map((input) => ({ isActive: true, stockStatus: input.stockStatus ?? null }))
     )
-    // Les labels éco sont saisis hors flux (back-office) : on en tient compte
-    // pour ne pas écraser `is_eco` à chaque import.
-    const ecoCertification = existing
-      ? await product.related('certifications').query().where('is_eco', true).first()
-      : null
+    await this.certifications.syncFromFeed(
+      trx,
+      product,
+      productCertificationIds(normalized, refs.certifications)
+    )
+    // Labels éco importés ou saisis au formulaire : tous comptent pour `is_eco`.
     product.isEco = this.eco.deriveIsEco({
       recycledContentPercent: product.recycledContentPercent,
       materialSlugs: materialIds.map((id) => refs.values.get(id)?.slug ?? ''),
-      hasEcoCertification: ecoCertification !== null,
+      hasEcoCertification: await this.certifications.hasEcoCertification(trx, product),
     })
     await product.save()
 

@@ -1764,12 +1764,14 @@ export class ProductAttributeSchema extends BaseModel {
 }
 
 export class ProductCertificationSchema extends BaseModel {
-  static $columns = ['certificationId', 'productId'] as const
+  static $columns = ['certificationId', 'productId', 'source'] as const
   $columns = ProductCertificationSchema.$columns
   @column()
   declare certificationId: number
   @column({ isPrimary: true })
   declare productId: number
+  @column()
+  declare source: string
 }
 
 export class ProductDocumentSchema extends BaseModel {

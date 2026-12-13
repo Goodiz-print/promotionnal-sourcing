@@ -1,5 +1,6 @@
 import { inject } from '@adonisjs/core'
 import Category from '#models/category'
+import Certification from '#models/certification'
 import CategoryTranslation from '#models/category_translation'
 import AttributeValue from '#models/attribute_value'
 import MarkingTechnique from '#models/marking_technique'
@@ -31,7 +32,8 @@ function slugLabel(slug: string): string {
 
 /**
  * Référentiels et fiche fournisseur d'un import de flux : charge catégories,
- * couleurs, matières, tailles et techniques de marquage avec leurs synonymes, et
+ * couleurs, matières, tailles, techniques de marquage et labels de conformité
+ * avec leurs synonymes, et
  * garantit l'existence du fournisseur et de la catégorie de repli.
  */
 @inject()
@@ -148,6 +150,7 @@ export default class SupplierReferenceService {
           priority: 0,
         }))
       ),
+      certifications: await this.certificationMatcher(),
       fallbackCategoryId,
       values: new Map(
         values.map((value) => [
@@ -156,6 +159,24 @@ export default class SupplierReferenceService {
         ])
       ),
     }
+  }
+
+  /** Labels de conformité rapprochables par slug, synonymes et noms traduits. */
+  private async certificationMatcher(): Promise<ReferenceMatcher> {
+    const certifications = await Certification.query()
+      .select('id', 'slug', 'synonyms')
+      .preload('translations', (query) => query.select('certificationId', 'name'))
+    return new ReferenceMatcher(
+      certifications.map((certification) => ({
+        id: certification.id,
+        labels: [
+          slugLabel(certification.slug),
+          ...(certification.synonyms ?? []),
+          ...certification.translations.map((translation) => translation.name),
+        ],
+        priority: 0,
+      }))
+    )
   }
 
   private depths(categories: Category[]): Map<number, number> {

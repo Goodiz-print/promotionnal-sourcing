@@ -69,3 +69,20 @@ export function unmatchedTechniqueLabels(
     .map((technique) => technique.label)
   return distinctSorted(labels).filter((label) => techniques.match(label) === null)
 }
+
+/** Libellés de certification sans label du référentiel (« PETA »…), dédoublonnés et triés. */
+export function unmatchedCertificationLabels(
+  products: NormalizedProduct[],
+  certifications: SupplierReferences['certifications']
+): string[] {
+  const labels = products.flatMap((product) => product.certificationLabels)
+  return distinctSorted(labels).filter((label) => certifications.match(label) === null)
+}
+
+/** Labels du référentiel reconnus dans les libellés de certification d'une fiche. */
+export function productCertificationIds(
+  product: NormalizedProduct,
+  certifications: SupplierReferences['certifications']
+): number[] {
+  return product.certificationLabels.flatMap((label) => certifications.match(label) ?? [])
+}

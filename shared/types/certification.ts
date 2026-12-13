@@ -157,3 +157,30 @@ export interface UpdateCertificationData {
   sourceLocale?: ContentLocale
   translations?: Partial<Record<ContentLocale, { name?: string }>>
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Origine d'un label rattaché à un produit (lot 4a)
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Origine d'une ligne `product_certifications` : `manual` (formulaire
+ * fournisseur, défaut en base) ou `feed` (import de flux). Le réimport ne
+ * retire que les lignes `feed`.
+ */
+export const CERTIFICATION_SOURCES = ['manual', 'feed'] as const
+
+export type CertificationSource = (typeof CERTIFICATION_SOURCES)[number]
+
+/** Label déjà rattaché à un produit, avec son origine. */
+export interface ProductCertificationLink {
+  certificationId: number
+  source: CertificationSource
+}
+
+/** Écritures à faire sur le pivot pour aligner un produit sur son flux. */
+export interface FeedCertificationChanges {
+  /** Labels annoncés par le flux et pas encore rattachés : insérés en `feed`. */
+  attach: number[]
+  /** Lignes `feed` que le flux n'annonce plus : retirées. */
+  detach: number[]
+}

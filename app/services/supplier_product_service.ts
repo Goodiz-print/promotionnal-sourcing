@@ -587,8 +587,9 @@ export default class SupplierProductService {
   }
 
   /**
-   * Remplace les labels de conformité du produit (écart 4). Pivot
-   * `product_certifications` sans colonne additionnelle : une simple liste d'ids.
+   * Remplace les labels de conformité du produit (écart 4) par la liste saisie.
+   * Un label ajouté ici prend l'origine `manual` (défaut du pivot) ; un label
+   * gardé conserve la sienne (une ligne `feed` reste à la main de l'import).
    */
   private async syncCertifications(
     product: Product,

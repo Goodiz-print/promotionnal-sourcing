@@ -95,7 +95,7 @@ export interface NormalizedImage {
 
 /**
  * Document PDF d'une fiche (certificat, déclaration de conformité, notice…).
- * **Déclaré, pas encore persisté** : la copie dans Cellar arrive avec le lot 4.
+ * **Déclaré, pas encore persisté** : la copie dans Cellar arrive avec le lot 4b.
  */
 export interface NormalizedDocument {
   url: string
@@ -159,7 +159,7 @@ export interface NormalizedMarkingPosition {
   maxHeightMm: number | null
   /**
    * Photos de la position (avec la zone de marquage dessinée, puis sans) et
-   * gabarit PDF. **Déclarés, pas encore persistés** : copiés dans Cellar au lot 4.
+   * gabarit PDF. **Déclarés, pas encore persistés** : copiés dans Cellar au lot 4c.
    */
   imageWithAreaUrl: string | null
   imageWithoutAreaUrl: string | null
@@ -219,11 +219,11 @@ export interface NormalizedProduct {
   /** Genre brut du fournisseur (« Hommes », « Unisexe »). */
   gender: string | null
   /**
-   * Libellés bruts de certification (« FSC », « OEKO-TEX »). **Déclarés, pas
-   * encore persistés** : rapprochés du référentiel au lot 4.
+   * Libellés bruts de certification (« FSC », « OEKO-TEX »), rapprochés du
+   * référentiel des labels et rattachés à la fiche en `feed` (lot 4a).
    */
   certificationLabels: string[]
-  /** **Déclarés, pas encore persistés** (lot 4), voir `NormalizedDocument`. */
+  /** **Déclarés, pas encore persistés** (lot 4b), voir `NormalizedDocument`. */
   documents: NormalizedDocument[]
   leadTimeDays: number | null
   videoUrl: string | null
@@ -327,6 +327,8 @@ export interface SupplierImportSummary {
   unmatchedTechniques: string[]
   /** Tailles brutes sans aucune valeur reconnue (pointures, « MUJ »…), triées. */
   unmatchedSizes: string[]
+  /** Libellés de certification sans label du référentiel, triés. */
+  unmatchedCertifications: string[]
   /**
    * Flux annexes indisponibles (prix, stock, marquage…). Non vide sur un import
    * intégral = import annulé avant toute écriture.
@@ -573,6 +575,8 @@ export interface SupplierReferences {
   materials: ReferenceMatcher
   sizes: SizeMatcher
   techniques: ReferenceMatcher
+  /** Labels de conformité (slug, synonymes, noms traduits). */
+  certifications: ReferenceMatcher
   fallbackCategoryId: number
   values: Map<number, { attributeId: number; parentValueId: number | null; slug: string }>
 }
