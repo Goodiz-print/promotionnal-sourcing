@@ -13,6 +13,7 @@ import MarkingTechnique from '#models/marking_technique'
 import ProductPackaging from '#models/product_packaging'
 import ProductImage from '#models/product_image'
 import ProductImageVariant from '#models/product_image_variant'
+import ProductDocument from '#models/product_document'
 import ProductVariantService from '#services/product_variant_service'
 import ProductMarkingService from '#services/product_marking_service'
 import ProductOriginService from '#services/product_origin_service'
@@ -20,6 +21,7 @@ import ProductEcoService from '#services/product_eco_service'
 import ProductStockService from '#services/product_stock_service'
 import SupplierReferencePrefixService from '#services/supplier_reference_prefix_service'
 import { isUniqueViolationOn } from '#shared/helpers/database'
+import { sequentially } from '#shared/helpers/async'
 import { PRODUCT_REFERENCE_CONSTRAINTS } from '#shared/helpers/product_reference'
 import { supplierReferenceTaken } from '#exceptions/product_reference_errors'
 import ProductTranslation from '#models/product_translation'
@@ -290,19 +292,24 @@ export default class SupplierProductService {
   }
 
   /**
-   * Supprime un produit. Les lignes filles (translations, images, facettes)
-   * partent en cascade DB ; les objets de la galerie qui ne sont plus utilisés
-   * reçoivent leur ligne `pending_delete` dans la même transaction.
+   * Supprime un produit. Les lignes filles (translations, images, documents,
+   * facettes) partent en cascade DB ; les objets de la galerie et des documents
+   * qui ne sont plus utilisés reçoivent leur ligne `pending_delete` dans la
+   * même transaction.
    */
   async delete(product: Product): Promise<void> {
     const images = await product.related('images').query()
-    const objectIds = await this.galleryObjectIds(images)
+    // Un même fichier peut porter plusieurs lignes : chaque objet est libéré une fois.
+    const objectIds = [
+      ...new Set([
+        ...(await this.galleryObjectIds(images)),
+        ...(await this.documentObjectIds(product)),
+      ]),
+    ]
 
     const tombstones = await db.transaction(async (trx) => {
       await Product.query({ client: trx }).where('id', product.id).delete()
-      const ids: Array<number | null> = []
-      for (const objectId of objectIds) ids.push(await this.storage.release(trx, objectId))
-      return ids
+      return sequentially(objectIds, (objectId) => this.storage.release(trx, objectId))
     })
 
     await this.storage.dispatchDeletions(tombstones)
@@ -352,6 +359,20 @@ export default class SupplierProductService {
       ...variants.map((variant) => variant.storageObjectId),
     ]
     return ids.filter((id): id is number => id !== null)
+  }
+
+  /**
+   * Objets Cellar des documents du produit (fiches techniques, certificats) :
+   * leurs lignes partent en cascade avec le produit.
+   */
+  private async documentObjectIds(product: Product): Promise<number[]> {
+    const documents = await ProductDocument.query()
+      .select('storageObjectId')
+      .where('productId', product.id)
+      .whereNotNull('storageObjectId')
+    return documents
+      .map((document) => document.storageObjectId)
+      .filter((id): id is number => id !== null)
   }
 
   /**

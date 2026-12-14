@@ -6,6 +6,8 @@ import ProductImage from '#models/product_image'
 import SupplierTranslation from '#models/supplier_translation'
 import SupplierProductService from '#services/supplier_product_service'
 import StorageObject from '#models/storage_object'
+import StorageService from '#services/storage/storage_service'
+import { ProductDocumentFactory } from '#database/factories/product_document_factory'
 import app from '@adonisjs/core/services/app'
 import { useDatabase } from '#tests/utils/setup'
 import { uploadedFile, useFakeStorage } from '#tests/utils/storage'
@@ -13,6 +15,12 @@ import { nextSupplierReference } from '#tests/utils/products'
 
 function service() {
   return app.container.make(SupplierProductService)
+}
+
+/** Fichier PDF déjà stocké, comme une fiche technique déposée. */
+async function storedPdf() {
+  const storage = await app.container.make(StorageService)
+  return storage.storeContent(Buffer.from('fiche'), 'pdf', 'application/pdf')
 }
 
 const baseInput = (categoryId: number) => ({
@@ -127,6 +135,50 @@ test.group('SupplierProductService — galerie & fournisseur', (group) => {
 
     assert.equal(storage.driver.objects.size, 0)
     assert.lengthOf(await StorageObject.query(), 0)
+  })
+
+  test('delete du produit libère les fichiers de ses documents, une fois chacun', async ({
+    assert,
+  }) => {
+    const org = await Organization.findByOrFail('slug', 'eurogoods-org')
+    const category = await Category.findByOrFail('slug', 'sac')
+    const svc = await service()
+    const product = await svc.create(org, baseInput(category.id), [])
+    const file = await storedPdf()
+    // Deux lignes sur le même fichier : il ne doit être libéré qu'une fois.
+    await ProductDocumentFactory.merge({
+      productId: product.id,
+      storageObjectId: file.id,
+    }).createMany(2)
+
+    await svc.delete(product)
+
+    assert.include(storage.driver.deletes, file.key)
+    assert.lengthOf(await StorageObject.query(), 0)
+  })
+
+  test('delete du produit garde le fichier d’un document partagé avec un autre produit', async ({
+    assert,
+  }) => {
+    const org = await Organization.findByOrFail('slug', 'eurogoods-org')
+    const category = await Category.findByOrFail('slug', 'sac')
+    const svc = await service()
+    const [first, second] = [
+      await svc.create(org, baseInput(category.id), []),
+      await svc.create(org, baseInput(category.id), []),
+    ]
+    const file = await storedPdf()
+    await Promise.all(
+      [first, second].map((product) =>
+        ProductDocumentFactory.merge({ productId: product.id, storageObjectId: file.id }).create()
+      )
+    )
+
+    await svc.delete(first)
+
+    assert.lengthOf(storage.driver.deletes, 0)
+    const object = await StorageObject.findOrFail(file.id)
+    assert.equal(object.status, 'ready')
   })
 
   test('resolveSupplier crée le fournisseur si l’organisation n’en a pas', async ({ assert }) => {
