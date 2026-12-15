@@ -132,6 +132,9 @@ test.group('Notifications in-app', (group) => {
     assert.equal(await buyerPage.locator('[data-testid="unread-badge"]').count(), 0)
 
     // Fournisseur crée et remet un devis
+    // Fermer la page de l'ancien persona : une requête encore en vol réécrirait
+    // sa session (store mémoire, même identifiant) par-dessus celle du suivant.
+    await buyerPage.close()
     await browserContext.clearCookies()
     await browserContext.loginAs(supplierUser)
     const supplierPage = await visit(`/fr/supplier/rfqs/${rfq.id}/quotes/new`)
@@ -152,6 +155,7 @@ test.group('Notifications in-app', (group) => {
     await button(supplierPage, 'Remettre le devis').waitFor({ state: 'hidden', timeout: 10000 })
 
     // Acheteur : la pastille compte la notification « devis reçu »
+    await supplierPage.close()
     await browserContext.clearCookies()
     await browserContext.loginAs(buyerUser)
     buyerPage = await visit('/fr/dashboard')

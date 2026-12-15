@@ -165,6 +165,9 @@ test.group('Devis structuré et commande', (group) => {
     const order = orders[0]
 
     // Fournisseur : confirmer la commande
+    // Fermer la page de l'ancien persona : une requête encore en vol réécrirait
+    // sa session (store mémoire, même identifiant) par-dessus celle du suivant.
+    await quotePage.close()
     await browserContext.clearCookies()
     await browserContext.loginAs(supplierUser)
     const supplierOrderPage = await visit(`/fr/supplier/orders/${order.id}`)
