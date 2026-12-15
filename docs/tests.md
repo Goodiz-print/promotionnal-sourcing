@@ -43,6 +43,9 @@ Plugins Japa enregistrés :
 - `authApiClient(app)` — `.loginAs(user)` sur les requêtes
 - `browserClient(...)`, `sessionBrowserClient(app)`, `authBrowserClient(app)` — suite
   `browser` uniquement : `visit()`, `browserContext.loginAs(user)` (voir « Tests navigateur »)
+- `awaitedLoginBrowserClient()` (`tests/browser/utils/login.ts`) — **après** les deux
+  précédents : fait attendre à `browserContext.loginAs` la pose du cookie de session
+  (`@adonisjs/auth` ne l'attend pas, le `visit()` suivant partait parfois sans session)
 
 ### Base de données en test
 
@@ -320,7 +323,9 @@ test.group('Connexion', (group) => {
   rend la main avant la réponse Inertia : avant de lire la base ou les mails,
   attendre un effet visible (chemin, libellé qui change, toast).
 - **Changer de persona** dans un test : `browserContext.clearCookies()` puis
-  `loginAs(autre)`.
+  `loginAs(autre)`. Fermer d'abord les pages de l'ancien persona encore ouvertes
+  (`page.close()`) : une notification temps réel peut les recharger avec les
+  cookies du nouveau, et cette requête parasite consomme son message flash.
 - **Passkeys** : authentificateur virtuel Chromium via CDP
   (`enableVirtualAuthenticator`, `tests/browser/utils/auth.ts`). L'origine
   WebAuthn (`PASSKEY_ORIGIN`, par défaut celle d'`APP_URL`) doit être celle du
