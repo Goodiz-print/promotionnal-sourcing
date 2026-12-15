@@ -110,6 +110,9 @@ test.group('Réponse fournisseur par PDF', (group) => {
     await assertToast(supplierPage, "l'agence en est informée")
 
     // L'agence consulte la demande
+    // Fermer la page de l'ancien persona : une requête encore en vol réécrirait
+    // sa session (store mémoire, même identifiant) par-dessus celle du suivant.
+    await supplierPage.close()
     await browserContext.clearCookies()
     await browserContext.loginAs(buyerUser)
     const buyerPage = await visit(`/fr/rfqs/${rfq.id}`)

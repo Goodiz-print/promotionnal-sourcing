@@ -36,6 +36,11 @@ test.group('Invitations de membres', (group) => {
       '/fr/organization/invitations/'
     )
 
+    // Fermer la page de l'owner : restée ouverte, elle se recharge à la
+    // notification temps réel « membre rejoint » avec les cookies de l'invité,
+    // et cette requête parasite (403) consomme le flash de succès de l'acceptation.
+    await membersPage.close()
+
     // Effacer les cookies pour déconnecter l'owner : la route /signup est
     // protégée par `middleware.guest()` et redirige les utilisateurs connectés.
     await browserContext.clearCookies()

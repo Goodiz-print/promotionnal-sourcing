@@ -14,6 +14,7 @@ import { browserClient } from '@japa/browser-client'
 import { authBrowserClient } from '@adonisjs/auth/plugins/browser_client'
 import { sessionBrowserClient } from '@adonisjs/session/plugins/browser_client'
 import { browserPluginConfig } from '#tests/browser/utils/config'
+import { awaitedLoginBrowserClient } from '#tests/browser/utils/login'
 
 /**
  * This file is imported by the "bin/test.ts" entrypoint file
@@ -37,6 +38,8 @@ export const plugins: Config['plugins'] = [
   browserClient(browserPluginConfig()),
   sessionBrowserClient(app),
   authBrowserClient(app),
+  // Après les deux précédents : `loginAs` attend enfin la pose du cookie de session.
+  awaitedLoginBrowserClient(),
 ]
 
 /**
