@@ -5,6 +5,9 @@ import aiConfig from '#config/ai'
 import { CategoryFactory } from '#database/factories/category_factory'
 import { UserFactory } from '#database/factories/user_factory'
 import AdminAuditLog from '#models/admin_audit_log'
+import BackgroundTask from '#models/background_task'
+import TranslationBackfillJob from '#jobs/translation_backfill_job'
+import AdminAiService from '#services/admin_ai_service'
 import AiCallService from '#services/ai_call_service'
 import ReferenceDataService from '#services/reference_data_service'
 import TranslationBackfillService from '#services/translation_backfill_service'
@@ -260,13 +263,46 @@ test.group('IA — administration', (group) => {
       await post(client, admin, '/fr/admin/ai/backfill', { entity: 'category' })
       await post(client, admin, '/fr/admin/ai/backfill')
 
-      assert.deepEqual(calls, [{ entities: ['category'] }])
+      assert.lengthOf(calls, 1)
+      assert.deepEqual(calls[0].entities, ['category'])
       const logs = await AdminAuditLog.query().where('action', 'ai.backfill_requested')
       assert.lengthOf(logs, 1)
       assert.equal(logs[0].actorUserId, admin.id)
+
+      // Une seule tâche de fond, celle de l'admin, transmise au rattrapage.
+      const tasks = await BackgroundTask.query().where('userId', admin.id)
+      assert.lengthOf(tasks, 1)
+      assert.equal(tasks[0].kind, 'translation_backfill')
+      assert.deepEqual(tasks[0].params, { entity: 'category' })
+      assert.equal(calls[0].taskId, tasks[0].id)
     } finally {
       aiConfig.translation.enabled = enabled
       app.container.restore(TranslationBackfillService)
+    }
+  })
+
+  test('une file indisponible clôt la tâche de fond du rattrapage en échec', async ({ assert }) => {
+    const admin = await UserFactory.apply('platformAdmin').create()
+    const dispatch = TranslationBackfillJob.dispatch
+    TranslationBackfillJob.dispatch = (async () => {
+      throw new Error('queue down')
+    }) as unknown as typeof TranslationBackfillJob.dispatch
+    const enabled = aiConfig.translation.enabled
+    aiConfig.translation.enabled = true
+
+    try {
+      const service = await app.container.make(AdminAiService)
+      await assert.rejects(
+        () => service.requestBackfill(undefined, { actor: admin, ip: null }),
+        /queue down/
+      )
+
+      const task = await BackgroundTask.query().where('userId', admin.id).firstOrFail()
+      assert.equal(task.status, 'failed')
+      assert.equal(task.error, 'Queue unavailable')
+    } finally {
+      aiConfig.translation.enabled = enabled
+      TranslationBackfillJob.dispatch = dispatch
     }
   })
 })

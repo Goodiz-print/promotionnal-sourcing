@@ -1,8 +1,10 @@
 import { inject } from '@adonisjs/core'
 import db from '@adonisjs/lucid/services/db'
-import type { QueryClientContract } from '@adonisjs/lucid/types/database'
+import logger from '@adonisjs/core/services/logger'
+import type { QueryClientContract, TransactionClientContract } from '@adonisjs/lucid/types/database'
 import RunImportJob from '#jobs/run_import_job'
 import AdminAuditService from '#services/admin_audit_service'
+import BackgroundTaskService from '#services/background_task_service'
 import ImportRunner from '#services/import_runner'
 import { AdminImportNotFoundException } from '#exceptions/admin_errors'
 import { csvLine } from '#shared/helpers/csv'
@@ -38,7 +40,8 @@ const staleBefore = () => new Date(Date.now() - IMPORT_STALE_MINUTES * 60_000)
 export default class AdminImportService {
   constructor(
     private audit: AdminAuditService,
-    private runner: ImportRunner
+    private runner: ImportRunner,
+    private tasks: BackgroundTaskService
   ) {}
 
   async list(
@@ -89,7 +92,7 @@ export default class AdminImportService {
    * `null` si l'import n'est pas relançable (état, ou déjà relancé).
    */
   async retry(importJobId: number, context: AdminActionContext): Promise<number | null> {
-    const newId = await db.transaction(async (trx) => {
+    const outcome = await db.transaction(async (trx) => {
       const original: AdminImportDbRow | undefined = await this.baseQuery(trx)
         .where('j.id', importJobId)
         // `OF j` : PostgreSQL refuse de verrouiller le côté nullable d'une jointure externe.
@@ -103,24 +106,7 @@ export default class AdminImportService {
         await this.closeLost(trx, original)
       }
 
-      const [created] = await trx
-        .table('import_jobs')
-        .insert({
-          organization_id: original.organization_id,
-          // L'auteur d'origine reste propriétaire de la relance ; l'admin figure dans l'audit.
-          created_by_user_id: original.created_by_user_id,
-          kind: original.kind,
-          status: 'pending',
-          source_storage_object_id: original.source_storage_object_id,
-          retry_of_import_id: original.id,
-          total_rows: 0,
-          processed_rows: 0,
-          error_count: 0,
-          errors: '[]',
-          created_at: new Date(),
-          updated_at: new Date(),
-        })
-        .returning('id')
+      const created = await this.insertRetry(trx, original)
 
       await this.audit.record(
         {
@@ -131,11 +117,17 @@ export default class AdminImportService {
         },
         { ...context, client: trx }
       )
-      return created.id as number
+
+      const taskId = await this.tasks.startForActor(
+        context.actor,
+        { kind: 'import', params: { importJobId: created.id } },
+        trx
+      )
+      return { importId: created.id, taskId }
     })
 
-    if (newId !== null) await this.enqueue(newId)
-    return newId
+    if (outcome !== null) await this.enqueue(outcome.importId, outcome.taskId ?? undefined)
+    return outcome?.importId ?? null
   }
 
   /**
@@ -174,12 +166,40 @@ export default class AdminImportService {
     })
   }
 
+  /** Nouvel import `pending` qui reprend le fichier de l'original. */
+  private async insertRetry(
+    trx: TransactionClientContract,
+    original: AdminImportDbRow
+  ): Promise<{ id: number }> {
+    const [created] = await trx
+      .table('import_jobs')
+      .insert({
+        organization_id: original.organization_id,
+        // L'auteur d'origine reste propriétaire de la relance ; l'admin figure dans l'audit.
+        created_by_user_id: original.created_by_user_id,
+        kind: original.kind,
+        status: 'pending',
+        source_storage_object_id: original.source_storage_object_id,
+        retry_of_import_id: original.id,
+        total_rows: 0,
+        processed_rows: 0,
+        error_count: 0,
+        errors: '[]',
+        created_at: new Date(),
+        updated_at: new Date(),
+      })
+      .returning('id')
+    return { id: created.id as number }
+  }
+
   /** Met le traitement en queue ; si elle est indisponible, l'import est clos en échec et reste relançable. */
-  private async enqueue(importJobId: number): Promise<void> {
+  private async enqueue(importJobId: number, taskId?: number): Promise<void> {
     try {
-      await RunImportJob.dispatch({ importJobId })
+      await RunImportJob.dispatch({ importJobId, taskId })
     } catch (error) {
+      logger.error({ err: error, importJobId, taskId }, 'failed to queue import')
       await this.runner.fail(importJobId, "La mise en file d'attente a échoué.")
+      if (taskId) await this.tasks.fail(taskId, 'Queue unavailable')
       throw error
     }
   }

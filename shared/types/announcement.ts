@@ -43,6 +43,8 @@ export type AnnouncementTranslations = Partial<Record<Locale, AnnouncementConten
 /** Charge du job `SendAnnouncementJob` : l'annonce est relue en base à l'exécution. */
 export type SendAnnouncementPayload = {
   announcementId: number
+  /** Tâche de fond du bandeau admin (absente pour les anciens jobs en file). */
+  taskId?: number
 }
 
 /** Un envoi « en attente » plus ancien que ce délai (minutes) est considéré comme perdu : relançable. */

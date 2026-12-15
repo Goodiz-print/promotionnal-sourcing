@@ -1924,5 +1924,32 @@
       "insufficientFunds": "Debiteringen överstiger plånbokens saldo.",
       "organizationNotFound": "Organisationen hittades inte."
     }
+  },
+  "backgroundTasks": {
+    "region": "Pågående uppgifter",
+    "kinds": {
+      "translation_backfill": "Komplettering av översättningar",
+      "import": "Katalogimport",
+      "search_reindex": "Omindexering av sökningen",
+      "search_evaluation": "Utvärdering av sökningen",
+      "announcement": "Utskick av ett meddelande"
+    },
+    "statuses": {
+      "pending": "I kö",
+      "running": "Pågår",
+      "succeeded": "Klar",
+      "failed": "Misslyckades"
+    },
+    "failedReason": "Uppgiften misslyckades. Öppna dess sida för mer information.",
+    "progressLabel": "Förlopp: {label}",
+    "view": "Visa",
+    "dismiss": "Stäng",
+    "previous": "Föregående uppgift",
+    "next": "Nästa uppgift",
+    "counter": "{index} / {count}",
+    "toast": {
+      "succeeded": "{label}: klar.",
+      "failed": "{label}: misslyckades."
+    }
   }
 }

@@ -1924,5 +1924,32 @@
       "insufficientFunds": "L’addebito supera il saldo del portafoglio.",
       "organizationNotFound": "Organizzazione non trovata."
     }
+  },
+  "backgroundTasks": {
+    "region": "Attività in corso",
+    "kinds": {
+      "translation_backfill": "Recupero delle traduzioni",
+      "import": "Importazione del catalogo",
+      "search_reindex": "Reindicizzazione della ricerca",
+      "search_evaluation": "Valutazione della ricerca",
+      "announcement": "Invio di un annuncio"
+    },
+    "statuses": {
+      "pending": "In attesa",
+      "running": "In corso",
+      "succeeded": "Completata",
+      "failed": "Non riuscita"
+    },
+    "failedReason": "L'attività non è riuscita. Apri la sua schermata per i dettagli.",
+    "progressLabel": "Avanzamento: {label}",
+    "view": "Vedi",
+    "dismiss": "Chiudi",
+    "previous": "Attività precedente",
+    "next": "Attività successiva",
+    "counter": "{index} / {count}",
+    "toast": {
+      "succeeded": "{label}: completata.",
+      "failed": "{label}: non riuscita."
+    }
   }
 }

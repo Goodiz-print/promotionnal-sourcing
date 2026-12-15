@@ -1,6 +1,7 @@
 import { inject } from '@adonisjs/core'
 import db from '@adonisjs/lucid/services/db'
 import Product from '#models/product'
+import BackgroundTaskService from '#services/background_task_service'
 import TranslationQueueService from '#services/translation_queue_service'
 import {
   emptyBackfillCounts,
@@ -15,6 +16,7 @@ import type {
   TranslationBackfillProgress,
   TranslationBackfillReport,
   TranslationBackfillRow,
+  TranslationBackfillTarget,
 } from '#shared/types/ai'
 import type { TranslationLocale } from '#shared/types/i18n'
 
@@ -50,12 +52,26 @@ export default class TranslationBackfillService {
   /** Taille d'un lot lu en base ; modifiable par les tests pour traverser plusieurs lots. */
   static batchSize = 500
 
-  constructor(private queue: TranslationQueueService) {}
+  constructor(
+    private queue: TranslationQueueService,
+    private tasks: BackgroundTaskService
+  ) {}
 
   async backfill(options: TranslationBackfillOptions = {}): Promise<TranslationBackfillReport> {
     const entities = selectBackfillEntities(options.entities)
     const report: TranslationBackfillReport = { queued: emptyBackfillCounts(), failed: false }
-    return this.backfillEntities(entities, options, report)
+    const result = await this.backfillEntities(entities, options, report)
+
+    // Clôture de la tâche de fond : le total est maintenant connu.
+    if (options.taskId) {
+      const totalQueued = Object.values(result.queued).reduce((sum, n) => sum + n, 0)
+      if (result.failed) {
+        await this.tasks.fail(options.taskId, 'Queue unavailable')
+      } else {
+        await this.tasks.setTotal(options.taskId, totalQueued)
+      }
+    }
+    return result
   }
 
   /** Rattrape les types un par un ; un refus de la file arrête tout. */
@@ -78,7 +94,7 @@ export default class TranslationBackfillService {
   /** Parcourt un type par lots d'identifiants croissants, jusqu'à `limit` mises en file. */
   private async backfillEntity(
     entity: TranslatableEntity,
-    { limit, supplierId }: TranslationBackfillOptions,
+    { limit, supplierId, taskId }: TranslationBackfillOptions,
     { queued, afterId }: TranslationBackfillProgress
   ): Promise<TranslationBackfillEntityResult> {
     const size = nextBackfillBatchSize(TranslationBackfillService.batchSize, queued, limit)
@@ -86,28 +102,28 @@ export default class TranslationBackfillService {
     const rows = await this.nextBatch(entity, { afterId, size, supplierId })
     if (rows.length === 0) return { queued, failed: false }
 
-    const dispatched = await this.queueRows(entity, rows, 0)
+    const dispatched = await this.queueRows({ entity, taskId }, rows, 0)
     const total = queued + dispatched
     if (dispatched < rows.length) return { queued: total, failed: true }
     return this.backfillEntity(
       entity,
-      { limit, supplierId },
+      { limit, supplierId, taskId },
       { queued: total, afterId: rows[rows.length - 1].id }
     )
   }
 
   /** Met en file les lignes à partir de `index` ; renvoie le nombre de mises en file réussies. */
   private async queueRows(
-    entity: TranslatableEntity,
+    target: TranslationBackfillTarget,
     rows: TranslationBackfillRow[],
     index: number
   ): Promise<number> {
     const row = rows[index]
     if (!row) return 0
     const sourceLocale = row.sourceLocale as TranslationLocale
-    const dispatched = await this.queue.queue(entity, row.id, sourceLocale)
+    const dispatched = await this.queue.queueEntity({ ...target, entityId: row.id, sourceLocale })
     if (!dispatched) return 0
-    return 1 + (await this.queueRows(entity, rows, index + 1))
+    return 1 + (await this.queueRows(target, rows, index + 1))
   }
 
   private async nextBatch(

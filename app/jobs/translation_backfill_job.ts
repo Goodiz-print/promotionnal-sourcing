@@ -10,6 +10,8 @@ interface TranslationBackfillPayload {
   entities?: TranslatableEntity[]
   /** Produits d'une seule fiche fournisseur (rattachement, #240). */
   supplierId?: number
+  /** Tâche de fond du bandeau admin (absente pour le rattachement automatique). */
+  taskId?: number
 }
 
 /**
@@ -35,17 +37,27 @@ export default class TranslationBackfillJob extends Job<TranslationBackfillPaylo
       await import('#services/translation_backfill_service')
     const backfill = await app.container.make(TranslationBackfillService)
 
-    const { entities, supplierId } = this.payload
+    const { entities, supplierId, taskId } = this.payload
     // `supplierId` absent (rattrapage global) : l'option n'est pas transmise du tout.
-    const scope = supplierId === undefined ? {} : { supplierId }
+    // Idem pour `taskId` (absent du rattachement automatique).
+    const scope = {
+      ...(supplierId !== undefined && { supplierId }),
+      ...(taskId !== undefined && { taskId }),
+    }
     const report = await backfill.backfill({ entities, ...scope })
     logger.info(
-      { queued: report.queued, failed: report.failed, supplierId },
+      { queued: report.queued, failed: report.failed, supplierId, taskId },
       'translation backfill'
     )
   }
 
   async failed(error: Error) {
-    logger.error({ err: error }, 'translation backfill failed')
+    const { taskId } = this.payload
+    logger.error({ err: error, taskId }, 'translation backfill failed')
+    if (taskId) {
+      const { default: BackgroundTaskService } = await import('#services/background_task_service')
+      const tasks = await app.container.make(BackgroundTaskService)
+      await tasks.fail(taskId, error.message)
+    }
   }
 }

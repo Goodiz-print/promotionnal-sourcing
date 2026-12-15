@@ -1924,5 +1924,32 @@
       "insufficientFunds": "De afschrijving overschrijdt het saldo.",
       "organizationNotFound": "Organisatie niet gevonden."
     }
+  },
+  "backgroundTasks": {
+    "region": "Lopende taken",
+    "kinds": {
+      "translation_backfill": "Inhalen van vertalingen",
+      "import": "Catalogusimport",
+      "search_reindex": "Herindexering van de zoekfunctie",
+      "search_evaluation": "Evaluatie van de zoekfunctie",
+      "announcement": "Verzending van een aankondiging"
+    },
+    "statuses": {
+      "pending": "In de wachtrij",
+      "running": "Bezig",
+      "succeeded": "Voltooid",
+      "failed": "Mislukt"
+    },
+    "failedReason": "De taak is mislukt. Open het bijbehorende scherm voor details.",
+    "progressLabel": "Voortgang: {label}",
+    "view": "Bekijken",
+    "dismiss": "Sluiten",
+    "previous": "Vorige taak",
+    "next": "Volgende taak",
+    "counter": "{index} / {count}",
+    "toast": {
+      "succeeded": "{label}: voltooid.",
+      "failed": "{label}: mislukt."
+    }
   }
 }

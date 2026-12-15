@@ -14,6 +14,9 @@ import NotificationService from '#services/notification_service'
 import QuoteCartService from '#services/quote_cart_service'
 import TranslationDictionaryService from '#services/translation_dictionary_service'
 import NotificationTransformer from '#transformers/notification_transformer'
+import BackgroundTaskService from '#services/background_task_service'
+import BackgroundTaskTransformer from '#transformers/background_task_transformer'
+import type { BackgroundTaskView } from '#shared/types/background_task'
 import BaseInertiaMiddleware from '@adonisjs/inertia/inertia_middleware'
 import { isImageSearchAvailable } from '#services/vision/image_search_availability'
 import { imageSearchAccess } from '#shared/helpers/image_search'
@@ -29,7 +32,8 @@ export default class InertiaMiddleware extends BaseInertiaMiddleware {
     private navigation: NavigationService,
     private notifications: NotificationService,
     private quoteCart: QuoteCartService,
-    private dictionaries: TranslationDictionaryService
+    private dictionaries: TranslationDictionaryService,
+    private backgroundTasks: BackgroundTaskService
   ) {
     super()
   }
@@ -75,10 +79,7 @@ export default class InertiaMiddleware extends BaseInertiaMiddleware {
      */
     return {
       errors: ctx.inertia.always(this.getValidationErrors(ctx)),
-      flash: ctx.inertia.always({
-        error,
-        success,
-      }),
+      flash: ctx.inertia.always({ error, success }),
       user: ctx.inertia.always(auth?.user ? UserTransformer.transform(auth.user) : undefined),
       locale: ctx.inertia.always(locale),
       supportedLocales: ctx.inertia.always(i18nManager.supportedLocales()),
@@ -116,6 +117,7 @@ export default class InertiaMiddleware extends BaseInertiaMiddleware {
           verified: Boolean(auth?.user?.emailVerifiedAt),
         })
       ),
+      backgroundTasks: () => this.backgroundTasksFor(user, bouncer, locale),
       recentNotifications: ctx.inertia.optional(async () => {
         if (!auth?.user) return []
         const recent = await this.notifications.listFor(auth.user, {
@@ -165,6 +167,23 @@ export default class InertiaMiddleware extends BaseInertiaMiddleware {
       ),
       quoteCartCount: await this.quoteCartCountFor(user, current, bouncer),
     }
+  }
+
+  /**
+   * Tâches de fond de l'utilisateur pour le bandeau : vide hors équipe du
+   * back-office (`viewBackgroundTasks`). Prop calculée à chaque page et relue
+   * seule (`only: ['backgroundTasks']`) tant qu'une tâche tourne. Étape d'orchestration à effets (ability,
+   * lecture), d'où la méthode privée.
+   */
+  private async backgroundTasksFor(
+    user: User | undefined,
+    bouncer: HttpContext['bouncer'] | undefined,
+    locale: Locale
+  ): Promise<BackgroundTaskView[]> {
+    if (!user || !bouncer) return []
+    if (await bouncer.denies('viewBackgroundTasks')) return []
+    const tasks = await this.backgroundTasks.visibleFor(user.id)
+    return tasks.map((task) => new BackgroundTaskTransformer(task, locale).toObject())
   }
 
   /**

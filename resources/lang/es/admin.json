@@ -1924,5 +1924,32 @@
       "insufficientFunds": "El cargo supera el saldo del monedero.",
       "organizationNotFound": "Organización no encontrada."
     }
+  },
+  "backgroundTasks": {
+    "region": "Tareas en curso",
+    "kinds": {
+      "translation_backfill": "Recuperación de traducciones",
+      "import": "Importación del catálogo",
+      "search_reindex": "Reindexación de la búsqueda",
+      "search_evaluation": "Evaluación de la búsqueda",
+      "announcement": "Envío de un anuncio"
+    },
+    "statuses": {
+      "pending": "En espera",
+      "running": "En curso",
+      "succeeded": "Terminada",
+      "failed": "Error"
+    },
+    "failedReason": "La tarea ha fallado. Abra su pantalla para ver los detalles.",
+    "progressLabel": "Progreso: {label}",
+    "view": "Ver",
+    "dismiss": "Cerrar",
+    "previous": "Tarea anterior",
+    "next": "Tarea siguiente",
+    "counter": "{index} / {count}",
+    "toast": {
+      "succeeded": "{label}: terminada.",
+      "failed": "{label}: error."
+    }
   }
 }

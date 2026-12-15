@@ -14,6 +14,7 @@ import { urlFor } from '~/client'
 /**
  * Barre supérieure : burger (mobile), zone libre à gauche, puis langue,
  * panier de devis, notifications et menu utilisateur (ou connexion / inscription pour un visiteur).
+ * Slots facultatifs : `below` (second rang) et `ticker` (bande pleine largeur au pied).
  */
 defineProps<{ menuOpen: boolean }>()
 defineEmits<{ toggleMenu: [] }>()
@@ -66,5 +67,7 @@ const { t, locale } = useI18n()
     <div v-if="$slots.below" class="px-4 pb-3 md:px-8">
       <slot name="below" />
     </div>
+    <!-- Bande pleine largeur au pied de la barre (tâches de fond du back-office). -->
+    <slot name="ticker" />
   </header>
 </template>

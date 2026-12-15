@@ -10,6 +10,8 @@ import AnnouncementNotification from '#mails/announcement_notification'
 import AdminAuditLog from '#models/admin_audit_log'
 import Notification from '#models/notification'
 import AnnouncementDispatcher from '#services/announcement_dispatcher'
+import BackgroundTask from '#models/background_task'
+import SendAnnouncementJob from '#jobs/send_announcement_job'
 import { spyMailDispatches } from '#tests/utils/queue'
 import { QUEUE_PRIORITIES } from '#shared/types/queue'
 import { createMember } from '#tests/utils/organizations'
@@ -93,6 +95,12 @@ test.group('Annonces — administration', (group) => {
     assert.equal(row.recipients_count, 3)
     assert.isNotNull(row.sent_at)
     fakeMailer.mails.assertNoneSent()
+
+    // Tâche de fond de l'admin, libellée par le titre, réussie à la distribution.
+    const task = await BackgroundTask.query().where('userId', admin.id).firstOrFail()
+    assert.equal(task.kind, 'announcement')
+    assert.deepEqual(task.params, { announcementId: row.id, title: 'Maintenance' })
+    assert.equal(task.status, 'succeeded')
   })
 
   test('cible acheteurs, fournisseurs, agences ou une organisation', async ({ client, assert }) => {
@@ -252,6 +260,7 @@ test.group('Annonces — administration', (group) => {
     assert.lengthOf(await db.from('announcements'), 1)
     assert.lengthOf(await notificationsOf(member), 1)
     assert.lengthOf(await AdminAuditLog.all(), 1)
+    assert.lengthOf(await BackgroundTask.query().where('userId', admin.id), 1)
   })
 
   test('relance une annonce échouée, journalisée, et refuse une annonce envoyée', async ({
@@ -271,9 +280,10 @@ test.group('Annonces — administration', (group) => {
         .header('Accept', 'application/json')
         .loginAs(admin)
 
-    // Déjà envoyée : rien à relancer.
+    // Déjà envoyée : rien à relancer, aucune nouvelle tâche.
     await retry()
     assert.lengthOf(await AdminAuditLog.query().where('action', 'announcement.retried'), 0)
+    assert.lengthOf(await BackgroundTask.query().where('userId', admin.id), 1)
 
     await db.from('notifications').where('user_id', member.id).delete()
     await db
@@ -287,6 +297,32 @@ test.group('Annonces — administration', (group) => {
     assert.isNull(after.error)
     assert.lengthOf(await notificationsOf(member), 1)
     assert.lengthOf(await AdminAuditLog.query().where('action', 'announcement.retried'), 1)
+
+    // La relance a sa propre tâche, réussie.
+    const tasks = await BackgroundTask.query().where('userId', admin.id).orderBy('id')
+    assert.lengthOf(tasks, 2)
+    assert.deepEqual(tasks[1].params, { announcementId: stored.id, title: 'Maintenance' })
+    assert.equal(tasks[1].status, 'succeeded')
+  })
+
+  test('une file indisponible clôt l’annonce et sa tâche de fond en échec', async ({
+    client,
+    assert,
+  }) => {
+    const admin = await UserFactory.apply('platformAdmin').create()
+    const dispatch = SendAnnouncementJob.dispatch
+    SendAnnouncementJob.dispatch = (() => Promise.reject(new Error('queue down'))) as never
+    try {
+      await post(client, admin)
+    } finally {
+      SendAnnouncementJob.dispatch = dispatch
+    }
+
+    const row = await db.from('announcements').first()
+    assert.equal(row.status, 'failed')
+    const task = await BackgroundTask.query().where('userId', admin.id).firstOrFail()
+    assert.equal(task.status, 'failed')
+    assert.equal(task.error, 'Queue unavailable')
   })
 
   test('le droit est exigé pour relancer', async ({ client }) => {

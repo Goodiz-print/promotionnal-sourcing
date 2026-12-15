@@ -3,7 +3,9 @@ import app from '@adonisjs/core/services/app'
 import db from '@adonisjs/lucid/services/db'
 import { UserFactory } from '#database/factories/user_factory'
 import AdminAuditLog from '#models/admin_audit_log'
+import BackgroundTask from '#models/background_task'
 import AdminSearchService from '#services/admin_search_service'
+import SearchRunJob from '#jobs/search_run_job'
 import ProductIndexService from '#services/product_index_service'
 import SearchEvaluationService from '#services/search/search_evaluation_service'
 import FakeSearchEngine, { installFakeEngine } from '#tests/utils/fake_search_engine'
@@ -251,6 +253,16 @@ test.group('Recherche — réindexation', (group) => {
     assert.equal(logs[0].targetType, 'search_run')
     assert.equal(logs[0].targetId, run.id)
     assert.equal(logs[0].actorUserId, admin.id)
+
+    // Tâche de fond de l'admin : même avancement que l'opération, puis réussie.
+    const task = await BackgroundTask.query().where('userId', admin.id).firstOrFail()
+    assert.equal(task.kind, 'search_reindex')
+    assert.deepEqual(task.params, { runId: run.id, supplierName: null })
+    assert.equal(task.status, 'succeeded')
+    assert.equal(task.total, run.total)
+    assert.equal(task.processed, run.total)
+    assert.isNotNull(task.startedAt)
+    assert.isNotNull(task.finishedAt)
   })
 
   test('l’historique expose l’avancement de la dernière opération', async ({ client, assert }) => {
@@ -308,6 +320,8 @@ test.group('Recherche — réindexation', (group) => {
     assert.equal(run.supplier_id, row.supplier_id)
     assert.equal(run.supplier_name, row.supplier_name)
     assert.equal(run.total, supplierProducts.length)
+    const task = await BackgroundTask.query().where('userId', admin.id).firstOrFail()
+    assert.deepEqual(task.params, { runId: run.id, supplierName: row.supplier_name })
     // Pas de reconstruction complète : écritures ciblées seulement.
     assert.lengthOf(fake.engine.replaced, 0)
     const touched = new Set([...fake.engine.indexedIds, ...fake.engine.removed.flat()])
@@ -372,6 +386,30 @@ test.group('Recherche — réindexation', (group) => {
     assert.equal(run.status, 'failed')
     assert.equal(run.error, 'boom')
     assert.isNotNull(run.finished_at)
+    const task = await BackgroundTask.query().where('userId', admin.id).firstOrFail()
+    assert.equal(task.status, 'failed')
+    assert.equal(task.error, 'boom')
+  })
+
+  test('une file indisponible clôt l’opération et sa tâche de fond en échec', async ({
+    client,
+    assert,
+  }) => {
+    const admin = await UserFactory.apply('platformAdmin').create()
+    const dispatch = SearchRunJob.dispatch
+    SearchRunJob.dispatch = (() => Promise.reject(new Error('queue down'))) as never
+    try {
+      await post(client, admin, '/fr/admin/search/reindex')
+    } finally {
+      SearchRunJob.dispatch = dispatch
+    }
+
+    const run = await db.from('search_runs').first()
+    assert.equal(run.status, 'failed')
+    assert.equal(run.error, 'Queue unavailable')
+    const task = await BackgroundTask.query().where('userId', admin.id).firstOrFail()
+    assert.equal(task.status, 'failed')
+    assert.equal(task.error, 'Queue unavailable')
   })
 
   test('rejouer une opération déjà prise en charge est sans effet', async ({ assert }) => {
@@ -451,6 +489,9 @@ test.group('Recherche — évaluation', (group) => {
       ])
       assert.notProperty(run.evaluation, 'results')
       assert.lengthOf(await AdminAuditLog.query().where('action', 'search.evaluation_requested'), 1)
+      const task = await BackgroundTask.query().where('userId', admin.id).firstOrFail()
+      assert.equal(task.kind, 'search_evaluation')
+      assert.equal(task.status, 'succeeded')
     } finally {
       app.container.restore(SearchEvaluationService)
     }
@@ -473,6 +514,8 @@ test.group('Recherche — évaluation', (group) => {
       const run = await db.from('search_runs').first()
       assert.equal(run.status, 'failed')
       assert.match(run.error, /unavailable/)
+      const task = await BackgroundTask.query().where('userId', admin.id).firstOrFail()
+      assert.equal(task.status, 'failed')
     } finally {
       app.container.restore(SearchEvaluationService)
     }

@@ -264,6 +264,22 @@
   }
 }
 
+/* Barre d'avancement indéterminée (BaseProgressBar) : segment qui glisse d'un bord
+   à l'autre ; immobile si l'utilisateur préfère moins d'animations. */
+@utility progress-indeterminate {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: progress-slide 1.4s ease-in-out infinite;
+  }
+}
+@keyframes progress-slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(300%);
+  }
+}
+
 @utility shadow-elevation-1 {
   box-shadow: var(--shadow-1);
 }

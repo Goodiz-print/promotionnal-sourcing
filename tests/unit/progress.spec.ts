@@ -1,5 +1,5 @@
 import { test } from '@japa/runner'
-import { progressPercent } from '#shared/helpers/progress'
+import { clampPercent, progressPercent } from '#shared/helpers/progress'
 
 test.group('progressPercent', () => {
   test('total inconnu : null', ({ assert }) => {
@@ -17,5 +17,13 @@ test.group('progressPercent', () => {
 
   test('plafonné à 100', ({ assert }) => {
     assert.equal(progressPercent(12, 10), 100)
+  })
+})
+
+test.group('clampPercent', () => {
+  test('borne entre 0 et 100', ({ assert }) => {
+    assert.equal(clampPercent(-5), 0)
+    assert.equal(clampPercent(42), 42)
+    assert.equal(clampPercent(140), 100)
   })
 })

@@ -1924,5 +1924,32 @@
       "insufficientFunds": "Die Belastung übersteigt das Guthaben.",
       "organizationNotFound": "Organisation nicht gefunden."
     }
+  },
+  "backgroundTasks": {
+    "region": "Laufende Aufgaben",
+    "kinds": {
+      "translation_backfill": "Nachholen der Übersetzungen",
+      "import": "Katalogimport",
+      "search_reindex": "Neuindexierung der Suche",
+      "search_evaluation": "Bewertung der Suche",
+      "announcement": "Versand einer Ankündigung"
+    },
+    "statuses": {
+      "pending": "In Warteschlange",
+      "running": "Läuft",
+      "succeeded": "Abgeschlossen",
+      "failed": "Fehlgeschlagen"
+    },
+    "failedReason": "Die Aufgabe ist fehlgeschlagen. Öffnen Sie die zugehörige Seite für Details.",
+    "progressLabel": "Fortschritt: {label}",
+    "view": "Ansehen",
+    "dismiss": "Schließen",
+    "previous": "Vorherige Aufgabe",
+    "next": "Nächste Aufgabe",
+    "counter": "{index} / {count}",
+    "toast": {
+      "succeeded": "{label}: abgeschlossen.",
+      "failed": "{label}: fehlgeschlagen."
+    }
   }
 }

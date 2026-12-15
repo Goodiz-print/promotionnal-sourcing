@@ -275,6 +275,9 @@ export interface ApiDefinition {
       suspend: typeof routes['admin.ads.suspend']
       restore: typeof routes['admin.ads.restore']
     }
+    backgroundTasks: {
+      dismiss: typeof routes['admin.background_tasks.dismiss']
+    }
     organizations: {
       index: typeof routes['admin.organizations.index']
       show: typeof routes['admin.organizations.show']

@@ -7,16 +7,17 @@ import TranslationBackfillJob from '#jobs/translation_backfill_job'
 import { emptyBackfillCounts } from '#shared/helpers/translation_backfill'
 import { UserFactory } from '#database/factories/user_factory'
 import ModerationService from '#services/moderation_service'
+import type BackgroundTaskService from '#services/background_task_service'
 import TranslationBackfillService from '#services/translation_backfill_service'
 import type TranslationQueueService from '#services/translation_queue_service'
 import { useDatabase } from '#tests/utils/setup'
-import type { TranslatableEntity, TranslationBackfillOptions } from '#shared/types/ai'
+import type {
+  TranslatableEntity,
+  TranslationBackfillOptions,
+  TranslationQueueInput,
+} from '#shared/types/ai'
 
-interface QueuedCall {
-  entity: TranslatableEntity
-  entityId: number
-  sourceLocale: string
-}
+type QueuedCall = TranslationQueueInput
 
 /**
  * Faux service de file : enregistre les entités mises en file sans lancer de job.
@@ -25,13 +26,30 @@ interface QueuedCall {
 function fakeQueue(failAfter = Infinity): { calls: QueuedCall[]; queue: TranslationQueueService } {
   const calls: QueuedCall[] = []
   const queue = {
-    async queue(entity: TranslatableEntity, entityId: number, sourceLocale: string) {
-      calls.push({ entity, entityId, sourceLocale })
+    async queueEntity(input: TranslationQueueInput) {
+      calls.push(input)
       return calls.length <= failAfter
     },
   } as unknown as TranslationQueueService
   return { calls, queue }
 }
+
+/** Faux service de tâches : enregistre la clôture de la mise en file (`setTotal` / `fail`). */
+function recordingTasks(): { closings: string[]; tasks: BackgroundTaskService } {
+  const closings: string[] = []
+  const tasks = {
+    async setTotal(id: number, total: number) {
+      closings.push(`setTotal:${id}:${total}`)
+    },
+    async fail(id: number, error: string) {
+      closings.push(`fail:${id}:${error}`)
+    },
+  } as unknown as BackgroundTaskService
+  return { closings, tasks }
+}
+
+/** Les tests qui ne suivent pas de tâche : rien ne doit être appelé. */
+const fakeTasks = recordingTasks().tasks
 
 async function count(table: string): Promise<number> {
   const [row] = await db.from(table).count('* as total')
@@ -67,7 +85,7 @@ test.group('Rattrapage des traductions (#97)', (group) => {
   }) => {
     const { calls, queue } = fakeQueue()
 
-    const report = await new TranslationBackfillService(queue).backfill()
+    const report = await new TranslationBackfillService(queue, fakeTasks).backfill()
 
     assert.isFalse(report.failed)
     assert.deepEqual(
@@ -108,7 +126,7 @@ test.group('Rattrapage des traductions (#97)', (group) => {
     })
     const { calls, queue } = fakeQueue()
 
-    await new TranslationBackfillService(queue).backfill({ entities: ['product'] })
+    await new TranslationBackfillService(queue, fakeTasks).backfill({ entities: ['product'] })
 
     const queued = calls.map((c) => c.entityId)
     assert.notInclude(queued, first.id)
@@ -127,7 +145,7 @@ test.group('Rattrapage des traductions (#97)', (group) => {
     const ownIds = visible.filter((id) => fiche.has(id))
     const { calls, queue } = fakeQueue()
 
-    const report = await new TranslationBackfillService(queue).backfill({
+    const report = await new TranslationBackfillService(queue, fakeTasks).backfill({
       entities: ['product'],
       supplierId: supplier.id,
     })
@@ -145,7 +163,7 @@ test.group('Rattrapage des traductions (#97)', (group) => {
     await supplier.merge({ organizationId: null }).save()
     const { calls, queue } = fakeQueue()
 
-    await new TranslationBackfillService(queue).backfill({
+    await new TranslationBackfillService(queue, fakeTasks).backfill({
       entities: ['product'],
       supplierId: supplier.id,
     })
@@ -158,7 +176,7 @@ test.group('Rattrapage des traductions (#97)', (group) => {
     await db.from('categories').where('id', category.id).update({ source_locale: 'bg' })
     const { calls, queue } = fakeQueue()
 
-    await new TranslationBackfillService(queue).backfill({ entities: ['category'] })
+    await new TranslationBackfillService(queue, fakeTasks).backfill({ entities: ['category'] })
 
     const call = calls.find((c) => c.entityId === category.id)
     assert.equal(call?.sourceLocale, 'bg')
@@ -167,7 +185,7 @@ test.group('Rattrapage des traductions (#97)', (group) => {
   test('respecte le filtre de types et la limite par type', async ({ assert }) => {
     const { calls, queue } = fakeQueue()
 
-    const report = await new TranslationBackfillService(queue).backfill({
+    const report = await new TranslationBackfillService(queue, fakeTasks).backfill({
       entities: ['product', 'category'],
       limit: 1,
     })
@@ -187,7 +205,9 @@ test.group('Rattrapage des traductions (#97)', (group) => {
   test("s'arrête au premier job refusé par la file et ne le compte pas", async ({ assert }) => {
     const { calls, queue } = fakeQueue(1)
 
-    const report = await new TranslationBackfillService(queue).backfill({ entities: ['category'] })
+    const report = await new TranslationBackfillService(queue, fakeTasks).backfill({
+      entities: ['category'],
+    })
 
     assert.isTrue(report.failed)
     assert.equal(report.queued.category, 1)
@@ -200,7 +220,7 @@ test.group('Rattrapage des traductions (#97)', (group) => {
     TranslationBackfillService.batchSize = 2
     const { calls, queue } = fakeQueue()
 
-    const report = await new TranslationBackfillService(queue).backfill({
+    const report = await new TranslationBackfillService(queue, fakeTasks).backfill({
       entities: ['product', 'category'],
     })
 
@@ -224,7 +244,7 @@ test.group('Rattrapage des traductions (#97)', (group) => {
     TranslationBackfillService.batchSize = 2
     const { calls, queue } = fakeQueue()
 
-    const report = await new TranslationBackfillService(queue).backfill({
+    const report = await new TranslationBackfillService(queue, fakeTasks).backfill({
       entities: ['product'],
       limit: 3,
     })
@@ -243,7 +263,7 @@ test.group('Rattrapage des traductions (#97)', (group) => {
     TranslationBackfillService.batchSize = 2
     const { calls, queue } = fakeQueue(3)
 
-    const report = await new TranslationBackfillService(queue).backfill({
+    const report = await new TranslationBackfillService(queue, fakeTasks).backfill({
       entities: ['product', 'category'],
     })
 
@@ -259,7 +279,7 @@ test.group('Rattrapage des traductions (#97)', (group) => {
     const products = visible.length
     const { calls, queue } = fakeQueue(products)
 
-    const report = await new TranslationBackfillService(queue).backfill({
+    const report = await new TranslationBackfillService(queue, fakeTasks).backfill({
       entities: ['product', 'category', 'attribute'],
     })
 
@@ -272,7 +292,7 @@ test.group('Rattrapage des traductions (#97)', (group) => {
 
   test('aucun type demandé ou une limite à zéro : rien en file', async ({ assert }) => {
     const { calls, queue } = fakeQueue()
-    const service = new TranslationBackfillService(queue)
+    const service = new TranslationBackfillService(queue, fakeTasks)
 
     const none = await service.backfill({ entities: [] })
     const zero = await service.backfill({ entities: ['category'], limit: 0 })
@@ -287,7 +307,7 @@ test.group('Rattrapage des traductions (#97)', (group) => {
     const supplier = await Supplier.findByOrFail('slug', 'nordic-promo')
     const { queue } = fakeQueue()
 
-    const report = await new TranslationBackfillService(queue).backfill({
+    const report = await new TranslationBackfillService(queue, fakeTasks).backfill({
       entities: ['category'],
       supplierId: supplier.id,
     })
@@ -319,5 +339,41 @@ test.group('Rattrapage des traductions (#97)', (group) => {
       { entities: ['product'], supplierId: 7 },
       { entities: ['category'] },
     ])
+  })
+  test('suivi par une tâche : chaque mise en file porte la tâche, puis le total est fixé', async ({
+    assert,
+  }) => {
+    const { calls, queue } = fakeQueue()
+    const { closings, tasks } = recordingTasks()
+
+    const report = await new TranslationBackfillService(queue, tasks).backfill({
+      entities: ['category'],
+      taskId: 42,
+    })
+
+    assert.isAbove(calls.length, 0)
+    assert.isTrue(calls.every((call) => call.taskId === 42))
+    assert.deepEqual(closings, [`setTotal:42:${report.queued.category}`])
+  })
+
+  test('suivi par une tâche : une file refusée clôt la tâche en échec', async ({ assert }) => {
+    const { queue } = fakeQueue(1)
+    const { closings, tasks } = recordingTasks()
+
+    await new TranslationBackfillService(queue, tasks).backfill({
+      entities: ['category'],
+      taskId: 7,
+    })
+
+    assert.deepEqual(closings, ['fail:7:Queue unavailable'])
+  })
+
+  test("sans tâche, le registre des tâches n'est pas sollicité", async ({ assert }) => {
+    const { queue } = fakeQueue()
+    const { closings, tasks } = recordingTasks()
+
+    await new TranslationBackfillService(queue, tasks).backfill({ entities: ['category'] })
+
+    assert.deepEqual(closings, [])
   })
 })

@@ -1,3 +1,4 @@
+import type { TranslationLocale } from '#shared/types/i18n'
 /**
  * Fournisseurs du modèle de langage (traduction et description d'image), **par
  * ordre de préférence** : le premier dont la clé d'API est présente est utilisé
@@ -164,6 +165,23 @@ export interface TranslationBackfillOptions {
    * catalogue d'une fiche qui vient d'être rattachée, donc publiée (#240).
    */
   supplierId?: number
+  /** Tâche de fond du bandeau admin (absente pour le rattachement automatique). */
+  taskId?: number
+}
+
+/** Traduction d'une entité à mettre en file, rattachée ou non à une tâche de fond. */
+export interface TranslationQueueInput {
+  entity: TranslatableEntity
+  entityId: number
+  sourceLocale: TranslationLocale
+  /** Tâche de fond du bandeau admin (rattrapage demandé depuis le back-office). */
+  taskId?: number
+}
+
+/** Type d'entité parcouru par le rattrapage, et la tâche de fond qui le suit. */
+export interface TranslationBackfillTarget {
+  entity: TranslatableEntity
+  taskId?: number
 }
 
 /** Lot d'entités à rattraper : après `afterId`, au plus `size`, éventuellement d'une fiche. */

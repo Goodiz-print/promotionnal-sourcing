@@ -3,6 +3,7 @@ import { Job, exponentialBackoff } from '@adonisjs/queue'
 import type { JobOptions } from '@adonisjs/queue/types'
 import { QUEUES } from '#shared/types/queue'
 import logger from '@adonisjs/core/services/logger'
+import BackgroundTaskService from '#services/background_task_service'
 import AnnouncementDispatcher from '#services/announcement_dispatcher'
 import type { SendAnnouncementPayload } from '#shared/types/announcement'
 
@@ -25,17 +26,26 @@ export default class SendAnnouncementJob extends Job<SendAnnouncementPayload> {
     removeOnFail: { age: '30d' },
   }
 
-  constructor(private dispatcher: AnnouncementDispatcher) {
+  constructor(
+    private dispatcher: AnnouncementDispatcher,
+    private tasks: BackgroundTaskService
+  ) {
     super()
   }
 
   async execute() {
-    const recipients = await this.dispatcher.deliver(this.payload.announcementId)
-    logger.info({ announcementId: this.payload.announcementId, recipients }, 'announcement sent')
+    const { announcementId, taskId } = this.payload
+    if (taskId) await this.tasks.markRunning(taskId)
+    const recipients = await this.dispatcher.deliver(announcementId)
+    // Distribuée, ou déjà envoyée par un essai précédent : la tâche est close.
+    if (taskId) await this.tasks.succeed(taskId)
+    logger.info({ announcementId, recipients, taskId }, 'announcement sent')
   }
 
   async failed(error: Error) {
-    logger.error({ err: error, announcementId: this.payload.announcementId }, 'announcement failed')
-    await this.dispatcher.markFailed(this.payload.announcementId, error)
+    const { announcementId, taskId } = this.payload
+    logger.error({ err: error, announcementId, taskId }, 'announcement failed')
+    await this.dispatcher.markFailed(announcementId, error)
+    if (taskId) await this.tasks.fail(taskId, error.message)
   }
 }

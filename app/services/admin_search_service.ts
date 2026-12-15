@@ -1,9 +1,11 @@
 import { inject } from '@adonisjs/core'
 import logger from '@adonisjs/core/services/logger'
 import db from '@adonisjs/lucid/services/db'
+import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import searchConfig from '#config/search'
 import SearchRunJob from '#jobs/search_run_job'
 import AdminAuditService from '#services/admin_audit_service'
+import BackgroundTaskService from '#services/background_task_service'
 import ProductIndexService from '#services/product_index_service'
 import SearchEngine from '#services/search/search_engine'
 import SearchEvaluationService from '#services/search/search_evaluation_service'
@@ -29,6 +31,7 @@ import {
 import type { AdminActionContext } from '#shared/types/admin_audit'
 import { progressPercent } from '#shared/helpers/progress'
 import type { SearchEvaluationReport } from '#shared/types/search'
+import { SEARCH_RUN_TASK_KINDS } from '#shared/types/background_task'
 
 /** Verrou applicatif : deux clics simultanés ne mettent en file qu'une seule opération. */
 const REQUEST_LOCK_KEY = 1_770_176
@@ -81,7 +84,8 @@ export default class AdminSearchService {
     private audit: AdminAuditService,
     private engine: SearchEngine,
     private index: ProductIndexService,
-    private evaluation: SearchEvaluationService
+    private evaluation: SearchEvaluationService,
+    private tasks: BackgroundTaskService
   ) {}
 
   /** Historique des deux types d'opération et leur état d'occupation. */
@@ -179,7 +183,7 @@ export default class AdminSearchService {
    * si elle n'est plus `pending` (rejeu du job). Une erreur est conservée sur
    * l'opération, sans être propagée : l'admin relance depuis l'écran.
    */
-  async execute(runId: number): Promise<void> {
+  async execute(runId: number, taskId?: number): Promise<void> {
     const claimed = await db
       .from('search_runs')
       .where('id', runId)
@@ -187,12 +191,14 @@ export default class AdminSearchService {
       .update({ status: 'running', started_at: new Date() })
     if (!claimed) return
 
+    if (taskId) await this.tasks.markRunning(taskId)
+
     const run = await db.from('search_runs').where('id', runId).first()
     try {
-      if (run.kind === 'reindex') await this.executeReindex(runId, run.supplier_id)
-      else await this.executeEvaluation(runId)
+      if (run.kind === 'reindex') await this.executeReindex(runId, run.supplier_id, taskId)
+      else await this.executeEvaluation(runId, taskId)
     } catch (error) {
-      logger.error({ err: error, runId }, 'search run failed')
+      logger.error({ err: error, runId, taskId }, 'search run failed')
       await db
         .from('search_runs')
         .where('id', runId)
@@ -201,15 +207,18 @@ export default class AdminSearchService {
           error: truncate((error as Error).message),
           finished_at: new Date(),
         })
+      if (taskId) await this.tasks.fail(taskId, (error as Error).message)
     }
   }
 
-  private async executeReindex(runId: number, supplierId: number | null) {
+  private async executeReindex(runId: number, supplierId: number | null, taskId?: number) {
     const total = await this.index.countProducts(supplierId ?? undefined)
     await db.from('search_runs').where('id', runId).update({ total })
+    if (taskId) await this.tasks.progress(taskId, { total })
 
     const progress = async (scanned: number) => {
       await db.from('search_runs').where('id', runId).update({ processed: scanned })
+      if (taskId) await this.tasks.progress(taskId, { processed: scanned })
     }
     let indexed: number
     if (supplierId === null) {
@@ -228,9 +237,10 @@ export default class AdminSearchService {
         result: JSON.stringify({ indexed }),
         finished_at: new Date(),
       })
+    if (taskId) await this.tasks.succeed(taskId)
   }
 
-  private async executeEvaluation(runId: number) {
+  private async executeEvaluation(runId: number, taskId?: number) {
     const report = await this.evaluation.evaluate()
     await db
       .from('search_runs')
@@ -240,6 +250,7 @@ export default class AdminSearchService {
         result: JSON.stringify(AdminSearchService.summarize(report)),
         finished_at: new Date(),
       })
+    if (taskId) await this.tasks.succeed(taskId)
   }
 
   /** Rapport conservé : les totaux et les requêtes en échec, pas le détail des réussies. */
@@ -281,20 +292,11 @@ export default class AdminSearchService {
         .whereIn('status', ['pending', 'running'])
         .select('id')
         .first()
-      if (busy) return 'busy' as const
+      if (busy) return { result: 'busy' as const }
 
-      let supplierName: string | null = null
-      if (supplierId !== null) {
-        // Le nom vit sur l'organisation du fournisseur (rattachement facultatif).
-        const supplier = await trx
-          .from('suppliers')
-          .leftJoin('organizations', 'organizations.id', 'suppliers.organization_id')
-          .where('suppliers.id', supplierId)
-          .select('organizations.name as name')
-          .first()
-        if (!supplier) return 'unknown_supplier' as const
-        supplierName = supplier.name
-      }
+      const supplier = await this.supplierOf(trx, supplierId)
+      if (!supplier) return { result: 'unknown_supplier' as const }
+      const supplierName = supplier.name
 
       const [created] = await trx
         .table('search_runs')
@@ -318,19 +320,49 @@ export default class AdminSearchService {
         },
         { ...context, client: trx }
       )
-      return created.id as number
+
+      const taskId = await this.tasks.startForActor(
+        context.actor,
+        { kind: SEARCH_RUN_TASK_KINDS[kind], params: { runId: created.id, supplierName } },
+        trx
+      )
+      return { result: 'queued' as const, runId: created.id as number, taskId }
     })
-    if (typeof outcome === 'string') return outcome
+    if (outcome.result !== 'queued') return outcome.result
 
     // Après le commit : le worker doit trouver la ligne.
+    return this.dispatchRun(outcome.runId, outcome.taskId)
+  }
+
+  /**
+   * Nom du fournisseur ciblé (porté par son organisation, rattachement facultatif) ;
+   * `{ name: null }` sans fournisseur, `null` si le fournisseur n'existe pas.
+   */
+  private async supplierOf(
+    trx: TransactionClientContract,
+    supplierId: number | null
+  ): Promise<{ name: string | null } | null> {
+    if (supplierId === null) return { name: null }
+    const supplier = await trx
+      .from('suppliers')
+      .leftJoin('organizations', 'organizations.id', 'suppliers.organization_id')
+      .where('suppliers.id', supplierId)
+      .select('organizations.name as name')
+      .first()
+    return supplier ? { name: supplier.name } : null
+  }
+
+  /** Met l'opération en file ; si la queue refuse, l'opération et sa tâche sont closes en échec. */
+  private async dispatchRun(runId: number, taskId: number | null): Promise<SearchRequestResult> {
     try {
-      await SearchRunJob.dispatch({ runId: outcome })
+      await SearchRunJob.dispatch({ runId, taskId: taskId ?? undefined })
     } catch (error) {
-      logger.error({ err: error, runId: outcome }, 'failed to queue search run')
+      logger.error({ err: error, runId, taskId }, 'failed to queue search run')
       await db
         .from('search_runs')
-        .where('id', outcome)
+        .where('id', runId)
         .update({ status: 'failed', error: 'Queue unavailable', finished_at: new Date() })
+      if (taskId) await this.tasks.fail(taskId, 'Queue unavailable')
       return 'queue_failed'
     }
     return 'queued'

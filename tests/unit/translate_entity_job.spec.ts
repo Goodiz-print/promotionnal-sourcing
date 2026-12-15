@@ -2,8 +2,14 @@ import { test } from '@japa/runner'
 import aiConfig from '#config/ai'
 import { TranslationProviderError, TranslationRefusedError } from '#exceptions/ai_errors'
 import TranslateEntityJob from '#jobs/translate_entity_job'
+import type BackgroundTaskService from '#services/background_task_service'
 import type TranslationService from '#services/translation_service'
 import ReferenceDataCache from '#services/reference_data/reference_data_cache'
+
+/** Faux service de tâches : ne fait rien, car les tests ne s'intéressent pas aux tâches. */
+const fakeTasks = {
+  incrementProcessed: async () => {},
+} as unknown as BackgroundTaskService
 
 const PAYLOAD = {
   entity: 'product' as const,
@@ -12,12 +18,49 @@ const PAYLOAD = {
   targetLocales: ['en', 'de'],
 }
 
+/** Contexte d'exécution minimal, comme le fournit le worker. */
+const JOB_CONTEXT = {
+  jobId: 'job-test',
+  name: 'TranslateEntityJob',
+  attempt: 1,
+  queue: 'default',
+  priority: 5,
+  acquiredAt: new Date(),
+  stalledCount: 0,
+}
+
+/** Faux service de tâches qui enregistre chaque élément compté (`ok` ou `failed`). */
+function countingTasks(): { counted: string[]; tasks: BackgroundTaskService } {
+  const counted: string[] = []
+  const tasks = {
+    async incrementProcessed(id: number, options?: { failed?: boolean }) {
+      counted.push(`${id}:${options?.failed ? 'failed' : 'ok'}`)
+    },
+  } as unknown as BackgroundTaskService
+  return { counted, tasks }
+}
+
+/** Job d'un rattrapage suivi par la tâche 5. */
+function taskJobWith(
+  translate: (input: typeof PAYLOAD) => Promise<unknown>,
+  tasks: BackgroundTaskService
+) {
+  const job = new TranslateEntityJob(
+    { translate } as unknown as TranslationService,
+    new ReferenceDataCache(),
+    tasks
+  )
+  job.$hydrate({ ...PAYLOAD, taskId: 5 }, JOB_CONTEXT)
+  return job
+}
+
 /** Job hydraté comme par le worker, avec un faux `TranslationService`. */
 function jobWith(
   translate: (input: typeof PAYLOAD) => Promise<unknown>,
-  cache: ReferenceDataCache = new ReferenceDataCache()
+  cache: ReferenceDataCache = new ReferenceDataCache(),
+  tasks: BackgroundTaskService = fakeTasks
 ) {
-  const job = new TranslateEntityJob({ translate } as unknown as TranslationService, cache)
+  const job = new TranslateEntityJob({ translate } as unknown as TranslationService, cache, tasks)
   job.$hydrate(PAYLOAD, {
     jobId: 'job-test',
     name: 'TranslateEntityJob',
@@ -107,7 +150,8 @@ test.group('TranslateEntityJob', (group) => {
     const payload = { ...PAYLOAD, entity: 'category' as const }
     const job = new TranslateEntityJob(
       { translate: async () => 'ok' } as unknown as TranslationService,
-      cache
+      cache,
+      fakeTasks
     )
     job.$hydrate(payload, {
       jobId: 'job-test',
@@ -134,5 +178,51 @@ test.group('TranslateEntityJob', (group) => {
       .catch(() => undefined)
 
     assert.isTrue(cache.has('categories'))
+  })
+  test('suivi par une tâche : une traduction réussie compte un élément traité', async ({
+    assert,
+  }) => {
+    const { counted, tasks } = countingTasks()
+    await taskJobWith(async () => 'ok', tasks).execute()
+
+    assert.deepEqual(counted, ['5:ok'])
+  })
+
+  test('suivi par une tâche : IA désactivée, l’élément compte comme traité', async ({ assert }) => {
+    aiConfig.translation.enabled = false
+    const { counted, tasks } = countingTasks()
+    await taskJobWith(async () => 'ok', tasks).execute()
+
+    assert.deepEqual(counted, ['5:ok'])
+  })
+
+  test('suivi par une tâche : un refus du modèle compte un élément échoué', async ({ assert }) => {
+    const { counted, tasks } = countingTasks()
+    await taskJobWith(async () => {
+      throw new TranslationRefusedError()
+    }, tasks).execute()
+
+    assert.deepEqual(counted, ['5:failed'])
+  })
+
+  test('suivi par une tâche : une erreur rejouable ne compte rien avant l’échec définitif', async ({
+    assert,
+  }) => {
+    const { counted, tasks } = countingTasks()
+    const job = taskJobWith(async () => {
+      throw new TranslationProviderError('boom')
+    }, tasks)
+    await job.execute().catch(() => undefined)
+    assert.deepEqual(counted, [])
+
+    await job.failed(new Error('boom'))
+    assert.deepEqual(counted, ['5:failed'])
+  })
+
+  test('sans tâche, rien n’est compté', async ({ assert }) => {
+    const { counted, tasks } = countingTasks()
+    await jobWith(async () => 'ok', new ReferenceDataCache(), tasks).execute()
+
+    assert.deepEqual(counted, [])
   })
 })

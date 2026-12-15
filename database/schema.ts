@@ -516,6 +516,57 @@ export class AttributeSchema extends BaseModel {
   declare updatedAt: DateTime | null
 }
 
+export class BackgroundTaskSchema extends BaseModel {
+  static $columns = [
+    'createdAt',
+    'dismissedAt',
+    'enqueueDone',
+    'error',
+    'failedCount',
+    'finishedAt',
+    'id',
+    'kind',
+    'params',
+    'processed',
+    'startedAt',
+    'status',
+    'total',
+    'updatedAt',
+    'userId',
+  ] as const
+  $columns = BackgroundTaskSchema.$columns
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column.dateTime()
+  declare dismissedAt: DateTime | null
+  @column()
+  declare enqueueDone: boolean
+  @column()
+  declare error: string | null
+  @column()
+  declare failedCount: number
+  @column.dateTime()
+  declare finishedAt: DateTime | null
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare kind: string
+  @column()
+  declare params: any
+  @column()
+  declare processed: number
+  @column.dateTime()
+  declare startedAt: DateTime | null
+  @column()
+  declare status: string
+  @column()
+  declare total: number | null
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime | null
+  @column()
+  declare userId: number
+}
+
 export class BillingProfileSchema extends BaseModel {
   static $columns = [
     'addressLine1',

@@ -1924,5 +1924,32 @@
       "insufficientFunds": "O débito excede o saldo da carteira.",
       "organizationNotFound": "Organização não encontrada."
     }
+  },
+  "backgroundTasks": {
+    "region": "Tarefas em curso",
+    "kinds": {
+      "translation_backfill": "Recuperação das traduções",
+      "import": "Importação do catálogo",
+      "search_reindex": "Reindexação da pesquisa",
+      "search_evaluation": "Avaliação da pesquisa",
+      "announcement": "Envio de um anúncio"
+    },
+    "statuses": {
+      "pending": "Em espera",
+      "running": "Em curso",
+      "succeeded": "Concluída",
+      "failed": "Falhou"
+    },
+    "failedReason": "A tarefa falhou. Abra o respetivo ecrã para ver os detalhes.",
+    "progressLabel": "Progresso: {label}",
+    "view": "Ver",
+    "dismiss": "Fechar",
+    "previous": "Tarefa anterior",
+    "next": "Tarefa seguinte",
+    "counter": "{index} / {count}",
+    "toast": {
+      "succeeded": "{label}: concluída.",
+      "failed": "{label}: falhou."
+    }
   }
 }

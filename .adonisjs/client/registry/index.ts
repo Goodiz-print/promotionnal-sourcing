@@ -942,6 +942,12 @@ const routes = {
     tokens: [[1,"locale"],[0,"admin"],[0,"ads"],[1,"id"],[0,"restore"]],
     types: placeholder as Registry['admin.ads.restore']['types'],
   },
+  'admin.background_tasks.dismiss': {
+    methods: ["POST"],
+    pattern: '/:locale/admin/background-tasks/:id/dismiss',
+    tokens: [[1,"locale"],[0,"admin"],[0,"background-tasks"],[1,"id"],[0,"dismiss"]],
+    types: placeholder as Registry['admin.background_tasks.dismiss']['types'],
+  },
   'admin.organizations.index': {
     methods: ["GET","HEAD"],
     pattern: '/:locale/admin/organizations',

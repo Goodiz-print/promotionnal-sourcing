@@ -1,10 +1,12 @@
 import { inject } from '@adonisjs/core'
 import db from '@adonisjs/lucid/services/db'
 import emitter from '@adonisjs/core/services/emitter'
+import logger from '@adonisjs/core/services/logger'
 import aiConfig from '#config/ai'
 import ProductChanged from '#events/product_changed'
 import TranslationBackfillJob from '#jobs/translation_backfill_job'
 import AdminAuditService from '#services/admin_audit_service'
+import BackgroundTaskService from '#services/background_task_service'
 import ReferenceDataService from '#services/reference_data_service'
 import { AdminTranslationNotFoundException } from '#exceptions/admin_errors'
 import {
@@ -53,7 +55,8 @@ const num = (value: unknown): number => Number(value ?? 0)
 export default class AdminAiService {
   constructor(
     private audit: AdminAuditService,
-    private referenceData: ReferenceDataService
+    private referenceData: ReferenceDataService,
+    private tasks: BackgroundTaskService
   ) {}
 
   async overview(): Promise<AdminAiOverview> {
@@ -86,8 +89,8 @@ export default class AdminAiService {
    * Met en file un rattrapage des traductions (tous les types, ou un seul).
    * Refusé si l'IA est désactivée, ou si un rattrapage a déjà été demandé depuis
    * moins de `AI_BACKFILL_COOLDOWN_MINUTES` : chaque passage parcourt tout le
-   * catalogue. Le verrou, le délai, l'audit et la mise en file sont dans la même
-   * transaction : si la mise en file échoue, le délai n'est pas consommé.
+   * catalogue. Le verrou, le délai, l'audit et la tâche de fond sont dans la même
+   * transaction ; le dispatch est APRÈS le commit pour que le worker voie la tâche.
    */
   async requestBackfill(
     entity: TranslatableEntity | undefined,
@@ -95,6 +98,22 @@ export default class AdminAiService {
   ): Promise<AiBackfillRequestResult> {
     if (!aiConfig.translation.enabled) return 'disabled'
 
+    const reservation = await this.reserveBackfill(entity, context)
+    if (!reservation) return 'too_soon'
+
+    // Après le commit : le worker doit trouver la tâche.
+    await this.dispatchBackfill(entity, reservation.taskId)
+    return 'queued'
+  }
+
+  /**
+   * Verrou, délai, audit et tâche de fond dans une transaction. `null` si un
+   * rattrapage a été demandé trop récemment.
+   */
+  private async reserveBackfill(
+    entity: TranslatableEntity | undefined,
+    context: AdminActionContext
+  ): Promise<{ taskId: number | null } | null> {
     return db.transaction(async (trx) => {
       await trx.rawQuery('select pg_advisory_xact_lock(?)', [BACKFILL_LOCK_KEY])
 
@@ -103,7 +122,7 @@ export default class AdminAiService {
         .where('action', 'ai.backfill_requested')
         .where('created_at', '>', new Date(Date.now() - AI_BACKFILL_COOLDOWN_MINUTES * 60_000))
         .first()
-      if (recent) return 'too_soon' as const
+      if (recent) return null
 
       await this.audit.record(
         {
@@ -114,9 +133,27 @@ export default class AdminAiService {
         },
         { ...context, client: trx }
       )
-      await TranslationBackfillJob.dispatch({ entities: entity ? [entity] : undefined })
-      return 'queued' as const
+      const taskId = await this.tasks.startForActor(
+        context.actor,
+        { kind: 'translation_backfill', params: { entity: entity ?? null } },
+        trx
+      )
+      return { taskId }
     })
+  }
+
+  /** Met le rattrapage en file ; si la queue refuse, la tâche est close en échec. */
+  private async dispatchBackfill(entity: TranslatableEntity | undefined, taskId: number | null) {
+    try {
+      await TranslationBackfillJob.dispatch({
+        entities: entity ? [entity] : undefined,
+        taskId: taskId ?? undefined,
+      })
+    } catch (error) {
+      logger.error({ err: error, taskId }, 'failed to queue translation backfill')
+      if (taskId) await this.tasks.fail(taskId, 'Queue unavailable')
+      throw error
+    }
   }
 
   /** Traductions de langue (hors langue source) à relire, 25 par page. */

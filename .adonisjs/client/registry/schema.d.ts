@@ -2035,6 +2035,19 @@ export interface Registry {
       rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/admin/ad_controller').default['restore']>>>
     }
   }
+  'admin.background_tasks.dismiss': {
+    methods: ["POST"]
+    pattern: '/:locale/admin/background-tasks/:id/dismiss'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue, ParamValue]
+      params: { locale: ParamValue; id: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/admin/background_task_controller').default['dismiss']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/admin/background_task_controller').default['dismiss']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/admin/background_task_controller').default['dismiss']>>>
+    }
+  }
   'admin.organizations.index': {
     methods: ["GET","HEAD"]
     pattern: '/:locale/admin/organizations'

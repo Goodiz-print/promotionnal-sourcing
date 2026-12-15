@@ -34,6 +34,7 @@ import {
   registerSupplierAdRoutes,
 } from '#start/routes/ads'
 import { registerMarketingRoutes, registerMarketingLegacyRoutes } from '#start/routes/marketing'
+import { registerAdminBackgroundTaskRoutes } from '#start/routes/background_tasks'
 import {
   registerAdminSubscriptionRoutes,
   registerSupplierSubscriptionRoutes,
@@ -355,6 +356,9 @@ router
 
                 // Supervision des produits sponsorisés — cf. `start/routes/ads.ts`.
                 registerAdminAdRoutes()
+
+                // Bandeau des tâches de fond — cf. `start/routes/background_tasks.ts`.
+                registerAdminBackgroundTaskRoutes()
 
                 router
                   .get('admin/organizations', [controllers.admin.Organization, 'index'])

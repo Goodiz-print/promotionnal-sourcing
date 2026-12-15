@@ -7,3 +7,8 @@ export function progressPercent(processed: number, total: number | null): number
   if (total === 0) return 100
   return Math.min(100, Math.round((processed / total) * 100))
 }
+
+/** Pourcentage ramené entre 0 et 100 (largeur d'une barre d'avancement). */
+export function clampPercent(value: number): number {
+  return Math.min(100, Math.max(0, value))
+}

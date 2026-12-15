@@ -1,6 +1,7 @@
 import { inject } from '@adonisjs/core'
 import db from '@adonisjs/lucid/services/db'
 import logger from '@adonisjs/core/services/logger'
+import BackgroundTaskService from '#services/background_task_service'
 import { IMPORT_MAX_STORED_ERRORS, type ImportRowError } from '#shared/types/import_job'
 
 /** Motif consigné quand aucun traitement n'est branché pour le type d'import. */
@@ -18,7 +19,9 @@ export const IMPORT_NO_PROCESSOR_MESSAGE =
  */
 @inject()
 export default class ImportRunner {
-  async run(importJobId: number): Promise<void> {
+  constructor(private tasks: BackgroundTaskService) {}
+
+  async run(importJobId: number, taskId?: number): Promise<void> {
     const job: { id: number; status: string } | undefined = await db
       .from('import_jobs')
       .where('id', importJobId)
@@ -28,12 +31,12 @@ export default class ImportRunner {
     if (!job || job.status !== 'pending') return
 
     logger.warn({ importJobId }, 'no import processor available')
-    await this.fail(importJobId, IMPORT_NO_PROCESSOR_MESSAGE)
+    await this.fail(importJobId, IMPORT_NO_PROCESSOR_MESSAGE, taskId)
   }
 
   /** `pending` | `running` → `failed`, avec le motif en erreur de ligne 0 (le fichier entier). */
-  async fail(importJobId: number, reason: string): Promise<boolean> {
-    return db.transaction(async (trx) => {
+  async fail(importJobId: number, reason: string, taskId?: number): Promise<boolean> {
+    const updated = await db.transaction(async (trx) => {
       const job: { errors: ImportRowError[] | string; error_count: number } | undefined = await trx
         .from('import_jobs')
         .where('id', importJobId)
@@ -60,5 +63,7 @@ export default class ImportRunner {
         })
       return true
     })
+    if (updated && taskId) await this.tasks.fail(taskId, reason)
+    return updated
   }
 }
