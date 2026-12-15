@@ -438,6 +438,15 @@ export function redactUrl(url: string, secrets: Array<string | null | undefined>
 }
 
 /**
+ * Taille au-delà du plafond ? Une taille inconnue (`NaN`, en-tête absent) ou
+ * un plafond absent ne dépassent jamais.
+ */
+export function exceedsMaxBytes(size: number, maxBytes?: number): boolean {
+  if (maxBytes === undefined || !Number.isFinite(size)) return false
+  return size > maxBytes
+}
+
+/**
  * Grille de prix d'une fiche à partir des grilles de ses déclinaisons : la
  * grille **complète** de la déclinaison la moins chère (prix d'appel le plus
  * bas, puis prix au plus grand palier le plus bas). On ne mélange jamais les

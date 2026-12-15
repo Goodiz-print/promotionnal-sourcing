@@ -1781,6 +1781,7 @@ export class ProductDocumentSchema extends BaseModel {
     'originalName',
     'productId',
     'sizeBytes',
+    'sourceUrl',
     'storageObjectId',
     'type',
     'updatedAt',
@@ -1796,6 +1797,8 @@ export class ProductDocumentSchema extends BaseModel {
   declare productId: number
   @column()
   declare sizeBytes: number
+  @column()
+  declare sourceUrl: string | null
   @column()
   declare storageObjectId: number | null
   @column()

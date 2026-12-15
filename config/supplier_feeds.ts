@@ -18,6 +18,8 @@ const supplierFeedsConfig = {
     cacheDirectory: app.tmpPath('supplier_feeds'),
     /** Timeout d'un téléchargement d'image (copie dans Cellar), bien plus court que celui des flux. */
     imageTimeoutMs: 30_000,
+    /** Timeout d'un téléchargement de document PDF (jusqu'à 20 Mo, lot 4b). */
+    documentTimeoutMs: 120_000,
     /**
      * User-Agent annoncé aux fournisseurs. Celui de Node par défaut est refusé
      * par certains pare-feu (Passot : HTTP 426) ; surcharger via

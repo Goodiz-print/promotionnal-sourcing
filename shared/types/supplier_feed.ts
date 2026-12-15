@@ -30,6 +30,14 @@ export interface SupplierFeedIdentity {
 }
 
 /** Cache disque d'un flux (`tmp/supplier_feeds/`), voir `SupplierHttpClient.getJson`. */
+/** Téléchargement d'un fichier de flux (`SupplierHttpClient.getBuffer`). */
+export interface FeedFileDownloadOptions {
+  /** Plafond en octets : au-delà, `SupplierFeedFileTooLargeException` (sans tout lire si annoncé). */
+  maxBytes?: number
+  /** Timeout propre (défaut : celui des images). */
+  timeoutMs?: number
+}
+
 export interface FeedCacheOptions {
   /** Ignore la copie locale et retélécharge le flux. */
   refresh: boolean
@@ -95,7 +103,8 @@ export interface NormalizedImage {
 
 /**
  * Document PDF d'une fiche (certificat, déclaration de conformité, notice…).
- * **Déclaré, pas encore persisté** : la copie dans Cellar arrive avec le lot 4b.
+ * Copié une fois par URL dans Cellar et rattaché à la fiche (lot 4b,
+ * `SupplierDocumentService`).
  */
 export interface NormalizedDocument {
   url: string
@@ -223,7 +232,7 @@ export interface NormalizedProduct {
    * référentiel des labels et rattachés à la fiche en `feed` (lot 4a).
    */
   certificationLabels: string[]
-  /** **Déclarés, pas encore persistés** (lot 4b), voir `NormalizedDocument`. */
+  /** PDF copiés dans Cellar et rattachés à la fiche (lot 4b), voir `NormalizedDocument`. */
   documents: NormalizedDocument[]
   leadTimeDays: number | null
   videoUrl: string | null
@@ -544,6 +553,16 @@ export interface SupplierProductWrite {
   variantImageIds: number[]
 }
 
+/**
+ * Fichiers d'une fiche copiés dans Cellar avant la transaction d'écriture.
+ * `null` = laissés tels quels (`--skip-images` / `--skip-documents`, galerie en
+ * échec de téléchargement).
+ */
+export interface SupplierProductDownloads {
+  images: ResolvedSupplierImage[] | null
+  documents: ResolvedFeedDocuments | null
+}
+
 /** Résultat de la synchronisation d'une galerie importée. */
 export interface SupplierImageSync {
   tombstones: Array<number | null>
@@ -562,6 +581,8 @@ export interface SupplierImportOptions {
   dryRun: boolean
   /** Ne touche pas à la galerie (sinon les images sont copiées dans Cellar). */
   skipImages: boolean
+  /** Ne touche pas aux documents PDF du flux (sinon copiés dans Cellar, lot 4b). */
+  skipDocuments?: boolean
 }
 
 /**
@@ -582,6 +603,54 @@ export interface SupplierReferences {
 }
 
 /** Image retenue pour la galerie, éventuellement déjà copiée dans Cellar. */
+/**
+ * Document de flux prêt à être rattaché : sa copie Cellar, réutilisée (même URL
+ * déjà copiée) ou fraîchement téléchargée.
+ */
+export interface ResolvedFeedDocument {
+  /** URL d'origine chez le fournisseur (`product_documents.source_url`). */
+  sourceUrl: string
+  type: ProductDocumentType
+  originalName: string
+  storageObjectId: number
+  sizeBytes: number
+}
+
+/**
+ * Documents d'une fiche à rattacher (`SupplierDocumentService.resolve`) :
+ * `announcedUrls` = toutes les URL du flux, copiées ou non (une URL annoncée
+ * mais en échec n'est pas retirée) ; `freshStorageObjectIds` = copies faites
+ * pour cet import, à libérer si l'écriture échoue.
+ */
+export interface ResolvedFeedDocuments {
+  announcedUrls: string[]
+  documents: ResolvedFeedDocument[]
+  freshStorageObjectIds: number[]
+}
+
+/** Copie Cellar d'un PDF de flux (réutilisée ou fraîche). */
+export interface FeedDocumentCopy {
+  storageObjectId: number
+  sizeBytes: number
+}
+
+/** Ligne `product_documents` écrite par l'import (`source_url` renseignée). */
+export interface FeedDocumentRow {
+  id: number
+  sourceUrl: string
+  type: ProductDocumentType
+  originalName: string
+  storageObjectId: number | null
+}
+
+/** Écritures à faire sur les documents de flux d'une fiche (`feedDocumentChanges`). */
+export interface FeedDocumentChanges {
+  insert: ResolvedFeedDocument[]
+  update: Array<Pick<FeedDocumentRow, 'id' | 'type' | 'originalName'>>
+  /** Lignes dont l'URL a disparu du flux : supprimées, leur fichier libéré. */
+  remove: FeedDocumentRow[]
+}
+
 export interface ResolvedSupplierImage {
   /** URL d'affichage : la copie Cellar. */
   url: string

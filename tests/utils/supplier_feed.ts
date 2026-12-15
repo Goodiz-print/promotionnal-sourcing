@@ -5,10 +5,18 @@ import supplierFeedsConfig from '#config/supplier_feeds'
 import SupplierConnector from '#services/supplier_feed/supplier_connector'
 import SupplierHttpClient from '#services/supplier_feed/supplier_http_client'
 import ProductVariantService from '#services/product_variant_service'
-import { SupplierFeedHttpException } from '#exceptions/supplier_feed_errors'
+import {
+  SupplierFeedFileTooLargeException,
+  SupplierFeedHttpException,
+} from '#exceptions/supplier_feed_errors'
 import type { Group } from '@japa/runner/core'
-import { blankProductExtras, blankVariantExtras } from '#shared/helpers/supplier_feed'
+import {
+  blankProductExtras,
+  blankVariantExtras,
+  exceedsMaxBytes,
+} from '#shared/helpers/supplier_feed'
 import type {
+  FeedFileDownloadOptions,
   FetchCatalogueOptions,
   NormalizedProduct,
   NormalizedVariant,
@@ -107,10 +115,17 @@ export class FakeSupplierHttpClient extends SupplierHttpClient {
     return fragment === undefined ? null : this.routes[fragment]
   }
 
-  async getBuffer(url: string): Promise<{ content: Buffer; mimeType: string }> {
+  /** Honore `maxBytes` comme le vrai client (`SupplierFeedFileTooLargeException`). */
+  async getBuffer(
+    url: string,
+    options: FeedFileDownloadOptions = {}
+  ): Promise<{ content: Buffer; mimeType: string }> {
     this.downloads.push(url)
     const file = this.files[url]
     if (!file) throw new SupplierFeedHttpException('HTTP 503 (fake)')
+    if (exceedsMaxBytes(file.content.length, options.maxBytes)) {
+      throw new SupplierFeedFileTooLargeException('Fichier trop lourd (fake)')
+    }
     return file
   }
 }

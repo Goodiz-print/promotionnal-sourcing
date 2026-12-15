@@ -66,6 +66,9 @@ export default class SupplierImport extends BaseCommand {
   @flags.boolean({ description: 'Ne touche pas aux images (sinon copiées dans Cellar)' })
   declare skipImages: boolean
 
+  @flags.boolean({ description: 'Ne touche pas aux documents PDF (sinon copiés dans Cellar)' })
+  declare skipDocuments: boolean
+
   @flags.boolean({
     description: 'Désactive les fiches absentes du flux même si elles sont très nombreuses',
   })
@@ -123,6 +126,7 @@ export default class SupplierImport extends BaseCommand {
           locale: this.locale as SupplierFeedLocale,
           dryRun: this.dryRun,
           skipImages: this.skipImages,
+          skipDocuments: this.skipDocuments,
         })
         this.report(summary)
         if (summary.failed > 0) this.exitCode = 1

@@ -40,6 +40,7 @@ import { ProductTranslationFactory } from '#database/factories/product_translati
 import TranslationQueueService from '#services/translation_queue_service'
 import { useDatabase } from '#tests/utils/setup'
 import { useFakeStorage } from '#tests/utils/storage'
+import { pdfBuffer, useFakeGhostscript } from '#tests/utils/pdf'
 import {
   FailingOnceVariantService,
   FakeSupplierHttpClient,
@@ -465,7 +466,7 @@ test.group('Import de catalogue fournisseur', (group) => {
     )
   })
 
-  test('champs déclarés mais pas encore persistés : ni document, ni gabarit', async ({
+  test('PDF injoignable écarté sans bloquer la fiche ; gabarit pas encore persisté (lot 4c)', async ({
     assert,
   }) => {
     await runImport(new InMemorySupplierConnector([RICH]))
@@ -1515,5 +1516,63 @@ test.group('Import de catalogue fournisseur — extras de flux (Midocean)', (gro
     await runImport(new InMemorySupplierConnector([MARKED]), NO_IMAGES)
 
     assert.lengthOf(await ProductFeedExtra.query().select('id'), 0)
+  })
+})
+
+test.group('Import de catalogue fournisseur — documents PDF (lot 4b)', (group) => {
+  useDatabase(group, { seed: 'full' })
+  useFakeStorage(group)
+  useFakeGhostscript(group)
+  const downloads = useFakeImageDownloads(group)
+
+  const FSC_URL = 'https://docs.fixture.example/fsc.pdf'
+  const withDocuments = (...urls: string[]) =>
+    normalizedProduct({
+      documents: urls.map((url) => ({ url, type: 'certificate', name: 'Certificat FSC' })),
+    })
+
+  async function feedDocuments() {
+    const product = await Product.findByOrFail('externalId', 'EXT-1')
+    return ProductDocument.query().where('productId', product.id).whereNotNull('sourceUrl')
+  }
+
+  group.each.setup(() => {
+    downloads.http.files[FSC_URL] = { content: pdfBuffer(2_000), mimeType: 'application/pdf' }
+  })
+
+  test('PDF copié et rattaché, réutilisé au réimport, retiré quand le flux ne l’annonce plus', async ({
+    assert,
+  }) => {
+    await runImport(new InMemorySupplierConnector([withDocuments(FSC_URL)]))
+    const [document] = await feedDocuments()
+    assert.include(document.serialize(), {
+      sourceUrl: FSC_URL,
+      type: 'certificate',
+      originalName: 'Certificat FSC',
+    })
+    assert.isNotNull(document.storageObjectId)
+
+    await runImport(new InMemorySupplierConnector([withDocuments(FSC_URL)]))
+    assert.deepEqual(
+      downloads.http.downloads.filter((url) => url === FSC_URL),
+      [FSC_URL]
+    )
+    const reimported = await feedDocuments()
+    assert.deepEqual(
+      reimported.map((row) => row.id),
+      [document.id]
+    )
+
+    await runImport(new InMemorySupplierConnector([withDocuments()]))
+    assert.lengthOf(await feedDocuments(), 0)
+  })
+
+  test('--skip-documents et dry-run : aucun PDF téléchargé ni rattaché', async ({ assert }) => {
+    const connector = new InMemorySupplierConnector([withDocuments(FSC_URL)])
+    await runImport(connector, { ...OPTIONS, dryRun: true })
+    await runImport(connector, { ...OPTIONS, skipDocuments: true })
+
+    assert.notInclude(downloads.http.downloads, FSC_URL)
+    assert.lengthOf(await feedDocuments(), 0)
   })
 })

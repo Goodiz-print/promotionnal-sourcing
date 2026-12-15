@@ -26,6 +26,7 @@ import {
   stripHtml,
   sumByKey,
   truncated,
+  exceedsMaxBytes,
   variantFeedFields,
   volumeToMl,
   weightToGrams,
@@ -165,6 +166,13 @@ test.group('Flux fournisseurs — utilitaires communs', () => {
     assert.deepEqual(asNode([1]), {})
     assert.deepEqual(asNode('texte'), {})
     assert.deepEqual(asNode(null), {})
+  })
+
+  test('exceedsMaxBytes : taille inconnue ou plafond absent ne dépassent jamais', ({ assert }) => {
+    assert.isTrue(exceedsMaxBytes(11, 10))
+    assert.isFalse(exceedsMaxBytes(10, 10))
+    assert.isFalse(exceedsMaxBytes(Number.NaN, 10))
+    assert.isFalse(exceedsMaxBytes(1_000_000))
   })
 
   test('nodeList : les objets d’une liste, vide si ce n’en est pas une', ({ assert }) => {
