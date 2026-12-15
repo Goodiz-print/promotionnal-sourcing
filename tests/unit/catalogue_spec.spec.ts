@@ -677,11 +677,34 @@ test.group('catalogue_spec — couverture des classeurs', () => {
     assert.deepEqual(unknownTargets, [])
   })
 
-  test('la portée reviewed ne retient que le référentiel d’aujourd’hui (aucune ligne « Validé »)', ({
+  test('la portée reviewed : référentiel d’aujourd’hui + « Tailles disponibles » validées', ({
     assert,
   }) => {
-    assert.deepEqual(wantedReferential('reviewed'), base)
+    const reviewed = wantedReferential('reviewed')
+    const added = (slug: string) => reviewed.links.filter((link) => link.attributeSlug === slug)
+
+    // Seules lignes « Validé » des classeurs : les 5 « Tailles disponibles » du textile.
+    assert.deepEqual(
+      reviewed.attributes.filter((attribute) => attribute.slug !== 'size'),
+      base.attributes
+    )
+    assert.sameMembers(
+      added('size').map((link) => link.categorySlug),
+      [
+        'textile-t-shirts',
+        'textile-polos',
+        'textile-sweats-et-hoodies',
+        'textile-vestes-softshells-polaires',
+        'textile-vetements-de-travail-et-haute-visibilite',
+      ]
+    )
+    assert.isTrue(added('size').every((link) => link.isFilter))
+    assert.deepEqual(
+      reviewed.attributes.find((attribute) => attribute.slug === 'size'),
+      all.attributes.find((attribute) => attribute.slug === 'size')
+    )
     assert.lengthOf(base.links, 18)
+    assert.lengthOf(reviewed.links, 18 + 5)
   })
 
   test('ordre de grandeur : environ 110 attributs de filtre, 200 en tout', ({ assert }) => {

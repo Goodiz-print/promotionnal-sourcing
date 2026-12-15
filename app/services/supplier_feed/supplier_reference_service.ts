@@ -8,7 +8,9 @@ import SupplierTranslation from '#models/supplier_translation'
 import SupplierReferencePrefixService from '#services/supplier_reference_prefix_service'
 import ReferenceDataService from '#services/reference_data_service'
 import ReferenceMatcher from '#shared/helpers/reference_matcher'
+import SizeMatcher from '#shared/helpers/size_matcher'
 import { MATERIAL_ATTRIBUTE_SLUG } from '#shared/types/certification'
+import { SIZE_ATTRIBUTE_SLUG } from '#shared/types/supplier_feed'
 import type {
   ReferenceEntry,
   SupplierFeedIdentity,
@@ -29,7 +31,7 @@ function slugLabel(slug: string): string {
 
 /**
  * Référentiels et fiche fournisseur d'un import de flux : charge catégories,
- * couleurs, matières et techniques de marquage avec leurs synonymes, et
+ * couleurs, matières, tailles et techniques de marquage avec leurs synonymes, et
  * garantit l'existence du fournisseur et de la catégorie de repli.
  */
 @inject()
@@ -92,7 +94,11 @@ export default class SupplierReferenceService {
     const values = await AttributeValue.query()
       .select('id', 'slug', 'attributeId', 'parentValueId', 'synonyms')
       .whereHas('attribute', (query) =>
-        query.whereIn('slug', [...COLOR_ATTRIBUTE_SLUGS, MATERIAL_ATTRIBUTE_SLUG])
+        query.whereIn('slug', [
+          ...COLOR_ATTRIBUTE_SLUGS,
+          MATERIAL_ATTRIBUTE_SLUG,
+          SIZE_ATTRIBUTE_SLUG,
+        ])
       )
       .preload('attribute', (query) => query.select('id', 'slug'))
       .preload('translations', (query) => query.select('attributeValueId', 'label'))
@@ -118,6 +124,19 @@ export default class SupplierReferenceService {
       categories: new ReferenceMatcher(categoryEntries),
       colors: new ReferenceMatcher(valueEntries(COLOR_ATTRIBUTE_SLUGS)),
       materials: new ReferenceMatcher(valueEntries([MATERIAL_ATTRIBUTE_SLUG])),
+      // Tailles rapprochées par égalité, pas par mots (« S » ≠ « XS »).
+      sizes: new SizeMatcher(
+        values
+          .filter((value) => value.attribute.slug === SIZE_ATTRIBUTE_SLUG)
+          .map((value) => ({
+            id: value.id,
+            slug: value.slug,
+            labels: [
+              ...(value.synonyms ?? []),
+              ...value.translations.map((translation) => translation.label),
+            ],
+          }))
+      ),
       techniques: new ReferenceMatcher(
         techniques.map((technique) => ({
           id: technique.id,

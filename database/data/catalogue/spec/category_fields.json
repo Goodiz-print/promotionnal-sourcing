@@ -1,7 +1,7 @@
 {
   "source": {
     "workbook": "Caracteristiques_produit_attendues.xlsx",
-    "sha256": "e3ebe7a5d1857f361f55eebc11d5d6a65e166d42e6b6cc0503fa98199bf6fab6",
+    "sha256": "414b3a56560753e86b517f25dd549e0136b2d46e02c308b9ed5ae3a8820f6a17",
     "sheet": "Champs par catégorie"
   },
   "rows": [
@@ -1305,7 +1305,7 @@
       "Sert de filtre": "Oui",
       "Exemple": "XS-3XL",
       "Commentaire": null,
-      "Statut": null
+      "Statut": "Validé"
     },
     {
       "row": 98,
@@ -1445,7 +1445,7 @@
       "Sert de filtre": "Oui",
       "Exemple": "S-3XL",
       "Commentaire": null,
-      "Statut": null
+      "Statut": "Validé"
     },
     {
       "row": 108,
@@ -1585,7 +1585,7 @@
       "Sert de filtre": "Oui",
       "Exemple": "XS-3XL",
       "Commentaire": null,
-      "Statut": null
+      "Statut": "Validé"
     },
     {
       "row": 118,
@@ -1725,7 +1725,7 @@
       "Sert de filtre": "Oui",
       "Exemple": "S-3XL",
       "Commentaire": null,
-      "Statut": null
+      "Statut": "Validé"
     },
     {
       "row": 128,
@@ -1823,7 +1823,7 @@
       "Sert de filtre": "Oui",
       "Exemple": "M-3XL",
       "Commentaire": null,
-      "Statut": null
+      "Statut": "Validé"
     },
     {
       "row": 135,
