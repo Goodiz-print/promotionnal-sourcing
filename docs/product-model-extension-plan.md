@@ -74,7 +74,7 @@ Rarement filtré → colonnes simples, pas d'EAV. Modèle `ProductPackaging` + `
 ## Écart 4 — Conformité produit
 
 - **`certifications`** (référentiel fermé, 29 labels) : `id, slug, name, domain, synonyms[]` + `certification_translations`.
-- **`product_certifications`** (pivot) : `product_id, certification_id` (PK composite), index `certification_id`. ⇒ certifs **au niveau produit** (aujourd'hui seulement `supplier_profiles.certifications text[]`, qu'on conserve pour le profil fournisseur).
+- **`product_certifications`** (pivot) : `product_id, certification_id` (PK composite), index `certification_id` ; `source` (`manual` par défaut, `feed` pour un label posé par l'import de flux, lot 4a). ⇒ certifs **au niveau produit** (aujourd'hui seulement `supplier_profiles.certifications text[]`, qu'on conserve pour le profil fournisseur).
 - Sur `products` : `recycled_content_percent (int null)`, `caution_comment (text null)`.
 - **Filtre dérivé « Éco-responsable »** : colonne `products.is_eco (bool, default false)` **maintenue par le pipeline d'indexation** (vraie si `recycled_content_percent > 0` OU matière ∈ {bio/recyclé/naturel} OU au moins un label éco) — calculée par la plateforme, jamais saisie. Poussée dans Meilisearch comme facette.
 - Doc de conformité/sécurité : réutiliser `product_documents` en lui **ajoutant une colonne `type`** (enum : `spec_sheet`, `safety`, `certificate`, `marking_template`, `other`, défaut `spec_sheet`) via une migration d'altération — la table actuelle est minimale (`original_name`, `size_bytes`). Cette même colonne sert aussi au gabarit de marquage (écart 2).

@@ -1,6 +1,7 @@
 import { test } from '@japa/runner'
 import { DateTime } from 'luxon'
 import app from '@adonisjs/core/services/app'
+import db from '@adonisjs/lucid/services/db'
 import logger from '@adonisjs/core/services/logger'
 import Product from '#models/product'
 import ProductVariant from '#models/product_variant'
@@ -14,6 +15,7 @@ import ProductPackaging from '#models/product_packaging'
 import ProductFeedExtra from '#models/product_feed_extra'
 import AttributeValue from '#models/attribute_value'
 import Category from '#models/category'
+import Certification from '#models/certification'
 import MarkingTechnique from '#models/marking_technique'
 import Supplier from '#models/supplier'
 import SupplierFeedSnapshot from '#models/supplier_feed_snapshot'
@@ -197,6 +199,17 @@ async function variantSizes(productId: number): Promise<Record<string, string[]>
         .map((row) => row.attributeValue.slug),
     ])
   )
+}
+
+/** Labels d'une fiche par slug, avec leur origine (`manual` ou `feed`). */
+async function certificationSources(productId: number): Promise<Record<string, string>> {
+  const rows: { slug: string; source: string }[] = await db
+    .from('product_certifications')
+    .join('certifications', 'certifications.id', 'product_certifications.certification_id')
+    .where('product_certifications.product_id', productId)
+    .orderBy('certifications.slug')
+    .select('certifications.slug', 'product_certifications.source')
+  return Object.fromEntries(rows.map((row) => [row.slug, row.source]))
 }
 
 test.group('Import de catalogue fournisseur', (group) => {
@@ -452,14 +465,13 @@ test.group('Import de catalogue fournisseur', (group) => {
     )
   })
 
-  test('champs déclarés mais pas encore persistés : ni document, ni certification, ni gabarit', async ({
+  test('champs déclarés mais pas encore persistés : ni document, ni gabarit', async ({
     assert,
   }) => {
     await runImport(new InMemorySupplierConnector([RICH]))
     const { product, positions } = await importedSheet()
 
     assert.lengthOf(await ProductDocument.query().where('productId', product.id), 0)
-    assert.lengthOf(await product.related('certifications').query(), 0)
     assert.isNull(positions[0].templateDocumentId)
   })
 
@@ -981,6 +993,63 @@ test.group('Import de catalogue fournisseur', (group) => {
     await runImport(new InMemorySupplierConnector([MARKED]))
     await product.refresh()
     assert.isTrue(product.isEco)
+  })
+
+  test('certifications du flux rattachées en `feed`, label inconnu signalé au bilan', async ({
+    assert,
+  }) => {
+    const product = normalizedProduct({
+      externalId: 'EXT-CERT',
+      certificationLabels: ['FSC', 'OEKO-TEX', 'PETA'],
+    })
+
+    const summary = await runImport(new InMemorySupplierConnector([product]))
+
+    assert.deepEqual(summary.unmatchedCertifications, ['PETA'])
+    const imported = await Product.findByOrFail('externalId', 'EXT-CERT')
+    assert.deepEqual(await certificationSources(imported.id), {
+      'fsc': 'feed',
+      'oeko-tex-standard-100': 'feed',
+    })
+    // FSC est un label éco.
+    assert.isTrue(imported.isEco)
+  })
+
+  test('certifications au réimport : retirées du flux détachées, saisies manuelles gardées', async ({
+    assert,
+  }) => {
+    const withLabels = (certificationLabels: string[]) =>
+      normalizedProduct({ externalId: 'EXT-RECERT', certificationLabels })
+    await runImport(new InMemorySupplierConnector([withLabels(['FSC', 'GOTS'])]))
+    const product = await Product.findByOrFail('externalId', 'EXT-RECERT')
+    const manual = await Certification.query().whereIn('slug', ['bci', 'reach'])
+    await product.related('certifications').attach(manual.map((label) => label.id))
+
+    // REACH, déjà saisi à la main, est annoncé par le flux : il reste `manual`.
+    await runImport(new InMemorySupplierConnector([withLabels(['GOTS', 'REACH'])]))
+    assert.deepEqual(await certificationSources(product.id), {
+      bci: 'manual',
+      gots: 'feed',
+      reach: 'manual',
+    })
+
+    await runImport(new InMemorySupplierConnector([withLabels([])]))
+    assert.deepEqual(await certificationSources(product.id), { bci: 'manual', reach: 'manual' })
+  })
+
+  test('dry-run : certifications inconnues au bilan, rien de rattaché', async ({ assert }) => {
+    const product = normalizedProduct({
+      externalId: 'EXT-DRY-CERT',
+      certificationLabels: ['FSC', 'PETA'],
+    })
+
+    const summary = await runImport(new InMemorySupplierConnector([product]), {
+      ...OPTIONS,
+      dryRun: true,
+    })
+
+    assert.deepEqual(summary.unmatchedCertifications, ['PETA'])
+    assert.isNull(await Product.findBy('externalId', 'EXT-DRY-CERT'))
   })
 
   test('une fiche invalide est comptée en échec sans bloquer les autres', async ({ assert }) => {

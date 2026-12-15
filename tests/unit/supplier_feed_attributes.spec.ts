@@ -2,6 +2,8 @@ import { test } from '@japa/runner'
 import ReferenceMatcher from '#shared/helpers/reference_matcher'
 import SizeMatcher from '#shared/helpers/size_matcher'
 import {
+  productCertificationIds,
+  unmatchedCertificationLabels,
   unmatchedSizeLabels,
   unmatchedTechniqueLabels,
   variantAttributeValueIds,
@@ -114,5 +116,26 @@ test.group('Flux fournisseurs — libellés non reconnus au bilan', () => {
       normalizedProduct({ markingPositions: [position(['Laser 3D', 'Zorglub'])] }),
     ]
     assert.deepEqual(unmatchedTechniqueLabels(products, techniques), ['Laser 3D', 'Zorglub'])
+  })
+})
+
+test.group('Flux fournisseurs — certifications', () => {
+  const certifications = new ReferenceMatcher([
+    { id: 7, labels: ['oeko tex'], priority: 0 },
+    { id: 8, labels: ['fsc'], priority: 0 },
+  ])
+
+  test('labels reconnus d’une fiche, dans l’ordre du flux', ({ assert }) => {
+    const product = normalizedProduct({ certificationLabels: ['FSC', 'PETA', 'Oeko-Tex'] })
+    assert.deepEqual(productCertificationIds(product, certifications), [8, 7])
+  })
+
+  test('libellés sans label au bilan, dédoublonnés et triés', ({ assert }) => {
+    const products = [
+      normalizedProduct({ certificationLabels: ['PETA', 'FSC'] }),
+      normalizedProduct({ certificationLabels: ['Bluesign', 'PETA'] }),
+    ]
+    assert.deepEqual(unmatchedCertificationLabels(products, certifications), ['Bluesign', 'PETA'])
+    assert.deepEqual(unmatchedCertificationLabels([], certifications), [])
   })
 })

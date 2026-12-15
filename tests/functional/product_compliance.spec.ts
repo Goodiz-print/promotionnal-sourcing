@@ -1,5 +1,6 @@
 import { test } from '@japa/runner'
 import type { ApiClient } from '@japa/api-client'
+import db from '@adonisjs/lucid/services/db'
 import Category from '#models/category'
 import AttributeValue from '#models/attribute_value'
 import Certification from '#models/certification'
@@ -133,6 +134,40 @@ test.group('Conformité produit — persistance & dérivation is_eco', (group) =
 
     await product.refresh()
     assert.isFalse(product.isEco)
+  })
+
+  test('formulaire : un label ajouté est `manual`, un label importé gardé reste `feed`', async ({
+    client,
+    assert,
+  }) => {
+    const gots = await Certification.findByOrFail('slug', 'gots')
+    const fsc = await Certification.findByOrFail('slug', 'fsc')
+    const product = await createProduct(client, 'conformite-origine', {
+      certificationIds: [gots.id],
+    })
+    await db
+      .from('product_certifications')
+      .where({ product_id: product.id, certification_id: gots.id })
+      .update({ source: 'feed' })
+
+    const user = await seededDevUser('eurogoods-org')
+    const response = await client
+      .post(`/fr/supplier/products/${product.id}`)
+      .withInertia()
+      .withCsrfToken()
+      .loginAs(user)
+      .json({ certificationIds: [gots.id, fsc.id] })
+    response.assertStatus(200)
+
+    const rows = await db
+      .from('product_certifications')
+      .where('product_id', product.id)
+      .orderBy('certification_id')
+      .select('certification_id', 'source')
+    assert.sameDeepMembers(rows, [
+      { certification_id: gots.id, source: 'feed' },
+      { certification_id: fsc.id, source: 'manual' },
+    ])
   })
 
   test('le filtre « Éco-responsable » ne renvoie que les produits is_eco', async ({

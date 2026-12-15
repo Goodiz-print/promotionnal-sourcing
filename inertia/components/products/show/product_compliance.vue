@@ -19,7 +19,11 @@ const visible = computed(
 </script>
 
 <template>
-  <BaseSection v-if="visible" :title="t('products.show.compliance')">
+  <BaseSection
+    v-if="visible"
+    :title="t('products.show.compliance')"
+    data-testid="product-compliance"
+  >
     <div class="flex flex-col gap-3">
       <div class="flex flex-wrap gap-1.5">
         <BaseBadge v-if="product.isEco" tone="success">{{ t('products.show.eco') }}</BaseBadge>

@@ -7,6 +7,8 @@ import SupplierReferenceService, {
 } from '#services/supplier_feed/supplier_reference_service'
 import { AttributeFactory } from '#database/factories/attribute_factory'
 import { AttributeValueFactory } from '#database/factories/attribute_value_factory'
+import { CertificationFactory } from '#database/factories/certification_factory'
+import { CertificationTranslationFactory } from '#database/factories/certification_translation_factory'
 import { useDatabase } from '#tests/utils/setup'
 import { SIZE_ATTRIBUTE_SLUG } from '#shared/types/supplier_feed'
 
@@ -71,5 +73,30 @@ test.group('SupplierReferenceService — load', (group) => {
 
     assert.equal(refs.fallbackCategoryId, 0)
     assert.isNull(await Category.findBy('slug', FALLBACK_CATEGORY_SLUG))
+  })
+})
+
+test.group('SupplierReferenceService — labels de conformité', (group) => {
+  useDatabase(group)
+
+  test('load : un label se rapproche par son slug, ses synonymes et ses noms traduits', async ({
+    assert,
+  }) => {
+    const label = await CertificationFactory.merge({
+      slug: 'forest-label',
+      synonyms: ['FLX'],
+    }).create()
+    await CertificationTranslationFactory.merge({
+      certificationId: label.id,
+      locale: 'en',
+      name: 'Woodland Seal',
+    }).create()
+
+    const { certifications } = await loadReferences({ createFallback: false })
+
+    assert.equal(certifications.match('Forest label'), label.id)
+    assert.equal(certifications.match('flx'), label.id)
+    assert.equal(certifications.match('Woodland Seal'), label.id)
+    assert.isNull(certifications.match('PETA'))
   })
 })

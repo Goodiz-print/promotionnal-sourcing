@@ -173,6 +173,11 @@ export default class SupplierImport extends BaseCommand {
     if (summary.unmatchedSizes.length > 0) {
       this.logger.warning(`Tailles non reconnues : ${summary.unmatchedSizes.join(' | ')}`)
     }
+    if (summary.unmatchedCertifications.length > 0) {
+      this.logger.warning(
+        `Certifications non reconnues : ${summary.unmatchedCertifications.join(' | ')}`
+      )
+    }
     for (const error of summary.errors.slice(0, 10)) {
       this.logger.error(`  ${error.externalId} : ${error.message}`)
     }
