@@ -28,8 +28,8 @@ Sur le staging, l'import passe par le workflow **Seed staging**, qui rattache au
 | `--refresh`                 | Retélécharge les flux au lieu de réutiliser le cache disque (voir « Cache des flux »)          |
 | `--locale`                  | Langue du flux : `fr` (défaut), `en`, `de`, `es`                                               |
 | `--dry-run`                 | Bilan (produits, catégories, techniques et tailles non reconnues) sans aucune écriture en base |
-| `--skip-images`             | Ne touche pas à la galerie (sinon les images sont copiées dans Cellar)                         |
-| `--skip-documents`          | Ne touche pas aux documents PDF (sinon copiés dans Cellar, voir « Documents PDF »)             |
+| `--skip-images`             | Ne touche pas à la galerie ni aux photos des zones de marquage (sinon copiées dans Cellar)     |
+| `--skip-documents`          | Ne touche pas aux documents PDF ni aux gabarits (sinon copiés dans Cellar, « Documents PDF »)  |
 | `--force`                   | Autorise l'exécution avec `NODE_ENV=production` (refusée sinon)                                |
 
 Relançable sans risque : un second import met les fiches à jour, sans doublon.
@@ -130,9 +130,9 @@ Un connecteur **ne fait que lire** : il traduit le flux en `NormalizedProduct[]`
 | Variante : `sizeLabel`                                              | Attribut `size` : `product_variant_attributes` et `product_attributes` (voir « Rapprochement ») |
 | `certificationLabels`                                               | `product_certifications`, origine `feed` (voir « Certifications »)                              |
 | `documents` (URL, type `ProductDocumentType`, nom)                  | `product_documents` (copie Cellar, `source_url`), voir « Documents PDF »                        |
-| Position : `imageWithAreaUrl`, `imageWithoutAreaUrl`, `templateUrl` | **Pas encore persisté** (photos de zone et gabarit copiés dans Cellar, lot 4c)                  |
+| Position : `imageWithAreaUrl`, `imageWithoutAreaUrl`, `templateUrl` | `product_marking_positions.image_*` et document `marking_template`, voir « Zones de marquage »  |
 
-Les champs « pas encore persistés » sont déclarés pour que les connecteurs les renseignent dès maintenant ; l'importeur les ignore. Aucun de ces champs n'est exposé au frontend ni indexé dans Meilisearch à ce stade, sauf la validité des prix de la fiche (`products.price_valid_until`, voir « Validité des prix »).
+Tous ces champs sont désormais persistés. Certifications, documents PDF, photos et gabarits des zones de marquage sont affichés sur la fiche produit (voir leurs sections ci-dessous), comme la validité des prix (voir « Validité des prix »).
 
 Une date « sans échéance » (`9999-12-31`, valeur conventionnelle de Midocean) est ramenée à `null` par `openEndedDate` : elle n'est jamais affichée ni comparée.
 
@@ -206,6 +206,16 @@ Les PDF annoncés par un flux (`NormalizedProduct.documents` : certificats, test
   - une URL encore annoncée mais en échec cette fois garde sa ligne.
 - Unicité `(product_id, source_url)`. Un document de flux supprimé au formulaire fournisseur revient au prochain import tant que le flux l'annonce.
 - Affichage : section « Fiche technique » de la fiche produit, avec un lien vers la copie Cellar, jamais vers l'URL du fournisseur.
+
+### Zones de marquage
+
+Chaque zone (`NormalizedMarkingPosition`) peut annoncer deux photos (zone dessinée, `imageWithAreaUrl`, ou non, `imageWithoutAreaUrl`) et un gabarit PDF (`templateUrl`).
+
+- **Gabarit** : ajouté aux documents du flux avec le type `marking_template` (sans nom : celui du fichier dans l'URL) et traité comme eux (voir « Documents PDF » : copie unique, 20 Mo, retrait quand le flux ne l'annonce plus). La zone pointe ensuite ce document (`template_document_id`, retrouvé par `SupplierDocumentService.templateIds`). Une URL déjà annoncée sous un autre type (certificat…) n'est pas un gabarit : la zone reste sans gabarit.
+- **Photo** : une seule par zone, la zone dessinée d'abord, sinon l'autre (`markingImageUrl`). `SupplierMarkingImageService.resolve` la copie **une fois** dans Cellar, toutes fiches confondues, retrouvée par `product_marking_positions.image_source_url` ; la copie est référencée par `image_storage_object_id` (`STORAGE_REFERENCES`). Une photo injoignable ou qui n'est pas une image (JPEG, PNG, WebP, GIF) est écartée avec un warning : la zone garde sa photo connue. Jamais d'URL fournisseur servie.
+- **Réécriture des zones** : `ProductMarkingService` réécrit toutes les zones à chaque synchronisation. Une zone sans photo fournie (formulaire fournisseur, `--skip-images`, copie en échec) reprend celle de la zone de même nom ; une zone renommée ou retirée perd la sienne. Les anciennes photos sont libérées après l'écriture des nouvelles lignes, purgées après le commit si plus rien ne les référence (une photo partagée avec une autre fiche est gardée). Supprimer un produit libère aussi ses photos de zone.
+- **Ordre dans la transaction** : documents d'abord, puis zones (qui pointent leurs gabarits).
+- Affichage : section « Marquage » de la fiche produit, vignette de la photo et lien « Gabarit » vers la copie Cellar.
 
 ## PF Concept
 
@@ -351,7 +361,7 @@ Limites :
 - La grille complète de marquage n'est pas **exploitée** : couleur supplémentaire (`next_price`), réassort (`setup_repeat`), prix par nombre de positions. Seul le prix d'appel alimente les fiches ; la grille entière est conservée brute dans `supplier_feed_snapshots` (`printpricelist/2.0`).
 - Sans colonne, donc seulement archivés dans `product_feed_extras` (voir ci-dessus) : `themes`, `product_class`, `category_code`, `volume` (encombrement en dm³), `top_seller`, `printable`, `discontinued_date`, coupe textile (`sleeve`, `neck`, `details_textile`), seconde arrivée de stock, géométrie des zones (`points`, `rotation`, `print_position_type`), photos de zone par couleur.
 - Les libellés de techniques absents du référentiel (« Embossage », « Étiquette numérique », « Insertion numérique », « Boutons ») sont ignorés et listés au bilan : enrichir les `synonyms` des techniques pour les rattacher.
-- `certificationLabels` est rattaché à la fiche (voir « Certifications ») ; « PETA » n'a pas de label au référentiel et reste au bilan. `documents` est copié dans Cellar et rattaché (voir « Documents PDF ») ; photos de zone et gabarit sont renseignés mais pas encore persistés (lot 4c). La taille `size_textile` est rapprochée de l'attribut `size` (voir « Rapprochement des référentiels ») et reste archivée brute.
+- `certificationLabels` est rattaché à la fiche (voir « Certifications ») ; « PETA » n'a pas de label au référentiel et reste au bilan. `documents` est copié dans Cellar et rattaché (voir « Documents PDF ») ; photos de zone et gabarit sont copiés dans Cellar et affichés (voir « Zones de marquage »). La taille `size_textile` est rapprochée de l'attribut `size` (voir « Rapprochement des référentiels ») et reste archivée brute.
 - **À confirmer sur le flux réel** (`node ace supplier:feed-keys midocean`) : que `valid_until` varie bien d'un SKU à l'autre (la fixture le suppose ; sinon `products.price_valid_until` vaudra la même date partout) et que `9999-12-31` y signifie « sans échéance » comme dans `printpricelist` ; la forme de `themes`, `top_seller`, `printable` et `type_of_products` ; les écarts de `category_level*` entre déclinaisons ; d'éventuelles clés que nos types ignorent.
 
 ## Écrire un connecteur

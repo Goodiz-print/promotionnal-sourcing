@@ -58,6 +58,12 @@ const OWNER_SELECTS: Record<ReferenceKey, string> = {
     FROM product_documents d
     JOIN products p ON p.id = d.product_id
     JOIN suppliers s ON s.id = p.supplier_id`,
+  // Photo d'une zone de marquage importée (lot 4c) : au fournisseur de la fiche.
+  'product_marking_positions.image_storage_object_id': `
+    SELECT s.organization_id, mp.image_storage_object_id AS object_id
+    FROM product_marking_positions mp
+    JOIN products p ON p.id = mp.product_id
+    JOIN suppliers s ON s.id = p.supplier_id`,
   // Pièce jointe d'une réponse reçue par mail : elle appartient au fournisseur
   // qui l'a envoyée (#223).
   'inbound_mail_attachments.storage_object_id': `

@@ -14,6 +14,8 @@ import ProductPackaging from '#models/product_packaging'
 import ProductImage from '#models/product_image'
 import ProductImageVariant from '#models/product_image_variant'
 import ProductDocument from '#models/product_document'
+import ProductMarkingPosition from '#models/product_marking_position'
+import { markingImageObjectIds } from '#shared/helpers/marking'
 import ProductVariantService from '#services/product_variant_service'
 import ProductMarkingService from '#services/product_marking_service'
 import ProductOriginService from '#services/product_origin_service'
@@ -255,7 +257,7 @@ export default class SupplierProductService {
     const sourceLocale = (data.sourceLocale ?? product.sourceLocale) as ContentLocale
     await this.assertSourceExists(product, sourceLocale, data.translations?.[sourceLocale])
 
-    await this.guardReferences(() =>
+    const markingTombstones = await this.guardReferences(() =>
       db.transaction(async (trx) => {
         product.useTransaction(trx)
         product.merge({ ...this.toColumns(data), sourceLocale })
@@ -267,9 +269,11 @@ export default class SupplierProductService {
         // Conditionnement (écart 3) dans la même transaction que le save produit.
         await this.syncPackaging(trx, product, data.packaging)
         // Marquage structuré (écart 2) dans la même transaction (remplacement d'ensemble).
-        await this.marking.sync(trx, product, data.markingPositions, data.markingPriceTiers)
+        // Une zone renommée ou retirée perd sa photo importée (lot 4c) : purgée après le commit.
+        return this.marking.sync(trx, product, data.markingPositions, data.markingPriceTiers)
       })
     )
+    await this.storage.dispatchDeletions(markingTombstones)
     await this.writeTranslations(product, data.translations)
     if (data.attributeValueIds !== undefined) await this.syncFacets(product, data.attributeValueIds)
     if (data.certificationIds !== undefined)
@@ -293,9 +297,9 @@ export default class SupplierProductService {
 
   /**
    * Supprime un produit. Les lignes filles (translations, images, documents,
-   * facettes) partent en cascade DB ; les objets de la galerie et des documents
-   * qui ne sont plus utilisés reçoivent leur ligne `pending_delete` dans la
-   * même transaction.
+   * zones de marquage, facettes) partent en cascade DB ; les objets de la
+   * galerie, des documents et des photos des zones de marquage qui ne sont
+   * plus utilisés reçoivent leur ligne `pending_delete` dans la même transaction.
    */
   async delete(product: Product): Promise<void> {
     const images = await product.related('images').query()
@@ -304,6 +308,7 @@ export default class SupplierProductService {
       ...new Set([
         ...(await this.galleryObjectIds(images)),
         ...(await this.documentObjectIds(product)),
+        ...(await this.markingImageObjectIds(product)),
       ]),
     ]
 
@@ -342,6 +347,14 @@ export default class SupplierProductService {
     })
 
     await this.storage.dispatchDeletions(tombstones)
+  }
+
+  /** Photos des zones de marquage du produit (lot 4c), libérées avec lui. */
+  private async markingImageObjectIds(product: Product): Promise<number[]> {
+    const positions = await ProductMarkingPosition.query()
+      .where('productId', product.id)
+      .select('imageStorageObjectId', 'imageSourceUrl')
+    return markingImageObjectIds(positions)
   }
 
   /**

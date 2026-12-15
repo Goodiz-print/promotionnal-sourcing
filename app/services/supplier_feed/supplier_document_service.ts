@@ -98,6 +98,26 @@ export default class SupplierDocumentService {
     return this.remove(trx, changes.remove)
   }
 
+  /**
+   * Gabarits de zones de marquage (lot 4c) rattachés à la fiche : id du document
+   * `marking_template` par URL du flux. Lu dans la transaction, après
+   * `syncFromFeed`. Une URL rattachée sous un autre type (déjà annoncée comme
+   * certificat…) n'est pas un gabarit et reste absente.
+   */
+  async templateIds(
+    trx: TransactionClientContract,
+    product: Product,
+    urls: string[]
+  ): Promise<Map<string, number>> {
+    if (urls.length === 0) return new Map()
+    const rows = await ProductDocument.query({ client: trx })
+      .select('id', 'sourceUrl')
+      .where('productId', product.id)
+      .where('type', 'marking_template')
+      .whereIn('sourceUrl', urls)
+    return new Map(rows.map((row) => [row.sourceUrl ?? '', row.id]))
+  }
+
   /** Supprime les lignes et libère leurs fichiers, dans la transaction. */
   private async remove(trx: TransactionClientContract, rows: FeedDocumentRow[]): Promise<number[]> {
     if (rows.length === 0) return []

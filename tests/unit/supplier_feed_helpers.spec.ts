@@ -5,8 +5,10 @@ import {
   blankPackagingExtras,
   blankProductExtras,
   blankVariantExtras,
+  downloadedObjectIds,
   earliestDate,
   expiredPriceSkus,
+  feedImageExtension,
   groupBy,
   httpUrl,
   indexBy,
@@ -166,6 +168,29 @@ test.group('Flux fournisseurs — utilitaires communs', () => {
     assert.deepEqual(asNode([1]), {})
     assert.deepEqual(asNode('texte'), {})
     assert.deepEqual(asNode(null), {})
+  })
+
+  test('downloadedObjectIds : galerie, photos de zones et documents neufs', ({ assert }) => {
+    assert.deepEqual(
+      downloadedObjectIds({ images: null, markingImages: null, documents: null }),
+      []
+    )
+    const ids = downloadedObjectIds({
+      images: [{ url: 'u', sourceUrl: 's', role: 'primary', storageObjectId: 1 }],
+      markingImages: { byUrl: new Map([['z', 9]]), freshStorageObjectIds: [2] },
+      documents: { announcedUrls: [], documents: [], freshStorageObjectIds: [3] },
+    })
+    assert.deepEqual(ids, [1, 2, 3])
+  })
+
+  test('feedImageExtension : extension par type MIME, paramètres et casse ignorés', ({
+    assert,
+  }) => {
+    assert.equal(feedImageExtension('image/jpeg'), 'jpg')
+    assert.equal(feedImageExtension('IMAGE/PNG; charset=binary'), 'png')
+    assert.equal(feedImageExtension('image/webp'), 'webp')
+    assert.isNull(feedImageExtension('text/html'))
+    assert.isNull(feedImageExtension('image/svg+xml'))
   })
 
   test('exceedsMaxBytes : taille inconnue ou plafond absent ne dépassent jamais', ({ assert }) => {

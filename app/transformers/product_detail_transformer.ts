@@ -83,7 +83,7 @@ export default class ProductDetailTransformer extends BaseTransformer<Product> {
         : null,
       // Marquage structuré (écart 2) : positions résolues + grille de prix.
       markingPositions: this.resource.markingPositions.map((position) =>
-        new ProductMarkingPositionTransformer(position, this.locale).toObject()
+        new ProductMarkingPositionTransformer(position, this.locale, this.documentUrl).toObject()
       ),
       markingPriceTiers: this.resource.markingPriceTiers.map((tier) =>
         new ProductMarkingPriceTierTransformer(tier, this.locale).toObject()

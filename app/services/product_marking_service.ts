@@ -4,11 +4,20 @@ import ProductDocument from '#models/product_document'
 import ProductMarkingPosition from '#models/product_marking_position'
 import ProductMarkingPositionTechnique from '#models/product_marking_position_technique'
 import ProductMarkingPriceTier from '#models/product_marking_price_tier'
+import StorageService from '#services/storage/storage_service'
 import { invalidMarkingInput } from '#exceptions/catalogue_errors'
-import { defaultTechniqueId, hasSeveralDefaultTechniques } from '#shared/helpers/marking'
+import { sequentially } from '#shared/helpers/async'
+import {
+  defaultTechniqueId,
+  hasSeveralDefaultTechniques,
+  markingImageObjectIds,
+  positionImage,
+} from '#shared/helpers/marking'
+import { isPresent } from '#shared/helpers/supplier_feed'
 import type Product from '#models/product'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import type {
+  PreviousMarkingPosition,
   ProductMarkingPositionInput,
   ProductMarkingPositionTechniqueInput,
   ProductMarkingPriceTierInput,
@@ -23,29 +32,39 @@ import type {
  *
  * Sémantique « remplace l'ensemble » (comme variantes / paliers) : `undefined` =
  * inchangé ; un tableau (même vide) devient l'état cible, réécrit en entier.
+ *
+ * Renvoie les pierres tombales des photos de zone (lot 4c) que plus rien ne
+ * référence, à passer à `StorageService.dispatchDeletions` après le commit.
  */
 @inject()
 export default class ProductMarkingService {
+  constructor(private storage: StorageService) {}
+
   async sync(
     trx: TransactionClientContract,
     product: Product,
     positions: ProductMarkingPositionInput[] | undefined,
     priceTiers: ProductMarkingPriceTierInput[] | undefined
-  ): Promise<void> {
-    if (positions === undefined && priceTiers === undefined) return
+  ): Promise<number[]> {
+    if (positions === undefined && priceTiers === undefined) return []
 
     // Techniques référencées par les positions **et** la grille, résolues en une
     // seule requête d'existence partagée par les deux synchronisations.
-    const referenced = new Set<number>()
-    for (const position of positions ?? [])
-      for (const technique of position.techniques ?? [])
-        referenced.add(technique.markingTechniqueId)
-    for (const tier of priceTiers ?? []) referenced.add(tier.markingTechniqueId)
-    const knownTechniques = await this.knownTechniqueIds(trx, [...referenced])
+    const referenced = [
+      ...(positions ?? []).flatMap((position) =>
+        (position.techniques ?? []).map((technique) => technique.markingTechniqueId)
+      ),
+      ...(priceTiers ?? []).map((tier) => tier.markingTechniqueId),
+    ]
+    const knownTechniques = await this.knownTechniqueIds(trx, referenced)
 
-    if (positions !== undefined) await this.syncPositions(trx, product, positions, knownTechniques)
+    const tombstones =
+      positions === undefined
+        ? []
+        : await this.syncPositions(trx, product, positions, knownTechniques)
     if (priceTiers !== undefined)
       await this.syncPriceTiers(trx, product, priceTiers, knownTechniques)
+    return tombstones
   }
 
   /**
@@ -55,33 +74,30 @@ export default class ProductMarkingService {
    * `marking_template` ; une technique doit exister et n'apparaître qu'une fois
    * par position. Une seule technique « par défaut » par position ; quand
    * l'entrée ne renseigne `isDefault` nulle part sur une position (formulaire),
-   * celle déjà connue pour la position de même nom est conservée.
+   * celle déjà connue pour la position de même nom est conservée, comme sa
+   * photo quand l'entrée n'en fournit pas. Les anciennes photos sont libérées
+   * après l'écriture des nouvelles lignes (une photo gardée n'est jamais purgée).
    */
   private async syncPositions(
     trx: TransactionClientContract,
     product: Product,
     inputs: ProductMarkingPositionInput[],
     knownTechniques: Set<number>
-  ): Promise<void> {
+  ): Promise<number[]> {
     // Gabarits valides : documents du produit de type `marking_template`.
     const validTemplates = await this.validTemplateIds(trx, product, inputs)
+    this.assertTemplates(inputs, validTemplates)
     // Lu avant la suppression : les lignes partent en cascade.
-    const previousDefaults = await this.defaultTechniqueByPosition(trx, product)
+    const previous = await this.previousPositions(trx, product)
+    const previousByName = new Map(previous.map((position) => [position.name, position]))
 
     // Remplacement d'ensemble : supprime tout, puis recrée (techniques en cascade).
     await ProductMarkingPosition.query({ client: trx }).where('productId', product.id).delete()
 
     for (const [index, input] of inputs.entries()) {
-      if (input.templateDocumentId && !validTemplates.has(input.templateDocumentId)) {
-        throw invalidMarkingInput(
-          `markingPositions.${index}.templateDocumentId`,
-          'Template must be a product document of type marking_template',
-          'exists'
-        )
-      }
-
       const techniques = input.techniques ?? []
-      const defaultId = this.defaultTechniqueOf(index, techniques, previousDefaults.get(input.name))
+      const known = previousByName.get(input.name)
+      const defaultId = this.defaultTechniqueOf(index, techniques, known?.defaultTechniqueId)
 
       const position = await ProductMarkingPosition.create(
         {
@@ -90,6 +106,7 @@ export default class ProductMarkingService {
           maxWidthMm: input.maxWidthMm ?? null,
           maxHeightMm: input.maxHeightMm ?? null,
           templateDocumentId: input.templateDocumentId ?? null,
+          ...positionImage(input, known?.image),
           position: index,
         },
         { client: trx }
@@ -120,6 +137,34 @@ export default class ProductMarkingService {
         await ProductMarkingPositionTechnique.createMany(rows, { client: trx })
       }
     }
+    return this.releaseImages(trx, previous)
+  }
+
+  /** Rejette un gabarit qui n'est pas un document `marking_template` du produit. */
+  private assertTemplates(inputs: ProductMarkingPositionInput[], validTemplates: Set<number>) {
+    const index = inputs.findIndex(
+      ({ templateDocumentId }) => templateDocumentId && !validTemplates.has(templateDocumentId)
+    )
+    if (index === -1) return
+    throw invalidMarkingInput(
+      `markingPositions.${index}.templateDocumentId`,
+      'Template must be a product document of type marking_template',
+      'exists'
+    )
+  }
+
+  /**
+   * Libère les photos des positions réécrites, l'une après l'autre (même
+   * transaction, verrou par clé). `release` renvoie `null` pour une photo
+   * encore référencée (gardée, ou partagée avec une autre fiche).
+   */
+  private async releaseImages(
+    trx: TransactionClientContract,
+    previous: PreviousMarkingPosition[]
+  ): Promise<number[]> {
+    const objectIds = markingImageObjectIds(previous.map(({ image }) => image))
+    const tombstones = await sequentially(objectIds, (id) => this.storage.release(trx, id))
+    return tombstones.filter(isPresent)
   }
 
   /**
@@ -171,7 +216,7 @@ export default class ProductMarkingService {
   private defaultTechniqueOf(
     index: number,
     techniques: ProductMarkingPositionTechniqueInput[],
-    previousId: number | undefined
+    previousId: number | null | undefined
   ): number | null {
     if (hasSeveralDefaultTechniques(techniques)) {
       throw invalidMarkingInput(
@@ -183,24 +228,25 @@ export default class ProductMarkingService {
     return defaultTechniqueId(techniques, previousId ?? null)
   }
 
-  /** Technique « par défaut » actuelle de chaque position du produit, par nom de position. */
-  private async defaultTechniqueByPosition(
+  /** Nom, technique « par défaut » et photo actuels de chaque position du produit. */
+  private async previousPositions(
     trx: TransactionClientContract,
     product: Product
-  ): Promise<Map<string, number>> {
+  ): Promise<PreviousMarkingPosition[]> {
     const positions = await ProductMarkingPosition.query({ client: trx })
       .where('productId', product.id)
-      .select('id', 'name')
+      .select('id', 'name', 'imageStorageObjectId', 'imageSourceUrl')
       .preload('techniques', (query) =>
         query.where('isDefault', true).select('markingPositionId', 'markingTechniqueId')
       )
-    return new Map(
-      positions.flatMap((position) =>
-        position.techniques
-          .slice(0, 1)
-          .map((technique) => [position.name, technique.markingTechniqueId] as const)
-      )
-    )
+    return positions.map((position) => ({
+      name: position.name,
+      defaultTechniqueId: position.techniques[0]?.markingTechniqueId ?? null,
+      image: {
+        imageStorageObjectId: position.imageStorageObjectId,
+        imageSourceUrl: position.imageSourceUrl,
+      },
+    }))
   }
 
   /**

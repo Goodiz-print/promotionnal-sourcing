@@ -102,6 +102,8 @@
     "cartonDimensions": "Mått yttre kartong (L × B × H, mm)",
     "marking": "Märkning",
     "markingPrices": "Märkningspriser",
+    "markingImageAlt": "Foto av zonen {name}",
+    "markingTemplate": "Mall",
     "markingTechnique": "Märkningsteknik",
     "specifications": "Specifikationer"
   },

@@ -1,6 +1,7 @@
 /**
  * Utilitaires purs des connecteurs fournisseurs (parsing de valeurs hétérogènes).
  */
+import { FEED_IMAGE_EXTENSIONS } from '#shared/types/supplier_feed'
 import type {
   NormalizedMarkingPositionExtras,
   NormalizedPackaging,
@@ -11,6 +12,7 @@ import type {
   NormalizedVariant,
   NormalizedVariantExtras,
   SupplierPackagingColumns,
+  SupplierProductDownloads,
   VariantFeedField,
 } from '#shared/types/supplier_feed'
 import type { ProductStockStatus, ProductVariantInput } from '#shared/types/product'
@@ -555,4 +557,26 @@ export function normalizeCountry(value: unknown): string | null {
   const upper = normalizeLabel(raw).toUpperCase().replace(/\s/g, '')
   if (COUNTRY_ALIASES[upper]) return COUNTRY_ALIASES[upper]
   return /^[A-Z]{2}$/.test(upper) ? upper : null
+}
+
+/**
+ * Extension d'une image de flux d'après son type MIME (paramètres ignorés) ;
+ * `null` si ce n'est pas une image acceptée.
+ */
+export function feedImageExtension(mimeType: string): string | null {
+  const type = mimeType.split(';')[0].trim().toLowerCase()
+  return FEED_IMAGE_EXTENSIONS[type] ?? null
+}
+
+/**
+ * Objets Cellar copiés pour une fiche avant son écriture, à libérer si elle
+ * échoue : galerie (y compris les images réutilisées : `discard` ne supprime
+ * que ce qui n'est référencé par rien), photos de zones et documents neufs.
+ */
+export function downloadedObjectIds(downloads: SupplierProductDownloads): number[] {
+  return [
+    ...(downloads.images ?? []).map((image) => image.storageObjectId),
+    ...(downloads.markingImages?.freshStorageObjectIds ?? []),
+    ...(downloads.documents?.freshStorageObjectIds ?? []),
+  ]
 }

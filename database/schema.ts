@@ -1973,6 +1973,8 @@ export class ProductMarkingPositionSchema extends BaseModel {
   static $columns = [
     'createdAt',
     'id',
+    'imageSourceUrl',
+    'imageStorageObjectId',
     'maxHeightMm',
     'maxWidthMm',
     'name',
@@ -1986,6 +1988,10 @@ export class ProductMarkingPositionSchema extends BaseModel {
   declare createdAt: DateTime
   @column({ isPrimary: true })
   declare id: number
+  @column()
+  declare imageSourceUrl: string | null
+  @column()
+  declare imageStorageObjectId: number | null
   @column()
   declare maxHeightMm: number | null
   @column()

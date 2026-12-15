@@ -102,6 +102,8 @@
     "cartonDimensions": "Wymiary kartonu zbiorczego (dł. × szer. × wys., mm)",
     "marking": "Znakowanie",
     "markingPrices": "Ceny znakowania",
+    "markingImageAlt": "Zdjęcie strefy {name}",
+    "markingTemplate": "Szablon",
     "markingTechnique": "Technika znakowania",
     "specifications": "Specyfikacja"
   },

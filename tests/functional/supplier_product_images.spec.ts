@@ -3,10 +3,12 @@ import { OrganizationFactory } from '#database/factories/organization_factory'
 import Organization from '#models/organization'
 import Category from '#models/category'
 import ProductImage from '#models/product_image'
+import ProductMarkingPosition from '#models/product_marking_position'
+import StorageService from '#services/storage/storage_service'
+import { ProductMarkingPositionFactory } from '#database/factories/product_marking_position_factory'
 import SupplierTranslation from '#models/supplier_translation'
 import SupplierProductService from '#services/supplier_product_service'
 import StorageObject from '#models/storage_object'
-import StorageService from '#services/storage/storage_service'
 import { ProductDocumentFactory } from '#database/factories/product_document_factory'
 import app from '@adonisjs/core/services/app'
 import { useDatabase } from '#tests/utils/setup'
@@ -179,6 +181,58 @@ test.group('SupplierProductService — galerie & fournisseur', (group) => {
     assert.lengthOf(storage.driver.deletes, 0)
     const object = await StorageObject.findOrFail(file.id)
     assert.equal(object.status, 'ready')
+  })
+
+  test('delete du produit libère la photo de ses zones de marquage (lot 4c)', async ({
+    assert,
+  }) => {
+    const org = await Organization.findByOrFail('slug', 'eurogoods-org')
+    const category = await Category.findByOrFail('slug', 'sac')
+    const svc = await service()
+    const product = await svc.create(org, baseInput(category.id), [])
+    const storageService = await app.container.make(StorageService)
+    const photo = await storageService.storeContent(Buffer.from('zone-face'), 'jpg', 'image/jpeg')
+    await ProductMarkingPositionFactory.merge({
+      productId: product.id,
+      imageStorageObjectId: photo.id,
+    }).create()
+
+    await svc.delete(product)
+
+    assert.equal(storage.driver.objects.size, 0)
+    assert.lengthOf(await StorageObject.query(), 0)
+  })
+
+  test('update : une zone gardée garde sa photo, une zone renommée la perd (purgée)', async ({
+    assert,
+  }) => {
+    const org = await Organization.findByOrFail('slug', 'eurogoods-org')
+    const category = await Category.findByOrFail('slug', 'sac')
+    const svc = await service()
+    const product = await svc.create(org, baseInput(category.id), [])
+    const storageService = await app.container.make(StorageService)
+    const [face, back] = [
+      await storageService.storeContent(Buffer.from('zone-face'), 'jpg', 'image/jpeg'),
+      await storageService.storeContent(Buffer.from('zone-dos'), 'jpg', 'image/jpeg'),
+    ]
+    await ProductMarkingPositionFactory.merge([
+      { productId: product.id, name: 'Face', position: 0, imageStorageObjectId: face.id },
+      { productId: product.id, name: 'Dos', position: 1, imageStorageObjectId: back.id },
+    ]).createMany(2)
+
+    await svc.update(product, { markingPositions: [{ name: 'Face' }, { name: 'Manche' }] }, [])
+
+    const positions = await ProductMarkingPosition.query()
+      .where('productId', product.id)
+      .orderBy('position')
+    assert.deepEqual(
+      positions.map((position) => [position.name, position.imageStorageObjectId]),
+      [
+        ['Face', face.id],
+        ['Manche', null],
+      ]
+    )
+    assert.deepEqual([...storage.driver.objects.keys()], [face.key])
   })
 
   test('resolveSupplier crée le fournisseur si l’organisation n’en a pas', async ({ assert }) => {

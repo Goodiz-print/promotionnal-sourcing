@@ -102,6 +102,8 @@
     "cartonDimensions": "Outer carton dimensions (L × W × H, mm)",
     "marking": "Marking",
     "markingPrices": "Marking prices",
+    "markingImageAlt": "Photo of the {name} area",
+    "markingTemplate": "Template",
     "markingTechnique": "Marking technique",
     "specifications": "Specifications"
   },
