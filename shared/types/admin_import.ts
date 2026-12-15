@@ -76,4 +76,6 @@ export type AdminImportDetail = AdminImportRow & {
 /** Données du job de queue qui traite un import. */
 export type RunImportPayload = {
   importJobId: number
+  /** Tâche de fond du bandeau admin (absente pour les anciens jobs en file). */
+  taskId?: number
 }

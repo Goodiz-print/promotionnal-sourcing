@@ -185,6 +185,14 @@ export const hasPlatformPermission = Bouncer.ability(
 )
 
 /**
+ * Ability to check if the user sees the background tasks ticker (their own
+ * back-office requests running in the queue): any back-office role.
+ */
+export const viewBackgroundTasks = Bouncer.ability((user: User) => {
+  return user.hasBackOffice
+})
+
+/**
  * Ability to check if the user's platform role opens a widget of the back-office
  * dashboard (counters: any platform role; health, queue and KPIs: their own
  * permission). Rule: `platformRoleSeesAdminWidget` in `shared/helpers/dashboard_widgets.ts`.

@@ -1,7 +1,10 @@
 import { inject } from '@adonisjs/core'
 import db from '@adonisjs/lucid/services/db'
+import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
+import logger from '@adonisjs/core/services/logger'
 import SendAnnouncementJob from '#jobs/send_announcement_job'
 import AdminAuditService from '#services/admin_audit_service'
+import BackgroundTaskService from '#services/background_task_service'
 import AnnouncementDispatcher from '#services/announcement_dispatcher'
 import { AdminOrganizationNotFoundException } from '#exceptions/admin_errors'
 import {
@@ -15,9 +18,10 @@ import {
   type AdminAnnouncementDbRow,
   type AdminAnnouncementRow,
   type AnnouncementAudience,
+  type AnnouncementTranslations,
   type CreateAnnouncementInput,
 } from '#shared/types/announcement'
-import type { Locale } from '#shared/types/i18n'
+import { DEFAULT_LOCALE, type Locale } from '#shared/types/i18n'
 import type { Paginated } from '#shared/types/pagination'
 
 const iso = (value: Date | string): string => new Date(value).toISOString()
@@ -31,7 +35,8 @@ const iso = (value: Date | string): string => new Date(value).toISOString()
 export default class AdminAnnouncementService {
   constructor(
     private audit: AdminAuditService,
-    private dispatcher: AnnouncementDispatcher
+    private dispatcher: AnnouncementDispatcher,
+    private tasks: BackgroundTaskService
   ) {}
 
   async list(options: {
@@ -93,7 +98,7 @@ export default class AdminAnnouncementService {
    * distribution en queue. Renvoie l'identifiant de l'annonce.
    */
   async create(input: CreateAnnouncementInput, context: AdminActionContext): Promise<number> {
-    const { id: announcementId, created } = await db.transaction(async (trx) => {
+    const outcome = await db.transaction(async (trx) => {
       if (input.audience === 'organization') {
         const organization = await trx
           .from('organizations')
@@ -103,23 +108,8 @@ export default class AdminAnnouncementService {
         if (!organization) throw new AdminOrganizationNotFoundException()
       }
 
-      // Double clic ou POST rejoué : le même envoi du même auteur n'est créé qu'une fois.
-      const duplicate = await trx
-        .from('announcements')
-        .where('created_by_user_id', context.actor?.id ?? 0)
-        .where('audience', input.audience)
-        .where('send_in_app', input.sendInApp)
-        .where('send_email', input.sendEmail)
-        .whereRaw('translations = ?::jsonb', [JSON.stringify(input.translations)])
-        .whereRaw(`created_at > now() - make_interval(secs => ?)`, [
-          ANNOUNCEMENT_DUPLICATE_WINDOW_SECONDS,
-        ])
-        .if(input.audience === 'organization', (q) =>
-          q.where('organization_id', input.organizationId ?? 0)
-        )
-        .select('id')
-        .first()
-      if (duplicate) return { id: duplicate.id as number, created: false }
+      const duplicate = await this.findDuplicate(trx, input, context)
+      if (duplicate) return { announcementId: duplicate, created: false, taskId: null }
 
       const now = new Date()
       const [{ id }] = await trx
@@ -154,11 +144,13 @@ export default class AdminAnnouncementService {
         },
         { ...context, client: trx }
       )
-      return { id: id as number, created: true }
+
+      const taskId = await this.startTask(context, { id, translations: input.translations }, trx)
+      return { announcementId: id as number, created: true, taskId }
     })
 
-    if (created) await this.enqueue(announcementId)
-    return announcementId
+    if (outcome.created) await this.enqueue(outcome.announcementId, outcome.taskId ?? undefined)
+    return outcome.announcementId
   }
 
   /**
@@ -168,8 +160,8 @@ export default class AdminAnnouncementService {
    */
   async retry(announcementId: number, context: AdminActionContext): Promise<boolean> {
     const staleBefore = new Date(Date.now() - ANNOUNCEMENT_STALE_QUEUED_MINUTES * 60_000)
-    const retried = await db.transaction(async (trx) => {
-      const updated = await trx
+    const outcome = await db.transaction(async (trx) => {
+      const [retried] = await trx
         .from('announcements')
         .where('id', announcementId)
         .where((q) =>
@@ -180,25 +172,67 @@ export default class AdminAnnouncementService {
             )
         )
         .update({ status: 'queued', error: null, updated_at: new Date() })
-      if (!updated) return false
+        .returning(['id', 'translations'])
+      if (!retried) return null
 
       await this.audit.record(
         { action: 'announcement.retried', targetType: 'announcement', targetId: announcementId },
         { ...context, client: trx }
       )
-      return true
+      return { taskId: await this.startTask(context, retried, trx) }
     })
 
-    if (retried) await this.enqueue(announcementId)
-    return retried
+    if (outcome !== null) await this.enqueue(announcementId, outcome.taskId ?? undefined)
+    return outcome !== null
+  }
+
+  /** Double clic ou POST rejoué : le même envoi du même auteur n'est créé qu'une fois. */
+  private async findDuplicate(
+    trx: TransactionClientContract,
+    input: CreateAnnouncementInput,
+    context: AdminActionContext
+  ): Promise<number | null> {
+    const duplicate = await trx
+      .from('announcements')
+      .where('created_by_user_id', context.actor?.id ?? 0)
+      .where('audience', input.audience)
+      .where('send_in_app', input.sendInApp)
+      .where('send_email', input.sendEmail)
+      .whereRaw('translations = ?::jsonb', [JSON.stringify(input.translations)])
+      .whereRaw(`created_at > now() - make_interval(secs => ?)`, [
+        ANNOUNCEMENT_DUPLICATE_WINDOW_SECONDS,
+      ])
+      .if(input.audience === 'organization', (q) =>
+        q.where('organization_id', input.organizationId ?? 0)
+      )
+      .select('id')
+      .first()
+    return duplicate ? (duplicate.id as number) : null
+  }
+
+  /** Tâche de fond de l'auteur, libellée par le titre de l'annonce. */
+  private async startTask(
+    context: AdminActionContext,
+    announcement: { id: number; translations: AnnouncementTranslations | string },
+    trx: TransactionClientContract
+  ): Promise<number | null> {
+    const translations = parseAnnouncementTranslations(announcement.translations)
+    const title = pickAnnouncementContent(translations, DEFAULT_LOCALE).title || null
+    return this.tasks.startForActor(
+      context.actor,
+      { kind: 'announcement', params: { announcementId: announcement.id, title } },
+      trx
+    )
   }
 
   /** Met la distribution en queue ; si la queue est indisponible, l'échec reste visible et relançable. */
-  private async enqueue(announcementId: number): Promise<void> {
+  private async enqueue(announcementId: number, taskId?: number): Promise<void> {
     try {
-      await SendAnnouncementJob.dispatch({ announcementId })
+      await SendAnnouncementJob.dispatch({ announcementId, taskId })
     } catch (error) {
+      logger.error({ err: error, announcementId, taskId }, 'failed to queue announcement')
       await this.dispatcher.markFailed(announcementId, error as Error)
+      if (taskId) await this.tasks.fail(taskId, 'Queue unavailable')
       throw error
     }
   }

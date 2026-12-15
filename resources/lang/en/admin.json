@@ -1924,5 +1924,32 @@
       "insufficientFunds": "The debit exceeds the wallet balance.",
       "organizationNotFound": "Organization not found."
     }
+  },
+  "backgroundTasks": {
+    "region": "Running tasks",
+    "kinds": {
+      "translation_backfill": "Translation backfill",
+      "import": "Catalogue import",
+      "search_reindex": "Search reindex",
+      "search_evaluation": "Search evaluation",
+      "announcement": "Announcement delivery"
+    },
+    "statuses": {
+      "pending": "Queued",
+      "running": "Running",
+      "succeeded": "Done",
+      "failed": "Failed"
+    },
+    "failedReason": "The task failed. Open its screen for details.",
+    "progressLabel": "Progress: {label}",
+    "view": "View",
+    "dismiss": "Dismiss",
+    "previous": "Previous task",
+    "next": "Next task",
+    "counter": "{index} / {count}",
+    "toast": {
+      "succeeded": "{label}: done.",
+      "failed": "{label}: failed."
+    }
   }
 }

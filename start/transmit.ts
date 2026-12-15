@@ -22,3 +22,8 @@ transmit.authorize<{ conversationId: string }>(
     return realtime.canSubscribeToConversation(ctx.auth.user, Number(conversationId))
   }
 )
+
+transmit.authorize<{ userId: string }>(REALTIME_CHANNELS.userTasks, async (ctx, { userId }) => {
+  const realtime = await app.container.make(RealtimeService)
+  return realtime.canSubscribeToUser(ctx.auth.user, Number(userId))
+})

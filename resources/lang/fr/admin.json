@@ -1924,5 +1924,32 @@
       "insufficientFunds": "Le débit dépasse le solde du portefeuille.",
       "organizationNotFound": "Organisation introuvable."
     }
+  },
+  "backgroundTasks": {
+    "region": "Tâches en cours",
+    "kinds": {
+      "translation_backfill": "Rattrapage des traductions",
+      "import": "Import du catalogue",
+      "search_reindex": "Réindexation de la recherche",
+      "search_evaluation": "Évaluation de la recherche",
+      "announcement": "Envoi d'une annonce"
+    },
+    "statuses": {
+      "pending": "En attente",
+      "running": "En cours",
+      "succeeded": "Terminé",
+      "failed": "Échec"
+    },
+    "failedReason": "La tâche a échoué. Ouvrez son écran pour en savoir plus.",
+    "progressLabel": "Avancement : {label}",
+    "view": "Voir",
+    "dismiss": "Fermer",
+    "previous": "Tâche précédente",
+    "next": "Tâche suivante",
+    "counter": "{index} / {count}",
+    "toast": {
+      "succeeded": "{label} : terminé.",
+      "failed": "{label} : échec."
+    }
   }
 }

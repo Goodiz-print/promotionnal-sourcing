@@ -3,7 +3,7 @@ import logger from '@adonisjs/core/services/logger'
 import TranslateEntityJob from '#jobs/translate_entity_job'
 import TranslationBackfillJob from '#jobs/translation_backfill_job'
 import { TRANSLATION_LOCALES, type TranslationLocale } from '#shared/types/i18n'
-import type { TranslatableEntity } from '#shared/types/ai'
+import type { TranslatableEntity, TranslationQueueInput } from '#shared/types/ai'
 
 /**
  * Planifie la traduction automatique d'une entité vers les autres langues de
@@ -23,10 +23,20 @@ export default class TranslationQueueService {
     entityId: number,
     sourceLocale: TranslationLocale
   ): Promise<boolean> {
+    return this.queueEntity({ entity, entityId, sourceLocale })
+  }
+
+  /** `queue()` avec la tâche de fond du rattrapage qui la demande (`taskId`). */
+  async queueEntity({
+    entity,
+    entityId,
+    sourceLocale,
+    taskId,
+  }: TranslationQueueInput): Promise<boolean> {
     const targetLocales = TRANSLATION_LOCALES.filter((locale) => locale !== sourceLocale)
     if (targetLocales.length === 0) return false
     try {
-      await TranslateEntityJob.dispatch({ entity, entityId, sourceLocale, targetLocales })
+      await TranslateEntityJob.dispatch({ entity, entityId, sourceLocale, targetLocales, taskId })
       return true
     } catch (error) {
       logger.warn({ err: error, entity, entityId }, 'failed to queue entity translation')

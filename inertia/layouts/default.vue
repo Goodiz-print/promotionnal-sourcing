@@ -16,13 +16,15 @@ import AdminSectionTabs from '~/components/admin/admin_section_tabs.vue'
 import { useSidebarCollapsed } from '~/composables/use_sidebar_collapsed'
 import { useSidebarPeek } from '~/composables/use_sidebar_peek'
 import AppNavigationVeil from '~/components/app/app_navigation_veil.vue'
+import BackgroundTaskTicker from '~/components/app/background_task_ticker.vue'
 
 /**
  * Shell applicatif : sidebar fixe (panneau coulissant sur mobile) + topbar +
  * contenu sur fond « sunken ». Les pages posent leurs cartes blanches dessus.
  * Le contenu occupe toute la largeur disponible. Dès md, la sidebar se réduit à un rail d'icônes (choix mémorisé).
  * Réduite, elle se déplie au survol par-dessus le contenu (la grille garde la largeur du rail).
- * En back-office, les sous-onglets de la rubrique courante précèdent le contenu.
+ * En back-office, les sous-onglets de la rubrique courante précèdent le contenu, et un
+ * bandeau sous la topbar suit les tâches de fond de l'utilisateur.
  * Pendant un changement de page un peu long, le contenu est voilé sous un spinner
  * (la sidebar et la recherche restent utilisables).
  */
@@ -95,6 +97,9 @@ useFlashToasts()
               @remove="removeSearchChip"
             />
           </div>
+        </template>
+        <template #ticker>
+          <BackgroundTaskTicker />
         </template>
       </AppTopbar>
       <AppNavigationVeil>

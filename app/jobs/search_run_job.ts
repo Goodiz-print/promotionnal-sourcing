@@ -7,6 +7,8 @@ import app from '@adonisjs/core/services/app'
 interface SearchRunPayload {
   /** Identifiant de la ligne `search_runs` à exécuter. */
   runId: number
+  /** Tâche de fond du bandeau admin (absente pour les anciens jobs en file). */
+  taskId?: number
 }
 
 /**
@@ -30,10 +32,17 @@ export default class SearchRunJob extends Job<SearchRunPayload> {
   async execute() {
     const { default: AdminSearchService } = await import('#services/admin_search_service')
     const service = await app.container.make(AdminSearchService)
-    await service.execute(this.payload.runId)
+    await service.execute(this.payload.runId, this.payload.taskId)
   }
 
   async failed(error: Error) {
-    logger.error({ err: error, runId: this.payload.runId }, 'search run job failed')
+    const { runId, taskId } = this.payload
+    logger.error({ err: error, runId, taskId }, 'search run job failed')
+    // L'échec est géré par execute() ; ici seulement si le job échoue avant d'appeler execute.
+    if (taskId) {
+      const { default: BackgroundTaskService } = await import('#services/background_task_service')
+      const tasks = await app.container.make(BackgroundTaskService)
+      await tasks.fail(taskId, error.message)
+    }
   }
 }

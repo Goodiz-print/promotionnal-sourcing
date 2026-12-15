@@ -246,6 +246,23 @@ La surveillance plateforme (`CheckPlatformHealthJob`, composant `queue`) nomme l
 files en cause : retard sur `critical` ou `default` = `down` (personne ne consomme),
 retard sur `bulk` seul ou jobs figés = `degraded`.
 
+## Suivi des tâches de fond par leur auteur
+
+La table `queue_jobs` ne dit pas qui a fait une demande, et la queue supprime les jobs terminés. Le registre `background_tasks` comble ce manque : une ligne par demande longue lancée depuis le back-office, rattachée à son auteur. Il alimente le **bandeau des tâches en cours**, visible de l'équipe du back-office sous la topbar.
+
+- **Service** : `BackgroundTaskService` (`app/services/background_task_service.ts`). Il écrit en `db`, sans modèle Lucid, ce qui permet de l'injecter dans un job.
+  - `start` : à appeler **dans la transaction** qui crée la demande. Le job reçoit ensuite le `taskId` dans son payload.
+  - `markRunning`, `progress`, `succeed`, `fail` : avancement et clôture.
+  - `setTotal` et `incrementProcessed` : tâches à éléments, comme le rattrapage des traductions, où chaque `TranslateEntityJob` compte un élément.
+  - Une tâche close n'est plus modifiée : le rejeu d'un job est sans effet.
+- **Flux suivis** : rattrapage des traductions, imports, réindexation ou évaluation de la recherche, envoi d'annonces. Les tables métier (`import_jobs`, `search_runs`, `announcements`) restent la référence de leur écran ; le registre n'en est qu'une projection.
+- **Diffusion** : chaque écriture publie `task.updated` sur le canal Transmit `tasks/users/:userId`, autorisé pour son seul propriétaire. Depuis le worker, l'événement n'arrive que si le transport est `postgres`. Sinon le bandeau se relit seul toutes les 10 s tant qu'une tâche est active (`router.reload({ only: ['backgroundTasks'] })`).
+- **Affichage** : prop partagée `backgroundTasks`, vide hors équipe du back-office (ability `viewBackgroundTasks`). Le bandeau montre :
+  - les tâches actives ;
+  - les réussites, pendant 10 s ;
+  - les échecs, jusqu'à leur fermeture (`POST /admin/background-tasks/:id/dismiss`).
+- **Règle** : toute nouvelle action admin qui lance un traitement long crée sa tâche avec `start` et fait avancer le registre depuis son job.
+
 ## Variables d'environnement
 
 | Variable            | Valeur par défaut | Description                                                                                  |

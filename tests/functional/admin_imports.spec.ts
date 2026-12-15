@@ -5,6 +5,7 @@ import { ImportJobFactory } from '#database/factories/import_job_factory'
 import { OrganizationFactory } from '#database/factories/organization_factory'
 import { UserFactory } from '#database/factories/user_factory'
 import AdminAuditLog from '#models/admin_audit_log'
+import BackgroundTask from '#models/background_task'
 import RunImportJob from '#jobs/run_import_job'
 import { IMPORT_NO_PROCESSOR_MESSAGE } from '#services/import_runner'
 import { useDatabase } from '#tests/utils/setup'
@@ -140,6 +141,13 @@ test.group('Imports — administration', (group) => {
     assert.lengthOf(logs, 1)
     assert.equal(logs[0].targetId, created.id)
 
+    // Tâche de fond de l'admin : liée au nouvel import, close avec son motif.
+    const task = await BackgroundTask.query().where('userId', admin.id).firstOrFail()
+    assert.equal(task.kind, 'import')
+    assert.deepEqual(task.params, { importJobId: created.id })
+    assert.equal(task.status, 'failed')
+    assert.equal(task.error, IMPORT_NO_PROCESSOR_MESSAGE)
+
     // L'original est déjà relancé : une seconde relance est ignorée.
     await retry(client, admin, original.id)
     assert.lengthOf(await db.from('import_jobs').where('retry_of_import_id', original.id), 1)
@@ -269,6 +277,10 @@ test.group('Imports — administration', (group) => {
     const created = await db.from('import_jobs').where('retry_of_import_id', original.id).first()
     assert.equal(created.status, 'failed')
     assert.include(created.errors[0].message, 'mise en file')
+
+    const task = await BackgroundTask.query().where('userId', admin.id).firstOrFail()
+    assert.equal(task.status, 'failed')
+    assert.equal(task.error, 'Queue unavailable')
   })
 
   test('exporte les erreurs en CSV et trace l’export', async ({ client, assert }) => {

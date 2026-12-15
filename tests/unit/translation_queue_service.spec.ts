@@ -36,6 +36,19 @@ test.group('TranslationQueueService — queue', (group) => {
       payloads[0].targetLocales,
       TRANSLATION_LOCALES.filter((locale) => locale !== 'de')
     )
+    assert.isUndefined(payloads[0].taskId)
+  })
+
+  test('queueEntity transmet la tâche de fond du rattrapage au job', async ({ assert }) => {
+    const queued = await new TranslationQueueService().queueEntity({
+      entity: 'category',
+      entityId: 3,
+      sourceLocale: 'fr',
+      taskId: 9,
+    })
+
+    assert.isTrue(queued)
+    assert.deepInclude(payloads[0], { entity: 'category', entityId: 3, taskId: 9 })
   })
 })
 

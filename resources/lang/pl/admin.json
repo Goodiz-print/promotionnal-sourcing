@@ -1924,5 +1924,32 @@
       "insufficientFunds": "Obciążenie przekracza saldo portfela.",
       "organizationNotFound": "Nie znaleziono organizacji."
     }
+  },
+  "backgroundTasks": {
+    "region": "Zadania w toku",
+    "kinds": {
+      "translation_backfill": "Uzupełnianie tłumaczeń",
+      "import": "Import katalogu",
+      "search_reindex": "Ponowne indeksowanie wyszukiwania",
+      "search_evaluation": "Ocena wyszukiwania",
+      "announcement": "Wysyłka ogłoszenia"
+    },
+    "statuses": {
+      "pending": "W kolejce",
+      "running": "W toku",
+      "succeeded": "Zakończone",
+      "failed": "Niepowodzenie"
+    },
+    "failedReason": "Zadanie nie powiodło się. Otwórz jego ekran, aby poznać szczegóły.",
+    "progressLabel": "Postęp: {label}",
+    "view": "Zobacz",
+    "dismiss": "Zamknij",
+    "previous": "Poprzednie zadanie",
+    "next": "Następne zadanie",
+    "counter": "{index} / {count}",
+    "toast": {
+      "succeeded": "{label}: zakończone.",
+      "failed": "{label}: niepowodzenie."
+    }
   }
 }
