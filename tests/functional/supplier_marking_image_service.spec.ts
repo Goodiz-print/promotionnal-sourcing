@@ -110,6 +110,19 @@ test.group('SupplierMarkingImageService — photos des zones', (group) => {
     assert.equal(object.mimeType, 'image/png')
   })
 
+  test('resolve : photo servie en octet-stream reconnue à son contenu', async ({ assert }) => {
+    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x01])
+    const { service } = await serviceWith({
+      [BACK_URL]: { content: png, mimeType: 'application/octet-stream' },
+    })
+
+    const resolved = await service.resolve([zone({ imageWithAreaUrl: BACK_URL })])
+
+    const object = await StorageObject.findOrFail(resolved.byUrl.get(BACK_URL))
+    assert.equal(object.mimeType, 'image/png')
+    assert.match(object.key, /\.png$/)
+  })
+
   test('resolve : un échec de stockage libère les copies déjà faites et remonte', async ({
     assert,
   }) => {

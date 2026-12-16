@@ -5,7 +5,7 @@ import StorageService from '#services/storage/storage_service'
 import SupplierHttpClient from '#services/supplier_feed/supplier_http_client'
 import { sequentially } from '#shared/helpers/async'
 import { markingImageUrls } from '#shared/helpers/feed_marking'
-import { feedImageExtension } from '#shared/helpers/supplier_feed'
+import { feedImageType } from '#shared/helpers/supplier_feed'
 import type {
   FeedImageFile,
   NormalizedMarkingPosition,
@@ -70,13 +70,14 @@ export default class SupplierMarkingImageService {
 
   /**
    * Contenu de la photo, ou `null` (warning) si elle est injoignable ou n'est
-   * pas une image acceptée. Le prochain import réessaiera.
+   * pas une image acceptée (type annoncé, sinon reconnu au contenu). Le
+   * prochain import réessaiera.
    */
   private async fetchImage(url: string): Promise<FeedImageFile | null> {
     try {
       const { content, mimeType } = await this.http.getBuffer(url)
-      const extension = feedImageExtension(mimeType)
-      if (extension !== null) return { content, extension, mimeType: mimeType.split(';')[0].trim() }
+      const type = feedImageType(mimeType, content)
+      if (type !== null) return { content, ...type }
       logger.warn({ mimeType }, 'supplier marking image is not an image, skipped')
     } catch (error) {
       // Le message d'erreur du client HTTP porte déjà l'URL masquée.

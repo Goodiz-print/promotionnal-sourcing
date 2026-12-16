@@ -606,6 +606,24 @@ export interface FeedImageFile {
   mimeType: string
 }
 
+/** Octets attendus à une position du fichier. */
+export interface FeedImageSignaturePart {
+  offset: number
+  bytes: number[]
+}
+
+/** Signature binaire d'un format d'image de flux accepté. */
+export interface FeedImageSignature {
+  mimeType: string
+  parts: FeedImageSignaturePart[]
+}
+
+/** Type d'une image de flux acceptée : type MIME normalisé et extension. */
+export interface FeedImageType {
+  mimeType: string
+  extension: string
+}
+
 /** Extension de fichier par type MIME des images de flux acceptées. */
 export const FEED_IMAGE_EXTENSIONS: Record<string, string> = {
   'image/jpeg': 'jpg',

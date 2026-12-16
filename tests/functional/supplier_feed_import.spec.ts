@@ -1126,6 +1126,18 @@ test.group('Import de catalogue fournisseur — images copiées dans Cellar', (g
     )
   })
 
+  test('image servie en octet-stream : reconnue à son contenu et copiée', async ({ assert }) => {
+    const jpeg = downloads.http.files[URL_A]
+    downloads.http.files[URL_A] = { content: jpeg.content, mimeType: 'application/octet-stream' }
+
+    await runImport(new InMemorySupplierConnector([withImages(URL_A)]))
+
+    const [image] = await gallery()
+    const object = await StorageObject.findOrFail(image.storageObjectId)
+    assert.equal(object.mimeType, 'image/jpeg')
+    assert.match(object.key, /\.jpg$/)
+  })
+
   async function variantNames(imageId: number) {
     const variants = await ProductImageVariant.query()
       .where('productImageId', imageId)
