@@ -30,7 +30,7 @@ import { isEuEeaCountry } from '#shared/types/country'
 import {
   downloadedObjectIds,
   expiredPriceSkus,
-  feedImageExtension,
+  feedImageType,
   isoDate,
   isUpcomingDate,
   openEndedDate,
@@ -842,10 +842,13 @@ export default class SupplierCatalogueImporter {
           await this.storage.discard(fresh)
           return null
         }
-        const type = download.mimeType.split(';')[0].trim()
-        const extension = feedImageExtension(download.mimeType)
-        if (!extension) continue
-        const object = await this.storage.storeContent(download.content, extension, type)
+        const type = feedImageType(download.mimeType, download.content)
+        if (!type) continue
+        const object = await this.storage.storeContent(
+          download.content,
+          type.extension,
+          type.mimeType
+        )
         fresh.push(object.id)
         resolved.push({
           url: this.storage.urlFor(object),

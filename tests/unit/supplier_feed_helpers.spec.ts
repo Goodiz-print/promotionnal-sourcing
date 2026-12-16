@@ -8,7 +8,7 @@ import {
   downloadedObjectIds,
   earliestDate,
   expiredPriceSkus,
-  feedImageExtension,
+  feedImageType,
   groupBy,
   httpUrl,
   indexBy,
@@ -184,14 +184,41 @@ test.group('Flux fournisseurs — utilitaires communs', () => {
     assert.deepEqual(ids, [1, 2, 3])
   })
 
-  test('feedImageExtension : extension par type MIME, paramètres et casse ignorés', ({
-    assert,
-  }) => {
-    assert.equal(feedImageExtension('image/jpeg'), 'jpg')
-    assert.equal(feedImageExtension('IMAGE/PNG; charset=binary'), 'png')
-    assert.equal(feedImageExtension('image/webp'), 'webp')
-    assert.isNull(feedImageExtension('text/html'))
-    assert.isNull(feedImageExtension('image/svg+xml'))
+  test('feedImageType : type annoncé accepté, paramètres et casse ignorés', ({ assert }) => {
+    const any = Buffer.from('contenu')
+    assert.deepEqual(feedImageType('image/jpeg', any), { mimeType: 'image/jpeg', extension: 'jpg' })
+    assert.deepEqual(feedImageType('IMAGE/PNG; charset=binary', any), {
+      mimeType: 'image/png',
+      extension: 'png',
+    })
+    assert.deepEqual(feedImageType('image/webp', any), {
+      mimeType: 'image/webp',
+      extension: 'webp',
+    })
+  })
+
+  test('feedImageType : type générique, format reconnu au contenu', ({ assert }) => {
+    const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00])
+    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00])
+    const gif = Buffer.from('GIF89a…')
+    const webp = Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(4), Buffer.from('WEBPVP8 ')])
+    const octet = 'application/octet-stream'
+    assert.deepEqual(feedImageType(octet, jpeg), { mimeType: 'image/jpeg', extension: 'jpg' })
+    assert.deepEqual(feedImageType(octet, png), { mimeType: 'image/png', extension: 'png' })
+    assert.deepEqual(feedImageType('', gif), { mimeType: 'image/gif', extension: 'gif' })
+    assert.deepEqual(feedImageType('binary/octet-stream', webp), {
+      mimeType: 'image/webp',
+      extension: 'webp',
+    })
+  })
+
+  test('feedImageType : ni type accepté ni format reconnu → null', ({ assert }) => {
+    const octet = 'application/octet-stream'
+    assert.isNull(feedImageType('text/html', Buffer.from('<html></html>')))
+    assert.isNull(feedImageType('image/svg+xml', Buffer.from('<svg/>')))
+    assert.isNull(feedImageType(octet, Buffer.from('%PDF-1.7')))
+    assert.isNull(feedImageType(octet, Buffer.from('RIFF0000WAVE')))
+    assert.isNull(feedImageType(octet, Buffer.alloc(0)))
   })
 
   test('exceedsMaxBytes : taille inconnue ou plafond absent ne dépassent jamais', ({ assert }) => {

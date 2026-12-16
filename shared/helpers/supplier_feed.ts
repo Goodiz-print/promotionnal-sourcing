@@ -3,6 +3,9 @@
  */
 import { FEED_IMAGE_EXTENSIONS, SUPPLIER_FEED_KEYS } from '#shared/types/supplier_feed'
 import type {
+  FeedImageSignature,
+  FeedImageSignaturePart,
+  FeedImageType,
   NormalizedMarkingPositionExtras,
   NormalizedPackaging,
   NormalizedPackagingExtras,
@@ -561,13 +564,44 @@ export function normalizeCountry(value: unknown): string | null {
   return /^[A-Z]{2}$/.test(upper) ? upper : null
 }
 
+/** Signatures binaires (octets attendus à une position) des images de flux acceptées. */
+const FEED_IMAGE_SIGNATURES: FeedImageSignature[] = [
+  { mimeType: 'image/jpeg', parts: [{ offset: 0, bytes: [0xff, 0xd8, 0xff] }] },
+  {
+    mimeType: 'image/png',
+    parts: [{ offset: 0, bytes: [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a] }],
+  },
+  { mimeType: 'image/gif', parts: [{ offset: 0, bytes: [0x47, 0x49, 0x46, 0x38] }] },
+  {
+    mimeType: 'image/webp',
+    parts: [
+      { offset: 0, bytes: [0x52, 0x49, 0x46, 0x46] },
+      { offset: 8, bytes: [0x57, 0x45, 0x42, 0x50] },
+    ],
+  },
+]
+
 /**
- * Extension d'une image de flux d'après son type MIME (paramètres ignorés) ;
- * `null` si ce n'est pas une image acceptée.
+ * Type MIME d'une image acceptée reconnu à ses premiers octets (JPEG, PNG, GIF,
+ * WebP) ; `null` sinon.
  */
-export function feedImageExtension(mimeType: string): string | null {
-  const type = mimeType.split(';')[0].trim().toLowerCase()
-  return FEED_IMAGE_EXTENSIONS[type] ?? null
+export function sniffFeedImageMimeType(content: Uint8Array): string | null {
+  const matches = (part: FeedImageSignaturePart) =>
+    part.bytes.every((byte, index) => content[part.offset + index] === byte)
+  const signature = FEED_IMAGE_SIGNATURES.find((candidate) => candidate.parts.every(matches))
+  return signature?.mimeType ?? null
+}
+
+/**
+ * Type d'une image téléchargée : le type annoncé s'il est accepté, sinon celui
+ * reconnu au contenu (certains fournisseurs, dont Midocean, servent leurs photos
+ * en `application/octet-stream`) ; `null` si ce n'est pas une image acceptée.
+ */
+export function feedImageType(declaredMimeType: string, content: Uint8Array): FeedImageType | null {
+  const declared = declaredMimeType.split(';')[0].trim().toLowerCase()
+  const mimeType = FEED_IMAGE_EXTENSIONS[declared] ? declared : sniffFeedImageMimeType(content)
+  if (mimeType === null) return null
+  return { mimeType, extension: FEED_IMAGE_EXTENSIONS[mimeType] }
 }
 
 /**
