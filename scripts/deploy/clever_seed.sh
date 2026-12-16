@@ -13,7 +13,11 @@
 #
 # Usage :
 #   clever_seed.sh --app <app_id_web> --image <ref> \
-#     [--catalogue full|limit:<n>|none] [--skip-demo] [--dry-run]
+#     [--catalogue full|limit:<n>|none] [--supplier all|<clé>] [--skip-demo] [--dry-run]
+#
+# --supplier : n'importe qu'un fournisseur (pfconcept, passot, inspirion, makito,
+# midocean), « all » par défaut. Un catalogue complet peut dépasser à lui seul le
+# timeout du workflow : le lancer seul évite de bloquer les suivants.
 #
 # Refusé si l'APP_URL de l'application ne contient pas « staging ». Un import en
 # échec (un fournisseur injoignable) n'empêche pas les étapes suivantes ; le
@@ -25,6 +29,7 @@ set -euo pipefail
 app=''
 image=''
 catalogue='full'
+supplier='all'
 skip_demo=false
 dry_run=()
 
@@ -33,9 +38,10 @@ while [ $# -gt 0 ]; do
     --app) app="$2"; shift 2 ;;
     --image) image="$2"; shift 2 ;;
     --catalogue) catalogue="$2"; shift 2 ;;
+    --supplier) supplier="$2"; shift 2 ;;
     --skip-demo) skip_demo=true; shift ;;
     --dry-run) dry_run=(--dry-run); shift ;;
-    -h | --help) sed -n '3,22p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h | --help) sed -n '3,26p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "Option inconnue : $1" >&2; exit 2 ;;
   esac
 done
@@ -45,8 +51,16 @@ if [ -z "$app" ] || [ -z "$image" ]; then
   exit 2
 fi
 
+case "$supplier" in
+  all | pfconcept | passot | inspirion | makito | midocean) ;;
+  *)
+    echo "--supplier : all, pfconcept, passot, inspirion, makito ou midocean (reçu « $supplier »)." >&2
+    exit 2
+    ;;
+esac
+
 case "$catalogue" in
-  full) import='node ace supplier:import all --full --force' ;;
+  full) import="node ace supplier:import $supplier --full --force" ;;
   none) import='' ;;
   limit:*)
     limit="${catalogue#limit:}"
@@ -54,7 +68,7 @@ case "$catalogue" in
       echo "--catalogue limit:<n> attend un entier positif (reçu « $limit »)." >&2
       exit 2
     fi
-    import="node ace supplier:import all --limit=$limit --force"
+    import="node ace supplier:import $supplier --limit=$limit --force"
     ;;
   *) echo "--catalogue : full, limit:<n> ou none (reçu « $catalogue »)." >&2; exit 2 ;;
 esac

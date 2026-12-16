@@ -354,12 +354,24 @@ Le staging sert aux tests utilisateurs. Sa base se peuple avec le workflow manue
 Le référentiel (rôles, catégories…) arrive déjà avec chaque déploiement ; ce workflow ajoute la démo, les catalogues et les comptes de test.
 
 1. `node ace db:seed --files=database/seeders/main_seeder` : référentiel, catalogue fictif, comptes de démo (sauf si l'input `demo` est décoché). Sans `--files`, `db:seed` exécuterait chaque seeder isolément, dans le désordre ;
-2. `node ace supplier:import all --full --force` : catalogues réels (input `catalogue` : `full`, `limit:200` ou `none`) ;
+2. `node ace supplier:import <fournisseur> --full --force` : catalogues réels (input `catalogue` : `full`, `limit:200` ou `none` ; input `supplier` : `all` par défaut, ou un seul connecteur parmi `pfconcept`, `passot`, `inspirion`, `makito`, `midocean`) ;
 3. `node ace db:seed --files=database/seeders/staging_account_seeder` : comptes de test ;
 4. `node ace product:refresh-visibility` : recalcul de la visibilité publique stockée des produits (#337), filet de sécurité avant la réindexation ;
 5. `node ace search:reindex` puis `node ace search:reindex-admin` (index de recherche du back-office, #340) : sans effet si `MEILISEARCH_HOST` est absent.
 
 Un import en échec n'arrête pas les étapes suivantes, mais le run finit en échec. Tout est relançable, sans doublon. Le script refuse une application dont l'`APP_URL` ne contient pas `staging`.
+
+Les fournisseurs s'importent l'un après l'autre et le job s'arrête au bout de 3 h. En `full`, le seul catalogue PF Concept peut dépasser ce délai, et les fournisseurs suivants ne sont alors jamais importés. Pour un catalogue complet, lancer un run par fournisseur (input `supplier`), en décochant `demo` après le premier.
+
+**Depuis un terminal**, sans passer par GitHub : le même script tourne en local avec Docker, `jq`, [clever-tools](https://www.clever-cloud.com/developers/doc/cli/) et un jeton Clever Cloud (`clever login`, ou `CLEVER_TOKEN` / `CLEVER_SECRET`) :
+
+```bash
+docker login ghcr.io   # image privée : jeton GitHub avec read:packages
+image="$(scripts/deploy/deployed_image.sh https://ps-staging.cleverapps.io/ goodiz-print/promotionnal-sourcing)"
+scripts/deploy/clever_seed.sh --app <app_id_web_staging> --image "$image" --supplier midocean --skip-demo
+```
+
+`--dry-run` affiche les commandes sans rien lancer. Le terminal doit rester ouvert jusqu'à la fin, et rien n'empêche un déploiement en parallèle, contrairement au workflow (groupe de concurrence `deploy-staging`).
 
 **Variables à définir sur l'application web du staging** (lues au lancement, jamais dans GitHub) :
 

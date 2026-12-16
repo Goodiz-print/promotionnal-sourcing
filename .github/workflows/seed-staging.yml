@@ -18,6 +18,18 @@ on:
           - full
           - limit:200
           - none
+      supplier:
+        description: Fournisseur à importer (un catalogue complet peut prendre plusieurs heures)
+        required: true
+        default: all
+        type: choice
+        options:
+          - all
+          - pfconcept
+          - passot
+          - inspirion
+          - makito
+          - midocean
       demo:
         description: Rejouer les seeders de démo (rôles, catalogue fictif, comptes de démo)
         required: true
@@ -47,6 +59,7 @@ jobs:
       APP_WEB: ${{ vars.CLEVER_APP_WEB }}
       APP_URL: ${{ vars.APP_URL }}
       CATALOGUE: ${{ inputs.catalogue }}
+      SUPPLIER: ${{ inputs.supplier }}
       DEMO: ${{ inputs.demo }}
     steps:
       - uses: actions/checkout@v7
@@ -72,7 +85,7 @@ jobs:
         env:
           IMAGE: ${{ steps.image.outputs.image }}
         run: |
-          options=(--catalogue "$CATALOGUE")
+          options=(--catalogue "$CATALOGUE" --supplier "$SUPPLIER")
           if [ "$DEMO" != 'true' ]; then
             options+=(--skip-demo)
           fi
