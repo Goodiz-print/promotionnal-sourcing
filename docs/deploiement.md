@@ -349,7 +349,7 @@ En développement, Lucid affiche déjà chaque requête (`debug: app.inDev`, `co
 
 ## Données du staging
 
-Le staging sert aux tests utilisateurs. Sa base se peuple avec le workflow manuel **Seed staging** (Actions → Seed staging → Run workflow, `.github/workflows/seed-staging.yml`). Le workflow vise toujours l'environnement GitHub `staging`, jamais la production. Il tourne dans l'image servie par le staging (version lue sur `GET /health`) et dans le même groupe de concurrence que ses déploiements. Il lance `scripts/deploy/clever_seed.sh`, qui enchaîne :
+Le staging sert aux tests utilisateurs. Sa base se peuple avec le workflow manuel **Seed staging** (Actions → Seed staging → Run workflow, `.github/workflows/seed-staging.yml`). Le workflow vise toujours l'environnement GitHub `staging`, jamais la production. Il tourne dans l'image servie par le staging (version lue sur `GET /health`) et dans le même groupe de concurrence que ses déploiements. Il lance `scripts/deploy/clever_seed.sh`, qui exécute dans un seul conteneur la commande `node ace staging:seed`. Celle-ci enchaîne :
 
 Le référentiel (rôles, catégories…) arrive déjà avec chaque déploiement ; ce workflow ajoute la démo, les catalogues et les comptes de test.
 
@@ -359,7 +359,7 @@ Le référentiel (rôles, catégories…) arrive déjà avec chaque déploiement
 4. `node ace product:refresh-visibility` : recalcul de la visibilité publique stockée des produits (#337), filet de sécurité avant la réindexation ;
 5. `node ace search:reindex` puis `node ace search:reindex-admin` (index de recherche du back-office, #340) : sans effet si `MEILISEARCH_HOST` est absent.
 
-Un import en échec n'arrête pas les étapes suivantes, mais le run finit en échec. Tout est relançable, sans doublon. Le script refuse une application dont l'`APP_URL` ne contient pas `staging`.
+Les options sont validées avant la première étape. Un import en échec n'arrête pas les étapes suivantes, mais le run finit en échec. Tout est relançable, sans doublon. Le script, comme la commande en production, refuse une application dont l'`APP_URL` ne contient pas `staging`.
 
 Les fournisseurs s'importent l'un après l'autre, PF Concept en dernier (son catalogue complet est le plus long), et le job s'arrête au bout de 6 h. Pour un catalogue complet, lancer un run par fournisseur (input `supplier`). Commandes, options et lancement depuis un terminal : [`seed-staging.md`](seed-staging.md).
 

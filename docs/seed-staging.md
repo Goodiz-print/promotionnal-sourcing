@@ -9,7 +9,7 @@ Il y a deux façons de lancer le seed :
 | Workflow **Seed staging** (GitHub) | Runner GitHub | 6 h             | Oui (groupe `deploy-staging`)        |
 | Scripts lancés depuis un terminal  | Ta machine    | Aucune          | Non : ne pas déployer pendant le run |
 
-Les deux lancent le même script, `scripts/deploy/clever_seed.sh`, dans l'image servie par le staging, avec les variables de l'application web Clever Cloud. Tout est relançable sans doublon.
+Les deux lancent le même script, `scripts/deploy/clever_seed.sh`, dans l'image servie par le staging, avec les variables de l'application web Clever Cloud. Ce script lance une seule commande, `node ace staging:seed` (§ 3), dans un seul conteneur. Tout est relançable sans doublon.
 
 > ⚠️ Staging uniquement. Les scripts refusent une application dont l'`APP_URL` ne contient pas `staging`. Ne jamais seeder la production ([`deploiement.md` § Données de la production](deploiement.md#données-de-la-production)).
 
@@ -116,15 +116,7 @@ image="$(scripts/deploy/deployed_image.sh https://ps-staging.cleverapps.io/ good
 | `--dry-run`                         | —      | Affiche les commandes sans rien lancer, sans lire les variables ni contacter Clever Cloud                   |
 | `-h`, `--help`                      | —      | Affiche l'aide                                                                                              |
 
-Commandes lancées, dans l'ordre :
-
-1. `node ace db:seed --files=database/seeders/main_seeder` (sauf avec `--skip-demo`) ;
-2. `node ace supplier:import <supplier> --full --force` ou `--limit=<n> --force` (sauf avec `--catalogue none`) ;
-3. `node ace db:seed --files=database/seeders/staging_account_seeder` ;
-4. `node ace product:refresh-visibility` ;
-5. `node ace search:reindex` puis `node ace search:reindex-admin`.
-
-Une commande en échec n'arrête pas les suivantes. Le script sort alors en code 1 et liste les commandes en échec.
+Le script traduit ses options en une seule commande, lancée dans l'image : `node ace staging:seed --catalogue=… --supplier=… [--except=…] [--skip-demo]`. C'est elle qui valide les options et enchaîne les étapes (§ 3). Avec `--dry-run`, le script affiche cette commande.
 
 Exemples, à essayer d'abord avec `--dry-run` :
 
@@ -186,34 +178,69 @@ Bilan d'un import sans écrire en base :
 scripts/deploy/clever_exec.sh --app <app_id_web_staging> --image "$image" --require-url staging -- 'node ace supplier:import midocean --full --dry-run --force'
 ```
 
-Après un import lancé hors de `clever_seed.sh`, rejoue toujours `staging_account_seeder`, `product:refresh-visibility` et la réindexation. Sinon, les fiches importées restent sans organisation : elles ne sont pas publiées et n'apparaissent pas dans la recherche.
+Pour voir les étapes sans rien lancer sur le staging : `'node ace staging:seed --except=pfconcept --dry-run'`.
 
-## 3. En local, sur une base de dev
+Après un import lancé hors de `staging:seed`, rejoue toujours `staging_account_seeder`, `product:refresh-visibility` et la réindexation. Sinon, les fiches importées restent sans organisation : elles ne sont pas publiées et n'apparaissent pas dans la recherche.
 
-Sans Clever Cloud ni Docker : la commande d'import tourne directement sur ta base locale (`.env`), avec les identifiants des flux qui y sont renseignés. Lance `node ace migration:run` avant.
+## 3. La commande `staging:seed`
+
+`node ace staging:seed` enchaîne tout le seed dans un seul process. C'est elle que lancent le workflow et `clever_seed.sh`, et elle tourne aussi en local, sur ta base de dev (`.env`, avec les identifiants des flux qui y sont renseignés ; lance `node ace migration:run` avant).
+
+| Option                              | Défaut | Effet                                                             |
+| ----------------------------------- | ------ | ----------------------------------------------------------------- |
+| `--catalogue=full\|limit:<n>\|none` | `full` | Catalogue entier, `<n>` produits par fournisseur, ou aucun import |
+| `--supplier=<clé>`                  | `all`  | `all`, `pfconcept`, `passot`, `inspirion`, `makito` ou `midocean` |
+| `--except=<clé>,<clé>…`             | —      | Avec `--supplier=all` : fournisseurs à ne pas importer            |
+| `--skip-demo`                       | —      | Ne rejoue pas `MainSeeder`                                        |
+| `--dry-run`                         | —      | Affiche les étapes sans rien lancer                               |
+
+Étapes, dans l'ordre :
+
+1. `db:seed --files=database/seeders/main_seeder` (sauf avec `--skip-demo`) ;
+2. `supplier:import <supplier> [--except=…] --full --force` ou `--limit=<n> --force` (sauf avec `--catalogue=none`) ;
+3. `db:seed --files=database/seeders/staging_account_seeder` ;
+4. `product:refresh-visibility` ;
+5. `search:reindex` puis `search:reindex-admin` (sans effet si `MEILISEARCH_HOST` est absent).
+
+Les options sont validées avant la première étape : une clé inconnue, une limite invalide ou `--except` avec un seul fournisseur arrêtent la commande en code 1, sans rien lancer. Les clés acceptent majuscules et espaces (`--except="PFConcept, makito"`). Une étape en échec n'arrête pas les suivantes ; la commande sort alors en code 1 et liste les étapes en échec. En production (`NODE_ENV=production`), elle refuse de tourner si l'`APP_URL` ne contient pas `staging`.
+
+Tous les fournisseurs sauf PF Concept, sans la démo :
 
 ```bash
-node ace supplier:import all --limit=50                          # les 5 fournisseurs, 50 produits chacun
-node ace supplier:import all --except=pfconcept                  # tous sauf PF Concept
-node ace supplier:import all --except=pfconcept,makito --full    # catalogues complets, sauf PF Concept et Makito
-node ace supplier:import midocean --full --dry-run               # bilan sans écrire en base
-node ace db:seed --files=database/seeders/staging_account_seeder # rattache les fiches à des comptes fournisseurs
-node ace product:refresh-visibility
-node ace search:reindex
+node ace staging:seed --except=pfconcept --skip-demo
 ```
 
-`--except` accepte les clés en majuscules ou avec des espaces (`--except="PFConcept, makito"`). Une clé inconnue, ou `--except` avec un seul fournisseur, arrête la commande en code 1 avant tout import. Toutes les options sont dans [`supplier-feeds.md`](supplier-feeds.md).
+50 produits de chaque fournisseur, démo comprise :
+
+```bash
+node ace staging:seed --catalogue=limit:50
+```
+
+Voir les étapes sans rien lancer :
+
+```bash
+node ace staging:seed --supplier=midocean --dry-run
+```
+
+Pour une étape seule, avec des options que `staging:seed` ne transmet pas (`--refresh`, `--skip-images`, `--locale`…), lance la commande directement :
+
+```bash
+node ace supplier:import all --except=pfconcept,makito --full    # catalogues complets, sauf PF Concept et Makito
+node ace supplier:import midocean --full --dry-run               # bilan sans écrire en base
+```
+
+Toutes les options de l'import sont dans [`supplier-feeds.md`](supplier-feeds.md).
 
 ## Correspondance des options
 
-| Besoin                     | Workflow (`gh workflow run`)  | `clever_seed.sh`             | `node ace supplier:import`      |
-| -------------------------- | ----------------------------- | ---------------------------- | ------------------------------- |
-| Un seul fournisseur        | `-f supplier=midocean`        | `--supplier midocean`        | `midocean`                      |
-| Tous sauf certains         | `-f exclude=pfconcept,makito` | `--exclude pfconcept,makito` | `all --except=pfconcept,makito` |
-| Catalogue complet          | `-f catalogue=full`           | `--catalogue full`           | `--full`                        |
-| N produits par fournisseur | `-f catalogue=limit:50`       | `--catalogue limit:50`       | `--limit=50`                    |
-| Pas d'import               | `-f catalogue=none`           | `--catalogue none`           | —                               |
-| Sans rejouer la démo       | `-f demo=false`               | `--skip-demo`                | —                               |
+| Besoin                     | Workflow (`gh workflow run`)  | `clever_seed.sh`             | `node ace staging:seed`     |
+| -------------------------- | ----------------------------- | ---------------------------- | --------------------------- |
+| Un seul fournisseur        | `-f supplier=midocean`        | `--supplier midocean`        | `--supplier=midocean`       |
+| Tous sauf certains         | `-f exclude=pfconcept,makito` | `--exclude pfconcept,makito` | `--except=pfconcept,makito` |
+| Catalogue complet          | `-f catalogue=full`           | `--catalogue full`           | `--catalogue=full`          |
+| N produits par fournisseur | `-f catalogue=limit:50`       | `--catalogue limit:50`       | `--catalogue=limit:50`      |
+| Pas d'import               | `-f catalogue=none`           | `--catalogue none`           | `--catalogue=none`          |
+| Sans rejouer la démo       | `-f demo=false`               | `--skip-demo`                | `--skip-demo`               |
 
 ## Dépannage
 
