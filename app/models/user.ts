@@ -11,7 +11,16 @@ import Passkey from '#models/passkey'
 import type { Civility } from '#shared/types/agency'
 import type { PlatformRole } from '#shared/types/user'
 
-export default class User extends compose(UserSchema, withAuthFinder(hash)) {
+/*
+ * Hasher résolu à l'appel, pas à l'évaluation du module : une commande ace de
+ * l'application charge tout `commands/` avant le boot, donc ce modèle peut être
+ * évalué alors que `hash` vaut encore `undefined` (« reading 'use' » au seed des
+ * comptes lancé par `staging:seed`). La liaison ESM est relue à chaque appel.
+ */
+export default class User extends compose(
+  UserSchema,
+  withAuthFinder(() => hash.use())
+) {
   declare platformRole: PlatformRole
   declare civility: Civility | null
 
