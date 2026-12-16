@@ -18,6 +18,23 @@ on:
           - full
           - limit:200
           - none
+      supplier:
+        description: Fournisseur à importer (un catalogue complet peut prendre plusieurs heures)
+        required: true
+        default: all
+        type: choice
+        options:
+          - all
+          - pfconcept
+          - passot
+          - inspirion
+          - makito
+          - midocean
+      exclude:
+        description: 'Avec supplier=all : fournisseurs à ne pas importer, séparés par des virgules (ex. pfconcept,makito)'
+        required: false
+        default: ''
+        type: string
       demo:
         description: Rejouer les seeders de démo (rôles, catalogue fictif, comptes de démo)
         required: true
@@ -28,8 +45,11 @@ jobs:
   seed:
     name: seed (staging)
     runs-on: ubuntu-latest
-    # Flux PF Concept ~200 Mo, API Makito jusqu'à 2 min par appel, puis réindexation.
-    timeout-minutes: 180
+    # Flux PF Concept ~200 Mo, API Makito jusqu'à 2 min par appel, copie des
+    # images et PDF dans Cellar, puis réindexation. Le catalogue complet PF Concept
+    # a dépassé seul 3 h : 6 h est le maximum d'un runner hébergé par GitHub. Au-delà,
+    # un run par fournisseur (input `supplier`), voir docs/seed-staging.md.
+    timeout-minutes: 360
     environment:
       name: staging
       url: ${{ vars.APP_URL }}
@@ -47,6 +67,8 @@ jobs:
       APP_WEB: ${{ vars.CLEVER_APP_WEB }}
       APP_URL: ${{ vars.APP_URL }}
       CATALOGUE: ${{ inputs.catalogue }}
+      SUPPLIER: ${{ inputs.supplier }}
+      EXCLUDE: ${{ inputs.exclude }}
       DEMO: ${{ inputs.demo }}
     steps:
       - uses: actions/checkout@v7
@@ -72,7 +94,10 @@ jobs:
         env:
           IMAGE: ${{ steps.image.outputs.image }}
         run: |
-          options=(--catalogue "$CATALOGUE")
+          options=(--catalogue "$CATALOGUE" --supplier "$SUPPLIER")
+          if [ -n "$EXCLUDE" ]; then
+            options+=(--exclude "$EXCLUDE")
+          fi
           if [ "$DEMO" != 'true' ]; then
             options+=(--skip-demo)
           fi

@@ -354,12 +354,14 @@ Le staging sert aux tests utilisateurs. Sa base se peuple avec le workflow manue
 Le référentiel (rôles, catégories…) arrive déjà avec chaque déploiement ; ce workflow ajoute la démo, les catalogues et les comptes de test.
 
 1. `node ace db:seed --files=database/seeders/main_seeder` : référentiel, catalogue fictif, comptes de démo (sauf si l'input `demo` est décoché). Sans `--files`, `db:seed` exécuterait chaque seeder isolément, dans le désordre ;
-2. `node ace supplier:import all --full --force` : catalogues réels (input `catalogue` : `full`, `limit:200` ou `none`) ;
+2. `node ace supplier:import <fournisseur> --full --force` : catalogues réels (input `catalogue` : `full`, `limit:200` ou `none` ; input `supplier` : `all` par défaut, ou un seul connecteur parmi `pfconcept`, `passot`, `inspirion`, `makito`, `midocean`) ;
 3. `node ace db:seed --files=database/seeders/staging_account_seeder` : comptes de test ;
 4. `node ace product:refresh-visibility` : recalcul de la visibilité publique stockée des produits (#337), filet de sécurité avant la réindexation ;
 5. `node ace search:reindex` puis `node ace search:reindex-admin` (index de recherche du back-office, #340) : sans effet si `MEILISEARCH_HOST` est absent.
 
 Un import en échec n'arrête pas les étapes suivantes, mais le run finit en échec. Tout est relançable, sans doublon. Le script refuse une application dont l'`APP_URL` ne contient pas `staging`.
+
+Les fournisseurs s'importent l'un après l'autre, PF Concept en dernier (son catalogue complet est le plus long), et le job s'arrête au bout de 6 h. Pour un catalogue complet, lancer un run par fournisseur (input `supplier`). Commandes, options et lancement depuis un terminal : [`seed-staging.md`](seed-staging.md).
 
 **Variables à définir sur l'application web du staging** (lues au lancement, jamais dans GitHub) :
 

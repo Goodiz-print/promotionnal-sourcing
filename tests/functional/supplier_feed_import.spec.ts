@@ -1074,11 +1074,13 @@ test.group('Import de catalogue fournisseur', (group) => {
     assert.isNotNull(await Product.findBy('externalId', 'EXT-FINE'))
   })
 
-  test('le registre résout les connecteurs et refuse une clé inconnue', async ({ assert }) => {
+  test('le registre résout les connecteurs, PF Concept en dernier, et refuse une clé inconnue', async ({
+    assert,
+  }) => {
     const registry = await app.container.make(SupplierConnectorRegistry)
     assert.deepEqual(
       registry.all().map((connector) => connector.key),
-      ['pfconcept', 'passot', 'inspirion', 'makito', 'midocean']
+      ['passot', 'inspirion', 'makito', 'midocean', 'pfconcept']
     )
     assert.throws(() => registry.get('acme'), UnknownSupplierConnectorException)
   })

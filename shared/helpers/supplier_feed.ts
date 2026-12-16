@@ -1,7 +1,7 @@
 /**
  * Utilitaires purs des connecteurs fournisseurs (parsing de valeurs hétérogènes).
  */
-import { FEED_IMAGE_EXTENSIONS } from '#shared/types/supplier_feed'
+import { FEED_IMAGE_EXTENSIONS, SUPPLIER_FEED_KEYS } from '#shared/types/supplier_feed'
 import type {
   NormalizedMarkingPositionExtras,
   NormalizedPackaging,
@@ -12,6 +12,8 @@ import type {
   NormalizedVariant,
   NormalizedVariantExtras,
   SupplierPackagingColumns,
+  SupplierFeedKey,
+  SupplierFeedKeyList,
   SupplierProductDownloads,
   VariantFeedField,
 } from '#shared/types/supplier_feed'
@@ -579,4 +581,25 @@ export function downloadedObjectIds(downloads: SupplierProductDownloads): number
     ...(downloads.markingImages?.freshStorageObjectIds ?? []),
     ...(downloads.documents?.freshStorageObjectIds ?? []),
   ]
+}
+
+/**
+ * Liste de connecteurs saisie en ligne de commande (`passot,makito`) : clés
+ * reconnues sans doublon, casse et espaces ignorés, et valeurs inconnues à part.
+ */
+export function parseSupplierKeyList(value: string): SupplierFeedKeyList {
+  const entries = [
+    ...new Set(
+      value
+        .split(',')
+        .map((entry) => entry.trim().toLowerCase())
+        .filter((entry) => entry !== '')
+    ),
+  ]
+  const isKey = (entry: string): entry is SupplierFeedKey =>
+    (SUPPLIER_FEED_KEYS as readonly string[]).includes(entry)
+  return {
+    keys: entries.filter(isKey),
+    unknown: entries.filter((entry) => !isKey(entry)),
+  }
 }

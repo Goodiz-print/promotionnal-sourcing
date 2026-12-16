@@ -32,6 +32,7 @@ import {
   variantFeedFields,
   volumeToMl,
   weightToGrams,
+  parseSupplierKeyList,
 } from '#shared/helpers/supplier_feed'
 
 test.group('Flux fournisseurs — utilitaires communs', () => {
@@ -492,5 +493,26 @@ test.group('Flux fournisseurs — paliers et stock', () => {
         outerCartonGrossWeightG: null,
       })
     )
+  })
+})
+
+test.group('parseSupplierKeyList', () => {
+  test('clés reconnues sans doublon, casse et espaces ignorés', ({ assert }) => {
+    assert.deepEqual(parseSupplierKeyList(' PFConcept, makito ,pfconcept'), {
+      keys: ['pfconcept', 'makito'],
+      unknown: [],
+    })
+  })
+
+  test('valeurs inconnues mises à part', ({ assert }) => {
+    assert.deepEqual(parseSupplierKeyList('passot,acme,all'), {
+      keys: ['passot'],
+      unknown: ['acme', 'all'],
+    })
+  })
+
+  test('chaîne vide ou virgules seules : aucune clé', ({ assert }) => {
+    assert.deepEqual(parseSupplierKeyList(''), { keys: [], unknown: [] })
+    assert.deepEqual(parseSupplierKeyList(' , ,'), { keys: [], unknown: [] })
   })
 })
