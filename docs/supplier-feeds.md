@@ -11,6 +11,8 @@ node ace supplier:import pfconcept --limit=20 --dry-run   # récupère et normal
 node ace supplier:import pfconcept --limit=200            # import (200 produits par défaut)
 node ace supplier:import passot --locale=en
 node ace supplier:import all                              # les connecteurs configurés, les autres sont ignorés
+node ace supplier:import all --except=pfconcept          # tous sauf PF Concept
+node ace supplier:import all --except=pfconcept,makito --limit=50 --dry-run
 node ace supplier:import makito --full --dry-run          # catalogue entier, sans écriture
 node ace supplier:import midocean --limit=20 --dry-run
 pnpm db:populate                                          # = supplier:import all --full

@@ -54,7 +54,13 @@ Comptes de test et réindexation seulement, sans import :
 gh workflow run seed-staging.yml -f catalogue=none -f demo=false
 ```
 
-Depuis une autre branche que la branche par défaut, ajoute `--ref <branche>`. Pour suivre le run :
+Depuis une autre branche que la branche par défaut, ajoute `--ref <branche>`. GitHub lit les inputs dans le fichier du workflow de cette branche : tant qu'une branche qui ajoute un input n'est pas mergée, lance-la avec `--ref`, sinon `gh` répond `Unexpected inputs provided`. Par exemple :
+
+```bash
+gh workflow run seed-staging.yml --ref claude/peaceful-cannon-9o06pp -f supplier=all -f exclude=pfconcept -f catalogue=full -f demo=false
+```
+
+Pour suivre le run :
 
 ```bash
 gh run watch
@@ -182,6 +188,33 @@ scripts/deploy/clever_exec.sh --app <app_id_web_staging> --image "$image" --requ
 
 Après un import lancé hors de `clever_seed.sh`, rejoue toujours `staging_account_seeder`, `product:refresh-visibility` et la réindexation. Sinon, les fiches importées restent sans organisation : elles ne sont pas publiées et n'apparaissent pas dans la recherche.
 
+## 3. En local, sur une base de dev
+
+Sans Clever Cloud ni Docker : la commande d'import tourne directement sur ta base locale (`.env`), avec les identifiants des flux qui y sont renseignés. Lance `node ace migration:run` avant.
+
+```bash
+node ace supplier:import all --limit=50                          # les 5 fournisseurs, 50 produits chacun
+node ace supplier:import all --except=pfconcept                  # tous sauf PF Concept
+node ace supplier:import all --except=pfconcept,makito --full    # catalogues complets, sauf PF Concept et Makito
+node ace supplier:import midocean --full --dry-run               # bilan sans écrire en base
+node ace db:seed --files=database/seeders/staging_account_seeder # rattache les fiches à des comptes fournisseurs
+node ace product:refresh-visibility
+node ace search:reindex
+```
+
+`--except` accepte les clés en majuscules ou avec des espaces (`--except="PFConcept, makito"`). Une clé inconnue, ou `--except` avec un seul fournisseur, arrête la commande en code 1 avant tout import. Toutes les options sont dans [`supplier-feeds.md`](supplier-feeds.md).
+
+## Correspondance des options
+
+| Besoin                     | Workflow (`gh workflow run`)  | `clever_seed.sh`             | `node ace supplier:import`      |
+| -------------------------- | ----------------------------- | ---------------------------- | ------------------------------- |
+| Un seul fournisseur        | `-f supplier=midocean`        | `--supplier midocean`        | `midocean`                      |
+| Tous sauf certains         | `-f exclude=pfconcept,makito` | `--exclude pfconcept,makito` | `all --except=pfconcept,makito` |
+| Catalogue complet          | `-f catalogue=full`           | `--catalogue full`           | `--full`                        |
+| N produits par fournisseur | `-f catalogue=limit:50`       | `--catalogue limit:50`       | `--limit=50`                    |
+| Pas d'import               | `-f catalogue=none`           | `--catalogue none`           | —                               |
+| Sans rejouer la démo       | `-f demo=false`               | `--skip-demo`                | —                               |
+
 ## Dépannage
 
 | Symptôme                                                 | Cause probable et solution                                                                                       |
@@ -192,3 +225,4 @@ Après un import lancé hors de `clever_seed.sh`, rejoue toujours `staging_accou
 | `DB_HOST absent des variables`                           | Mauvais `--app`, ou application pas encore provisionnée                                                          |
 | `n'annonce aucune version`                               | `deployed_image.sh` : staging pas déployé ou URL erronée                                                         |
 | `Unable to find image` puis `denied`                     | `docker login ghcr.io` manquant, ou jeton sans `read:packages`                                                   |
+| `Unexpected inputs provided` (`gh workflow run`)         | Input absent du workflow de la branche visée : ajouter `--ref <branche>` (voir § 1)                              |
