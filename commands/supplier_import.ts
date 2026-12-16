@@ -12,6 +12,7 @@ import {
 import { SUPPLIER_FEED_LOCALES, type SupplierFeedLocale } from '#shared/types/supplier_feed'
 import type SupplierConnector from '#services/supplier_feed/supplier_connector'
 import type { SupplierImportSummary } from '#shared/types/supplier_feed'
+import { parseSupplierKeyList } from '#shared/helpers/supplier_feed'
 
 /** Erreurs attendues d'un connecteur : affichées proprement, sans pile. */
 const EXPECTED_ERRORS = [
@@ -23,7 +24,8 @@ const EXPECTED_ERRORS = [
 /**
  * Importe le catalogue réel d'un fournisseur (ou de tous) dans la base courante,
  * pour peupler dev / staging : `node ace supplier:import pfconcept --limit=20`,
- * ou tout d'un coup : `node ace supplier:import all --full` (`pnpm db:populate`).
+ * ou tout d'un coup : `node ace supplier:import all --full` (`pnpm db:populate`),
+ * éventuellement sans certains : `node ace supplier:import all --except=pfconcept,makito`.
  *
  * Les identifiants viennent de `.env` (voir `docs/supplier-feeds.md`). Les prix
  * importés sont les prix nets du compte : **jamais en production** sans
@@ -42,6 +44,11 @@ export default class SupplierImport extends BaseCommand {
     description: 'Connecteur : pfconcept, passot, inspirion, makito, midocean ou all',
   })
   declare connector: string
+
+  @flags.string({
+    description: 'Avec all : connecteurs à ne pas importer, séparés par des virgules',
+  })
+  declare except?: string
 
   @flags.number({ description: 'Nombre maximal de produits par fournisseur', default: 200 })
   declare limit: number
@@ -99,12 +106,8 @@ export default class SupplierImport extends BaseCommand {
       return
     }
 
-    let connectors: SupplierConnector[]
-    try {
-      connectors = this.connector === 'all' ? registry.all() : [registry.get(this.connector)]
-    } catch (error) {
-      if (!(error instanceof UnknownSupplierConnectorException)) throw error
-      this.logger.error(error.message)
+    const connectors = this.resolveConnectors(registry)
+    if (!connectors) {
       this.exitCode = 1
       return
     }
@@ -135,6 +138,39 @@ export default class SupplierImport extends BaseCommand {
         this.logger.error(`${connector.key} : ${(error as Error).message}`)
         this.exitCode = 1
       }
+    }
+  }
+
+  /**
+   * Connecteurs à importer, dans l'ordre du registre, moins ceux de `--except` ;
+   * `null` (erreur déjà affichée) si la clé ou la liste d'exclusion est invalide.
+   * Méthode de la commande : elle journalise via son logger.
+   */
+  private resolveConnectors(registry: SupplierConnectorRegistry): SupplierConnector[] | null {
+    if (this.connector !== 'all') return this.singleConnector(registry)
+    const excluded = parseSupplierKeyList(this.except ?? '')
+    if (excluded.unknown.length > 0) {
+      this.logger.error(`--except : connecteur(s) inconnu(s) : ${excluded.unknown.join(', ')}`)
+      return null
+    }
+    if (excluded.keys.length > 0) {
+      this.logger.info(`Ignoré(s) à la demande : ${excluded.keys.join(', ')}`)
+    }
+    return registry.all().filter((connector) => !excluded.keys.includes(connector.key))
+  }
+
+  /** Le connecteur nommé ; `--except` n'a de sens qu'avec `all`. */
+  private singleConnector(registry: SupplierConnectorRegistry): SupplierConnector[] | null {
+    if (this.except) {
+      this.logger.error('--except ne s’utilise qu’avec all')
+      return null
+    }
+    try {
+      return [registry.get(this.connector)]
+    } catch (error) {
+      if (!(error instanceof UnknownSupplierConnectorException)) throw error
+      this.logger.error(error.message)
+      return null
     }
   }
 

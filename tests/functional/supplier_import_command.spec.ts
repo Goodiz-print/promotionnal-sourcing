@@ -1,69 +1,83 @@
 import { test } from '@japa/runner'
 import ace from '@adonisjs/core/services/ace'
-import app from '@adonisjs/core/services/app'
 import SupplierImport from '../../commands/supplier_import.js'
-import Product from '#models/product'
-import SupplierConnectorRegistry from '#services/supplier_feed/supplier_connector_registry'
-import { useDatabase } from '#tests/utils/setup'
-import {
-  InMemorySupplierConnector,
-  normalizedProduct,
-  normalizedVariant,
-} from '#tests/utils/supplier_feed'
-import type { NormalizedProduct } from '#shared/types/supplier_feed'
+import { withSupplierCredentials } from '#tests/utils/supplier_feed'
 
 /**
- * Lance `supplier:import pfconcept` sur un connecteur en mémoire : le vrai
- * registre est conservé, seul le connecteur résolu est remplacé.
+ * Lance `supplier:import` sans aucun identifiant de flux : avec `all`, chaque
+ * connecteur retenu est signalé « non configuré » et rien n'est appelé ni écrit.
  */
-async function run(products: NormalizedProduct[], args: string[] = ['pfconcept', '--dry-run']) {
-  const registry = await app.container.make(SupplierConnectorRegistry)
-  const connector = new InMemorySupplierConnector(products)
-  registry.get = () => connector
-  app.container.swap(SupplierConnectorRegistry, () => registry)
-  try {
-    const command = await ace.create(SupplierImport, args)
-    await command.exec()
-    const output = command.logger
-      .getLogs()
-      .map((log) => log.message)
-      .join('\n')
-    return { command, output }
-  } finally {
-    app.container.restore(SupplierConnectorRegistry)
-  }
+async function run(args: string[]) {
+  const command = await ace.create(SupplierImport, args)
+  await command.exec()
+  const output = command.logger
+    .getLogs()
+    .map((log) => log.message)
+    .join('\n')
+  return { command, output }
 }
 
-/** Fiche dont les déclinaisons portent les tailles données. */
-function sizedProduct(sizes: string[]): NormalizedProduct {
-  return normalizedProduct({
-    externalId: 'EXT-CMD-SIZE',
-    variants: sizes.map((sizeLabel) =>
-      normalizedVariant({ sku: `EXT-CMD-${sizeLabel}`, sizeLabel })
-    ),
-  })
-}
-
-test.group('supplier:import — bilan', (group) => {
-  useDatabase(group, { seed: 'full' })
-
+test.group('supplier:import --except', (group) => {
   group.each.setup(() => {
     ace.ui.switchMode('raw')
-    return () => ace.ui.switchMode('normal')
+    const restore = withSupplierCredentials({
+      pfconceptFeedCode: null,
+      passotApiKey: null,
+      inspirionApiKey: null,
+      makitoEmail: null,
+      makitoPassword: null,
+      midoceanApiKey: null,
+    })
+    return () => {
+      restore()
+      ace.ui.switchMode('normal')
+    }
   })
 
-  test('dry-run : signale les tailles non reconnues, sans rien écrire', async ({ assert }) => {
-    const { command, output } = await run([sizedProduct(['M', '38', 'XL/XX'])])
+  test('all sans --except : tous les connecteurs, PF Concept en dernier', async ({ assert }) => {
+    const { command, output } = await run(['all', '--dry-run'])
 
     assert.equal(command.exitCode, 0)
-    assert.include(output, 'Tailles non reconnues : 38 | XL/XX')
-    assert.isNull(await Product.findBy('externalId', 'EXT-CMD-SIZE'))
+    const order = ['passot', 'inspirion', 'makito', 'midocean', 'pfconcept'].map((key) =>
+      output.indexOf(`${key} : non configuré`)
+    )
+    assert.notInclude(order, -1)
+    assert.deepEqual(
+      order,
+      [...order].sort((a, b) => a - b)
+    )
   })
 
-  test('toutes les tailles reconnues : aucun avertissement de taille', async ({ assert }) => {
-    const { command, output } = await run([sizedProduct(['S', 'M/L'])])
+  test('all --except : les connecteurs listés ne sont pas traités', async ({ assert }) => {
+    const { command, output } = await run(['all', '--except=PFConcept, makito', '--dry-run'])
 
     assert.equal(command.exitCode, 0)
-    assert.notInclude(output, 'Tailles non reconnues')
+    assert.include(output, 'Ignoré(s) à la demande : pfconcept, makito')
+    assert.include(output, 'passot : non configuré')
+    assert.include(output, 'midocean : non configuré')
+    assert.notInclude(output, 'pfconcept : non configuré')
+    assert.notInclude(output, 'makito : non configuré')
+  })
+
+  test('connecteur inconnu dans --except : refusé, rien de traité', async ({ assert }) => {
+    const { command, output } = await run(['all', '--except=makito,acme', '--dry-run'])
+
+    assert.equal(command.exitCode, 1)
+    assert.include(output, '--except : connecteur(s) inconnu(s) : acme')
+    assert.notInclude(output, 'non configuré')
+  })
+
+  test('--except avec un seul connecteur : refusé', async ({ assert }) => {
+    const { command, output } = await run(['midocean', '--except=makito', '--dry-run'])
+
+    assert.equal(command.exitCode, 1)
+    assert.include(output, '--except ne s’utilise qu’avec all')
+  })
+
+  test('connecteur inconnu : refusé', async ({ assert }) => {
+    const { command, output } = await run(['acme', '--dry-run'])
+
+    assert.equal(command.exitCode, 1)
+    assert.include(output, 'Connecteur inconnu « acme »')
   })
 })

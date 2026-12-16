@@ -20,8 +20,10 @@ export default class SupplierConnectorRegistry {
     makito: MakitoConnector,
     midocean: MidoceanConnector
   ) {
+    // Ordre de `supplier:import all` : PF Concept en dernier, son catalogue complet
+    // peut prendre plusieurs heures et ne doit pas priver les autres d'import.
     this.connectors = new Map<SupplierFeedKey, SupplierConnector>(
-      [pfconcept, passot, inspirion, makito, midocean].map((connector) => [
+      [passot, inspirion, makito, midocean, pfconcept].map((connector) => [
         connector.key,
         connector,
       ])
@@ -42,6 +44,7 @@ export default class SupplierConnectorRegistry {
     return connector
   }
 
+  /** Tous les connecteurs, dans l'ordre d'import de `supplier:import all`. */
   all(): SupplierConnector[] {
     return [...this.connectors.values()]
   }

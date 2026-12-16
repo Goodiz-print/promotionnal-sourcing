@@ -19,11 +19,12 @@ Les deux lancent le même script, `scripts/deploy/clever_seed.sh`, dans l'image 
 
 Actions → **Seed staging** → Run workflow. Choisis la branche (« Use workflow from »), puis remplis les inputs :
 
-| Input       | Valeurs                                                         | Défaut | Effet                                                                         |
-| ----------- | --------------------------------------------------------------- | ------ | ----------------------------------------------------------------------------- |
-| `catalogue` | `full`, `limit:200`, `none`                                     | `full` | Catalogue entier, 200 produits par fournisseur, ou aucun import               |
-| `supplier`  | `all`, `pfconcept`, `passot`, `inspirion`, `makito`, `midocean` | `all`  | Tous les fournisseurs l'un après l'autre, ou un seul                          |
-| `demo`      | coché / décoché                                                 | coché  | Rejoue `MainSeeder` (rôles, catalogue fictif, comptes de démo) avant l'import |
+| Input       | Valeurs                                                         | Défaut | Effet                                                                                 |
+| ----------- | --------------------------------------------------------------- | ------ | ------------------------------------------------------------------------------------- |
+| `catalogue` | `full`, `limit:200`, `none`                                     | `full` | Catalogue entier, 200 produits par fournisseur, ou aucun import                       |
+| `supplier`  | `all`, `pfconcept`, `passot`, `inspirion`, `makito`, `midocean` | `all`  | Tous les fournisseurs l'un après l'autre, ou un seul                                  |
+| `exclude`   | liste séparée par des virgules (ex. `pfconcept,makito`)         | vide   | Avec `supplier=all` : fournisseurs à ne pas importer. Refusé avec un seul fournisseur |
+| `demo`      | coché / décoché                                                 | coché  | Rejoue `MainSeeder` (rôles, catalogue fictif, comptes de démo) avant l'import         |
 
 ### Depuis un terminal, avec `gh`
 
@@ -39,6 +40,12 @@ Les 5 fournisseurs, limités à 200 produits chacun :
 
 ```bash
 gh workflow run seed-staging.yml -f supplier=all -f catalogue=limit:200 -f demo=true
+```
+
+Tous les fournisseurs sauf PF Concept et Makito :
+
+```bash
+gh workflow run seed-staging.yml -f supplier=all -f exclude=pfconcept,makito -f catalogue=full -f demo=false
 ```
 
 Comptes de test et réindexation seulement, sans import :
@@ -57,7 +64,7 @@ Les inputs omis prennent leur valeur par défaut.
 
 ### Catalogue complet : un run par fournisseur
 
-Les fournisseurs s'importent l'un après l'autre. Le catalogue complet de PF Concept a dépassé à lui seul 3 h le 15/12/2026 : les fournisseurs suivants n'ont jamais été importés. Pour tout importer en `full`, lance un run par fournisseur. Le premier run garde `demo` coché, les suivants le décochent :
+Avec `supplier=all`, les fournisseurs s'importent l'un après l'autre, dans cet ordre : `passot`, `inspirion`, `makito`, `midocean`, puis `pfconcept`. PF Concept passe en dernier : son catalogue complet a dépassé à lui seul 3 h le 15/12/2026, et MidOcean, alors importé après lui, n'a jamais été atteint. S'il dépasse encore le délai, seul PF Concept reste incomplet. Pour écarter un fournisseur d'un run, utilise `exclude`. Pour un import complet garanti, lance un run par fournisseur. Le premier run garde `demo` coché, les suivants le décochent :
 
 ```bash
 gh workflow run seed-staging.yml -f supplier=pfconcept -f catalogue=full -f demo=true
@@ -92,15 +99,16 @@ image="$(scripts/deploy/deployed_image.sh https://ps-staging.cleverapps.io/ good
 
 `clever_seed.sh --app <app_id_web> --image <ref> [options]` enchaîne les étapes du seed et vise toujours l'application web du staging.
 
-| Option                              | Défaut | Effet                                                                                     |
-| ----------------------------------- | ------ | ----------------------------------------------------------------------------------------- |
-| `--app <app_id>`                    | —      | Obligatoire. Application Clever Cloud dont on lit les variables (base, clés des flux…)    |
-| `--image <ref>`                     | —      | Obligatoire. Image Docker dans laquelle tournent les commandes                            |
-| `--catalogue full\|limit:<n>\|none` | `full` | Catalogue entier, `<n>` produits par fournisseur (entier positif), ou aucun import        |
-| `--supplier <clé>`                  | `all`  | `all`, `pfconcept`, `passot`, `inspirion`, `makito` ou `midocean`                         |
-| `--skip-demo`                       | —      | Ne rejoue pas `MainSeeder`                                                                |
-| `--dry-run`                         | —      | Affiche les commandes sans rien lancer, sans lire les variables ni contacter Clever Cloud |
-| `-h`, `--help`                      | —      | Affiche l'aide                                                                            |
+| Option                              | Défaut | Effet                                                                                                       |
+| ----------------------------------- | ------ | ----------------------------------------------------------------------------------------------------------- |
+| `--app <app_id>`                    | —      | Obligatoire. Application Clever Cloud dont on lit les variables (base, clés des flux…)                      |
+| `--image <ref>`                     | —      | Obligatoire. Image Docker dans laquelle tournent les commandes                                              |
+| `--catalogue full\|limit:<n>\|none` | `full` | Catalogue entier, `<n>` produits par fournisseur (entier positif), ou aucun import                          |
+| `--supplier <clé>`                  | `all`  | `all`, `pfconcept`, `passot`, `inspirion`, `makito` ou `midocean`                                           |
+| `--exclude <clé>,<clé>…`            | —      | Avec `--supplier all` : fournisseurs à ne pas importer. Refusé avec un seul fournisseur ou une clé inconnue |
+| `--skip-demo`                       | —      | Ne rejoue pas `MainSeeder`                                                                                  |
+| `--dry-run`                         | —      | Affiche les commandes sans rien lancer, sans lire les variables ni contacter Clever Cloud                   |
+| `-h`, `--help`                      | —      | Affiche l'aide                                                                                              |
 
 Commandes lancées, dans l'ordre :
 
@@ -124,6 +132,12 @@ Catalogue MidOcean complet, sans la démo :
 scripts/deploy/clever_seed.sh --app <app_id_web_staging> --image "$image" --supplier midocean --skip-demo
 ```
 
+Tous les catalogues complets sauf PF Concept et Makito :
+
+```bash
+scripts/deploy/clever_seed.sh --app <app_id_web_staging> --image "$image" --exclude pfconcept,makito --skip-demo
+```
+
 50 produits de chaque fournisseur, démo comprise :
 
 ```bash
@@ -140,7 +154,7 @@ Le terminal doit rester ouvert jusqu'à la fin. Pour un import de plusieurs heur
 
 ### Commande sur mesure : `clever_exec.sh`
 
-`clever_seed.sh` ne transmet pas toutes les options de `supplier:import` (`--refresh`, `--skip-images`, `--skip-documents`, `--locale`, `--allow-mass-deactivation`…). Pour une commande précise, `clever_exec.sh` lance n'importe quelle commande ace dans l'image, avec les variables de l'application :
+`clever_seed.sh` ne transmet pas toutes les options de `supplier:import` : `--supplier` et `--exclude` deviennent l'argument et `--except`, mais pas `--refresh`, `--skip-images`, `--skip-documents`, `--locale`, `--allow-mass-deactivation`…. Pour une commande précise, `clever_exec.sh` lance n'importe quelle commande ace dans l'image, avec les variables de l'application :
 
 ```
 clever_exec.sh --app <app_id> --image <ref> [--require-url <motif>] [--keep-going] [--dry-run] -- '<commande 1>' ['<commande 2>' …]

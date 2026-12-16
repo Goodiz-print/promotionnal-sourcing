@@ -361,7 +361,7 @@ Le référentiel (rôles, catégories…) arrive déjà avec chaque déploiement
 
 Un import en échec n'arrête pas les étapes suivantes, mais le run finit en échec. Tout est relançable, sans doublon. Le script refuse une application dont l'`APP_URL` ne contient pas `staging`.
 
-Les fournisseurs s'importent l'un après l'autre et le job s'arrête au bout de 6 h. Pour un catalogue complet, lancer un run par fournisseur (input `supplier`). Commandes, options et lancement depuis un terminal : [`seed-staging.md`](seed-staging.md).
+Les fournisseurs s'importent l'un après l'autre, PF Concept en dernier (son catalogue complet est le plus long), et le job s'arrête au bout de 6 h. Pour un catalogue complet, lancer un run par fournisseur (input `supplier`). Commandes, options et lancement depuis un terminal : [`seed-staging.md`](seed-staging.md).
 
 **Variables à définir sur l'application web du staging** (lues au lancement, jamais dans GitHub) :
 

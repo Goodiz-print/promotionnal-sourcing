@@ -16,6 +16,12 @@ export const SUPPLIER_FEED_KEYS = [
 
 export type SupplierFeedKey = (typeof SUPPLIER_FEED_KEYS)[number]
 
+/** Liste de connecteurs lue en ligne de commande : clés reconnues et valeurs inconnues. */
+export interface SupplierFeedKeyList {
+  keys: SupplierFeedKey[]
+  unknown: string[]
+}
+
 /** Langues demandables aux fournisseurs (intersection de ce qu'ils exposent). */
 export const SUPPLIER_FEED_LOCALES = ['fr', 'en', 'de', 'es'] as const
 

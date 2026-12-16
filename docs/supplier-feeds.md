@@ -18,19 +18,20 @@ pnpm db:populate                                          # = supplier:import al
 
 Sur le staging, l'import passe par le workflow **Seed staging**, qui rattache aussi les fiches importées à des comptes fournisseurs fictifs pour les publier ([`deploiement.md` § Données du staging](deploiement.md#données-du-staging)).
 
-`pnpm db:populate` peuple une base de dev / staging avec **tous les catalogues complets** des connecteurs configurés (lancer `node ace migration:run` avant). Un fournisseur en échec n'arrête pas les suivants ; la commande sort en code 1 s'il y a eu un échec. L'indexation Meilisearch suit par la queue (`ProductChanged`) ; si le worker ne tourne pas, rattraper avec `node ace search:reindex`.
+`pnpm db:populate` peuple une base de dev / staging avec **tous les catalogues complets** des connecteurs configurés (lancer `node ace migration:run` avant). Avec `all`, l'ordre est celui du registre (`SupplierConnectorRegistry`) : Passot, Inspirion, Makito, MidOcean, puis PF Concept, le plus long, en dernier. Un fournisseur en échec n'arrête pas les suivants ; la commande sort en code 1 s'il y a eu un échec. L'indexation Meilisearch suit par la queue (`ProductChanged`) ; si le worker ne tourne pas, rattraper avec `node ace search:reindex`.
 
-| Option                      | Effet                                                                                          |
-| --------------------------- | ---------------------------------------------------------------------------------------------- |
-| `--limit`                   | Nombre maximal de produits (modèles) par fournisseur, 200 par défaut                           |
-| `--full`                    | Catalogue entier (ignore `--limit`) ; les fiches absentes du flux sont désactivées             |
-| `--allow-mass-deactivation` | Désactive les fiches absentes du flux même au-delà du garde-fou (voir « Activation »)          |
-| `--refresh`                 | Retélécharge les flux au lieu de réutiliser le cache disque (voir « Cache des flux »)          |
-| `--locale`                  | Langue du flux : `fr` (défaut), `en`, `de`, `es`                                               |
-| `--dry-run`                 | Bilan (produits, catégories, techniques et tailles non reconnues) sans aucune écriture en base |
-| `--skip-images`             | Ne touche pas à la galerie ni aux photos des zones de marquage (sinon copiées dans Cellar)     |
-| `--skip-documents`          | Ne touche pas aux documents PDF ni aux gabarits (sinon copiés dans Cellar, « Documents PDF »)  |
-| `--force`                   | Autorise l'exécution avec `NODE_ENV=production` (refusée sinon)                                |
+| Option                      | Effet                                                                                                                                                   |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--except`                  | Avec `all` : connecteurs à ne pas importer, séparés par des virgules (`--except=pfconcept,makito`) ; refusé avec un seul connecteur ou une clé inconnue |
+| `--limit`                   | Nombre maximal de produits (modèles) par fournisseur, 200 par défaut                                                                                    |
+| `--full`                    | Catalogue entier (ignore `--limit`) ; les fiches absentes du flux sont désactivées                                                                      |
+| `--allow-mass-deactivation` | Désactive les fiches absentes du flux même au-delà du garde-fou (voir « Activation »)                                                                   |
+| `--refresh`                 | Retélécharge les flux au lieu de réutiliser le cache disque (voir « Cache des flux »)                                                                   |
+| `--locale`                  | Langue du flux : `fr` (défaut), `en`, `de`, `es`                                                                                                        |
+| `--dry-run`                 | Bilan (produits, catégories, techniques et tailles non reconnues) sans aucune écriture en base                                                          |
+| `--skip-images`             | Ne touche pas à la galerie ni aux photos des zones de marquage (sinon copiées dans Cellar)                                                              |
+| `--skip-documents`          | Ne touche pas aux documents PDF ni aux gabarits (sinon copiés dans Cellar, « Documents PDF »)                                                           |
+| `--force`                   | Autorise l'exécution avec `NODE_ENV=production` (refusée sinon)                                                                                         |
 
 Relançable sans risque : un second import met les fiches à jour, sans doublon.
 

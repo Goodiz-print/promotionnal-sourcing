@@ -13,11 +13,13 @@
 #
 # Usage :
 #   clever_seed.sh --app <app_id_web> --image <ref> \
-#     [--catalogue full|limit:<n>|none] [--supplier all|<clé>] [--skip-demo] [--dry-run]
+#     [--catalogue full|limit:<n>|none] [--supplier all|<clé>] [--exclude <clé>,<clé>…]
+#     [--skip-demo] [--dry-run]
 #
 # --supplier : n'importe qu'un fournisseur (pfconcept, passot, inspirion, makito,
 # midocean), « all » par défaut. Un catalogue complet peut dépasser à lui seul le
 # timeout du workflow : le lancer seul évite de bloquer les suivants.
+# --exclude : avec « all », fournisseurs à ne pas importer, séparés par des virgules.
 #
 # Refusé si l'APP_URL de l'application ne contient pas « staging ». Un import en
 # échec (un fournisseur injoignable) n'empêche pas les étapes suivantes ; le
@@ -30,6 +32,7 @@ app=''
 image=''
 catalogue='full'
 supplier='all'
+exclude=''
 skip_demo=false
 dry_run=()
 
@@ -39,9 +42,10 @@ while [ $# -gt 0 ]; do
     --image) image="$2"; shift 2 ;;
     --catalogue) catalogue="$2"; shift 2 ;;
     --supplier) supplier="$2"; shift 2 ;;
+    --exclude) exclude="$2"; shift 2 ;;
     --skip-demo) skip_demo=true; shift ;;
     --dry-run) dry_run=(--dry-run); shift ;;
-    -h | --help) sed -n '3,26p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h | --help) sed -n '3,28p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "Option inconnue : $1" >&2; exit 2 ;;
   esac
 done
@@ -58,6 +62,26 @@ case "$supplier" in
     exit 2
     ;;
 esac
+
+# Liste sans espaces (la commande est découpée sur les espaces), clés connues.
+exclude="${exclude// /}"
+if [ -n "$exclude" ]; then
+  if [ "$supplier" != 'all' ]; then
+    echo "--exclude ne s'utilise qu'avec --supplier all." >&2
+    exit 2
+  fi
+  IFS=',' read -r -a excluded <<< "$exclude"
+  for key in "${excluded[@]}"; do
+    case "$key" in
+      pfconcept | passot | inspirion | makito | midocean) ;;
+      *)
+        echo "--exclude : pfconcept, passot, inspirion, makito ou midocean, séparés par des virgules (reçu « $key »)." >&2
+        exit 2
+        ;;
+    esac
+  done
+  supplier="all --except=$exclude"
+fi
 
 case "$catalogue" in
   full) import="node ace supplier:import $supplier --full --force" ;;
