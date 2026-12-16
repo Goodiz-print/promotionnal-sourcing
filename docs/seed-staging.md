@@ -249,6 +249,9 @@ Toutes les options de l'import sont dans [`supplier-feeds.md`](supplier-feeds.md
 | Run annulé au bout de 6 h (`The operation was canceled`) | Import trop long : un run par fournisseur, ou lancement depuis un terminal                                       |
 | Un fournisseur n'est jamais importé                      | Un fournisseur précédent a épuisé le délai : chercher la dernière ligne `[ info ] <clé> : import…` dans les logs |
 | `[ error ] <clé> : HTTP 401` / `405`                     | Identifiants du flux absents ou invalides sur l'application web (`MIDOCEAN_API_KEY`…, voir `supplier-feeds.md`)  |
+| `[ error ] <clé> : MIDOCEAN_API_KEY manquant dans .env`  | Clé absente des variables de l'application web Clever (lues par `clever_exec.sh`) : l'y ajouter, puis relancer   |
+| `Command "staging:seed" is not defined`                  | Le staging sert une image antérieure à la commande : redéployer `main` (workflow Docker), puis relancer          |
+| `Cannot read properties of undefined (reading 'use')`    | Seed des comptes dans une image antérieure au correctif du hasher de `User` : redéployer `main`                  |
 | `DB_HOST absent des variables`                           | Mauvais `--app`, ou application pas encore provisionnée                                                          |
 | `n'annonce aucune version`                               | `deployed_image.sh` : staging pas déployé ou URL erronée                                                         |
 | `Unable to find image` puis `denied`                     | `docker login ghcr.io` manquant, ou jeton sans `read:packages`                                                   |
