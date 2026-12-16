@@ -6,4 +6,6 @@ Le workflow **Seed staging** prend un nouvel input `supplier` : `all` (par défa
 
 Pourquoi : les fournisseurs s'importent l'un après l'autre, et le catalogue complet de PF Concept dépassait seul le timeout de 3 h du job. MidOcean, importé en dernier, n'était jamais atteint. Un run par fournisseur lève ce blocage.
 
-La procédure pour lancer le seed depuis un terminal est documentée dans `docs/deploiement.md` § Données du staging.
+Le timeout du job passe de 3 h à 6 h, le maximum d'un runner hébergé par GitHub.
+
+Nouvelle page `docs/seed-staging.md` : lancement du workflow depuis l'interface ou avec `gh workflow run`, lancement des scripts depuis un terminal (`deployed_image.sh`, `clever_seed.sh`, `clever_exec.sh`), toutes les options, des exemples et un tableau de dépannage.

@@ -40,8 +40,11 @@ jobs:
   seed:
     name: seed (staging)
     runs-on: ubuntu-latest
-    # Flux PF Concept ~200 Mo, API Makito jusqu'à 2 min par appel, puis réindexation.
-    timeout-minutes: 180
+    # Flux PF Concept ~200 Mo, API Makito jusqu'à 2 min par appel, copie des
+    # images et PDF dans Cellar, puis réindexation. Le catalogue complet PF Concept
+    # a dépassé seul 3 h : 6 h est le maximum d'un runner hébergé par GitHub. Au-delà,
+    # un run par fournisseur (input `supplier`), voir docs/seed-staging.md.
+    timeout-minutes: 360
     environment:
       name: staging
       url: ${{ vars.APP_URL }}
