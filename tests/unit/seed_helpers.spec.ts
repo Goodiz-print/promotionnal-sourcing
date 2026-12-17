@@ -1,5 +1,10 @@
 import { test } from '@japa/runner'
-import { DEV_DEMO_PASSWORD, resolveDemoPassword } from '#shared/helpers/seed'
+import {
+  DEV_DEMO_PASSWORD,
+  demoAttributesInput,
+  demoScalarInput,
+  resolveDemoPassword,
+} from '#shared/helpers/seed'
 import {
   STAGING_SUPPLIER_ACCOUNTS,
   firstNameFromEmail,
@@ -68,5 +73,55 @@ test.group('Seed — comptes de test du staging', () => {
         orgName: 'Agence test 2',
       },
     ])
+  })
+})
+
+test.group('Seed — caractéristiques typées des fiches de démo', () => {
+  const catalog = {
+    attributes: [
+      { id: 1, slug: 'color' },
+      { id: 2, slug: 'bottle-capacity' },
+      { id: 3, slug: 'insulated' },
+      { id: 4, slug: 'bottle-cap' },
+    ],
+    values: [
+      { id: 10, slug: 'grey', attributeId: 1 },
+      { id: 40, slug: 'screw', attributeId: 4 },
+      // Même slug sous un autre attribut : jamais confondu.
+      { id: 41, slug: 'grey', attributeId: 4 },
+    ],
+  }
+
+  test('une valeur scalaire va dans le champ de son type', ({ assert }) => {
+    assert.deepEqual(demoScalarInput(2, 500), { attributeId: 2, valueNumber: 500 })
+    assert.deepEqual(demoScalarInput(3, false), { attributeId: 3, valueBoolean: false })
+    assert.deepEqual(demoScalarInput(5, 'Inox'), { attributeId: 5, valueString: 'Inox' })
+  })
+
+  test('listes et scalaires résolus par slug', ({ assert }) => {
+    const input = demoAttributesInput(
+      {
+        facets: { 'color': 'grey', 'bottle-cap': 'screw' },
+        scalars: { 'bottle-capacity': 500, 'insulated': true },
+      },
+      catalog
+    )
+
+    assert.deepEqual(input, {
+      valueIds: [10, 40],
+      scalars: [
+        { attributeId: 2, valueNumber: 500 },
+        { attributeId: 3, valueBoolean: true },
+      ],
+    })
+  })
+
+  test('attribut ou valeur inconnus du référentiel : ignorés', ({ assert }) => {
+    const input = demoAttributesInput(
+      { facets: { color: 'purple', unknown: 'grey' }, scalars: { 'cap-weight': 280 } },
+      catalog
+    )
+
+    assert.deepEqual(input, { valueIds: [], scalars: [] })
   })
 })
