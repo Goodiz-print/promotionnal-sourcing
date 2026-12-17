@@ -15,6 +15,8 @@ import Attribute from '#models/attribute'
 import Organization from '#models/organization'
 import Product from '#models/product'
 import ProductAttribute from '#models/product_attribute'
+import Supplier from '#models/supplier'
+import SupplierProfile from '#models/supplier_profile'
 import ModerationService from '#services/moderation_service'
 import OrganizationService from '#services/organization_service'
 import ProductIndexService from '#services/product_index_service'
@@ -245,6 +247,24 @@ test.group('Recherche — documents d’index', (group) => {
 
     await product.refresh()
     assert.equal(product.originZone, 'france')
+  })
+
+  test('l’indexation garde la zone de repli du fournisseur (fiche sans origine)', async ({
+    assert,
+  }) => {
+    const product = await Product.findByOrFail('slug', 'crayon-hb-bleu')
+    const supplier = await Supplier.findOrFail(product.supplierId)
+    await SupplierProfile.query()
+      .where('organizationId', supplier.organizationId!)
+      .update({ defaultOriginScope: 'outside_europe' })
+    await product.merge({ originCountry: null, madeInEurope: false, originZone: null }).save()
+
+    const index = await service()
+    await index.sync([product.id])
+
+    await product.refresh()
+    assert.equal(product.originZone, 'other')
+    assert.equal(fake.engine.upserted[0][0].originZone, 'other')
   })
 
   test('le texte vectorisé : noms, catégorie, facettes, début de description', async ({
