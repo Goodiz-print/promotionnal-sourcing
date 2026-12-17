@@ -138,6 +138,8 @@ export default class AdminProductService {
           break
         case 'missing_image':
         case 'missing_translation':
+        case 'missing_required_attribute':
+        case 'missing_origin':
           // Règle des alertes qualité (tableau de bord, notifications).
           query = query.whereRaw(productQualityFilterSql(quality, 'products.id'))
           break

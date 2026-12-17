@@ -5,6 +5,10 @@ import { ProductFactory } from '#database/factories/product_factory'
 import { ProductImageFactory } from '#database/factories/product_image_factory'
 import { ProductTranslationFactory } from '#database/factories/product_translation_factory'
 import { SupplierFactory } from '#database/factories/supplier_factory'
+import { AttributeFactory } from '#database/factories/attribute_factory'
+import { CategoryAttributeFactory } from '#database/factories/category_attribute_factory'
+import { CategoryFactory } from '#database/factories/category_factory'
+import AttributeTranslation from '#models/attribute_translation'
 import SupplierProductService from '#services/supplier_product_service'
 import { createMember, joinOrganization } from '#tests/utils/organizations'
 import { useDatabase } from '#tests/utils/setup'
@@ -16,9 +20,9 @@ interface ListItem {
   qualityIssues: string[]
 }
 
-/** Image + nom et description en fr et en : produit sans manque. */
+/** Image + nom et description en fr et en + origine : produit sans manque. */
 async function completeProduct(supplier: Supplier, slug: string) {
-  const product = await ProductFactory.merge({ supplierId: supplier.id, slug })
+  const product = await ProductFactory.merge({ supplierId: supplier.id, slug, originCountry: 'FR' })
     .with('category')
     .create()
   await ProductImageFactory.merge({ productId: product.id }).create()
@@ -34,7 +38,11 @@ async function catalogue() {
   const owner = await createMember(organization, 'owner')
   const supplier = await SupplierFactory.merge({ organizationId: organization.id }).create()
   const complete = await completeProduct(supplier, 'complet')
-  const noImage = await ProductFactory.merge({ supplierId: supplier.id, slug: 'sans-image' })
+  const noImage = await ProductFactory.merge({
+    supplierId: supplier.id,
+    slug: 'sans-image',
+    originCountry: 'PT',
+  })
     .with('category')
     .create()
   await ProductTranslationFactory.merge([
@@ -67,7 +75,7 @@ test.group('Produits fournisseur — alertes qualité', (group) => {
     const items: ListItem[] = response.inertiaProps.products
     const issues = Object.fromEntries(items.map((item) => [item.slug, item.qualityIssues]))
     assert.deepEqual(issues, {
-      'brouillon': ['missing_image', 'missing_translation'],
+      'brouillon': ['missing_image', 'missing_translation', 'missing_origin'],
       'complet': [],
       'sans-image': ['missing_image'],
     })
@@ -174,9 +182,78 @@ test.group('Produits fournisseur — alertes qualité', (group) => {
     assert.deepEqual(response.inertiaProps.product.quality, {
       issues: ['missing_image'],
       missingLocales: [],
+      missingAttributes: [],
     })
   })
+
+  test('caractéristique obligatoire manquante : badge en liste, nom sur le formulaire, filtre', async ({
+    client,
+    assert,
+  }) => {
+    const { owner, supplier } = await catalogue()
+    const incomplete = await withRequiredAttribute(supplier)
+
+    const listing = await client.get('/fr/supplier/products').withInertia().loginAs(owner)
+    const item = listing.inertiaProps.products.find(
+      (row: ListItem) => row.slug === 'sans-contenance'
+    )
+    assert.deepEqual(item.qualityIssues, ['missing_required_attribute'])
+
+    const filtered = await client
+      .get('/fr/supplier/products?quality=missing_required_attribute')
+      .withInertia()
+      .loginAs(owner)
+    filtered.assertStatus(200)
+    assert.deepEqual(slugs(filtered.inertiaProps.products), ['sans-contenance'])
+
+    const edit = await client
+      .get(`/fr/supplier/products/${incomplete.id}/edit`)
+      .withInertia()
+      .loginAs(owner)
+    edit.assertStatus(200)
+    assert.deepEqual(edit.inertiaProps.product.quality, {
+      issues: ['missing_required_attribute'],
+      missingLocales: [],
+      missingAttributes: ['Contenance'],
+    })
+  })
+
+  test('?quality=missing_origin ne garde que les produits publiés sans origine', async ({
+    client,
+    assert,
+  }) => {
+    const { owner, supplier } = await catalogue()
+    const noOrigin = await completeProduct(supplier, 'sans-origine')
+    await noOrigin.merge({ originCountry: null }).save()
+
+    const response = await client
+      .get('/fr/supplier/products?quality=missing_origin')
+      .withInertia()
+      .loginAs(owner)
+
+    response.assertStatus(200)
+    // Le brouillon n'a pas d'origine non plus, mais il n'est pas publié.
+    assert.deepEqual(slugs(response.inertiaProps.products), ['sans-origine'])
+  })
 })
+
+/**
+ * Produit complet d'une catégorie qui exige « Contenance » (attribut traduit
+ * en français), sans la renseigner.
+ */
+async function withRequiredAttribute(supplier: Supplier) {
+  const category = await CategoryFactory.create()
+  const capacity = await AttributeFactory.apply('number').create()
+  await AttributeTranslation.create({ attributeId: capacity.id, locale: 'fr', name: 'Contenance' })
+  await CategoryAttributeFactory.merge({
+    categoryId: category.id,
+    attributeId: capacity.id,
+    isRequiredForPublication: true,
+  }).create()
+  const product = await completeProduct(supplier, 'sans-contenance')
+  await product.merge({ categoryId: category.id }).save()
+  return product
+}
 
 test.group('SupplierProductService — listForOrg et alertes qualité', (group) => {
   useDatabase(group, { seed: 'roles' })
@@ -196,6 +273,8 @@ test.group('SupplierProductService — listForOrg et alertes qualité', (group) 
     const all = await list(organization)
     assert.lengthOf(all, 4)
     all.forEach((product) => assert.isArray(product.variants))
+    // Colonne calculée : caractéristiques obligatoires manquantes (aucune ici).
+    all.forEach((product) => assert.deepEqual(product.$extras.missing_attribute_slugs, []))
 
     const filtered = await list(organization, 'missing_translation')
     assert.deepEqual(

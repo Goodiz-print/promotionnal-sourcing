@@ -17,8 +17,9 @@ import type Product from '#models/product'
  * - back-office : compteurs et encart de l'accueil → liste admin filtrée.
  */
 
-/** Complète la fiche : une image, nom et description en fr et en. */
+/** Complète la fiche : une image, nom et description en fr et en, origine. */
 async function completeProduct(product: Product): Promise<void> {
+  await product.merge({ originCountry: 'FR' }).save()
   await ProductImageFactory.merge({ productId: product.id }).create()
   await ProductTranslation.query()
     .where('productId', product.id)
@@ -53,13 +54,13 @@ test.group('Alertes qualité produit — fournisseur', (group) => {
     const alert = page.getByTestId('product-quality-alert')
     await alert.waitFor()
     await page.assertTextContains(
-      '[data-testid="product-quality-alert-image"]',
+      '[data-testid="product-quality-alert-missing_image"]',
       '1 produit publié sans image'
     )
 
     // Lien de l'encart → liste filtrée sur les produits publiés sans image.
     await page
-      .getByTestId('product-quality-alert-image')
+      .getByTestId('product-quality-alert-missing_image')
       .getByRole('link', { name: 'Voir' })
       .click()
     await page.waitForURL('**/fr/supplier/products?quality=missing_image')

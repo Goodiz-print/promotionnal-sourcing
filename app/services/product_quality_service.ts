@@ -1,63 +1,70 @@
 import db from '@adonisjs/lucid/services/db'
 import {
-  missingImageSql,
-  missingTranslationSql,
+  productQualityAnySql,
+  productQualityCountColumns,
   productQualityCountsFromRow,
   publishedProductSql,
 } from '#shared/helpers/product_quality'
-import type {
-  OrganizationProductQualityCounts,
-  ProductQualityCounts,
-  OrganizationProductQualityCountsRow,
+import {
+  PRODUCT_QUALITY_FILTERS,
+  type OrganizationProductQualityCounts,
+  type ProductQualityCounts,
+  type OrganizationProductQualityCountsRow,
+  type ProductQualityFilter,
 } from '#shared/types/product_quality'
 
 /** Les brouillons sont exclus des compteurs : ils ne sont pas encore traduits. */
 const PUBLISHED_SQL = publishedProductSql('p')
 
-const MISSING_IMAGE_SQL = missingImageSql('p.id')
-const MISSING_TRANSLATION_SQL = missingTranslationSql('p.id')
-
-/** Colonnes agrégées des compteurs (un produit compte une fois dans `total`). */
-const COUNT_COLUMNS = [
-  `COUNT(*) FILTER (WHERE ${MISSING_IMAGE_SQL}) AS missing_image`,
-  `COUNT(*) FILTER (WHERE ${MISSING_TRANSLATION_SQL}) AS missing_translation`,
-  `COUNT(*) FILTER (WHERE ${MISSING_IMAGE_SQL} OR ${MISSING_TRANSLATION_SQL}) AS total`,
-]
+/** Colonnes agrégées : une par famille, `total` sur les familles demandées. */
+function countColumns(families: readonly ProductQualityFilter[]) {
+  return productQualityCountColumns(families, 'p.id').map((column) => db.raw(column))
+}
 
 /**
- * Alertes « qualité » du catalogue : produits publiés sans image (galerie vide
- * ou variante active sans image) ou sans nom/description en fr et en. La règle
- * par fiche est `productQualityReport` (`shared/helpers/product_quality.ts`) ;
- * ce service en fait les comptages SQL.
+ * Compteurs « qualité » du catalogue : produits publiés sans image (galerie
+ * vide ou variante active sans image), sans nom/description en fr et en, avec
+ * une caractéristique obligatoire non renseignée, ou sans origine. La règle par
+ * fiche est `productQualityReport` (`shared/helpers/product_quality.ts`) ; ce
+ * service en fait les comptages SQL. `families` choisit les manques qui
+ * comptent dans `total` (toutes par défaut ; la notification périodique ne
+ * retient que les images et les traductions).
  */
 export default class ProductQualityService {
   /** Produits publiés incomplets de l'organisation fournisseur. */
-  async countsForOrganization(organizationId: number): Promise<ProductQualityCounts> {
+  async countsForOrganization(
+    organizationId: number,
+    families: readonly ProductQualityFilter[] = PRODUCT_QUALITY_FILTERS
+  ): Promise<ProductQualityCounts> {
     const row = await this.publishedProducts()
       .where('s.organization_id', organizationId)
-      .select(COUNT_COLUMNS.map((column) => db.raw(column)))
+      .select(countColumns(families))
       .first()
     return productQualityCountsFromRow(row)
   }
 
   /** Produits publiés incomplets de toute la plateforme. */
-  async countsForPlatform(): Promise<ProductQualityCounts> {
+  async countsForPlatform(
+    families: readonly ProductQualityFilter[] = PRODUCT_QUALITY_FILTERS
+  ): Promise<ProductQualityCounts> {
     const row = await db
       .from('products as p')
       .whereRaw(PUBLISHED_SQL)
-      .select(COUNT_COLUMNS.map((column) => db.raw(column)))
+      .select(countColumns(families))
       .first()
     return productQualityCountsFromRow(row)
   }
 
-  /** Organisations fournisseurs ayant au moins un produit publié incomplet. */
-  async countsByOrganization(): Promise<OrganizationProductQualityCounts[]> {
+  /** Organisations fournisseurs ayant au moins un produit publié incomplet (dans `families`). */
+  async countsByOrganization(
+    families: readonly ProductQualityFilter[] = PRODUCT_QUALITY_FILTERS
+  ): Promise<OrganizationProductQualityCounts[]> {
     const rows = await this.publishedProducts()
       .whereNotNull('s.organization_id')
       .select('s.organization_id')
-      .select(COUNT_COLUMNS.map((column) => db.raw(column)))
+      .select(countColumns(families))
       .groupBy('s.organization_id')
-      .havingRaw(`COUNT(*) FILTER (WHERE ${MISSING_IMAGE_SQL} OR ${MISSING_TRANSLATION_SQL}) > 0`)
+      .havingRaw(`COUNT(*) FILTER (WHERE ${productQualityAnySql(families, 'p.id')}) > 0`)
       .orderBy('s.organization_id')
     return rows.map((row: OrganizationProductQualityCountsRow) => ({
       organizationId: Number(row.organization_id),

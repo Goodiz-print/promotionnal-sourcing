@@ -18,6 +18,7 @@ import {
 } from '#validators/supplier_product'
 import type { Locale } from '#shared/types/i18n'
 import OrganizationContextService from '#services/organization_context_service'
+import ProductAttributeService from '#services/product_attribute_service'
 
 /**
  * Gestion des produits par le fournisseur (org courante). CRUD + upload
@@ -28,7 +29,8 @@ export default class ProductController {
   constructor(
     private service: SupplierProductService,
     private documents: DocumentService,
-    private organizations: OrganizationContextService
+    private organizations: OrganizationContextService,
+    private productAttributes: ProductAttributeService
   ) {}
 
   /**
@@ -100,15 +102,19 @@ export default class ProductController {
 
     const product = await this.service.findOwned(org, Number(params.id))
     if (!product) throw new ProductNotFoundException()
+    const locale = i18n.locale as Locale
+    // Alerte non bloquante : caractéristiques obligatoires non renseignées.
+    const missingAttributes = await this.productAttributes.missingRequiredLabels(product, locale)
 
     return inertia.render('supplier/products/edit', {
       product: new ProductEditTransformer(
         product,
         this.documents.urlFor,
-        i18n.locale as Locale
+        locale,
+        missingAttributes
       ).toObject(),
       ...(await this.facetData(
-        i18n.locale as Locale,
+        locale,
         categoryIdFromFormQuery(request.input('categoryId'), product.categoryId)
       )),
     })

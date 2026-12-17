@@ -345,4 +345,10 @@ Revenir à `authoritative` réapplique le référentiel au déploiement suivant 
 - **Requête** : `attributeScalars: [{ attributeId, valueNumber?, valueBoolean?, valueString? }]` s'ajoute à `attributeValueIds`. Une valeur vide retire la ligne.
 - **Fiche publique** : les nombres s'affichent sans zéros décimaux suivis de leur unité, les oui / non s'affichent « Oui » / « Non » (`ProductDetailAttributeType` expose `unit` et `valueBoolean`).
 
-Restent à faire dans cet incrément : complétude (familles « caractéristique obligatoire manquante » et « origine non renseignée »), repli de provenance sur la réponse du fournisseur, données de démonstration typées, et axes de déclinaison dans les lignes de variante.
+- **Complétude, sans blocage** (décision du client) : deux familles s'ajoutent à la qualité produit (`shared/helpers/product_quality.ts`, `ProductQualityService`) :
+  - `missing_required_attribute` : un attribut `is_required_for_publication` de la catégorie ou d'un ancêtre (le lien le plus proche l'emporte, comme `resolveForCategory`) n'a aucune ligne `product_attributes` (saisie ou flux). Règle par fiche : `CatalogueFacetsService.missingRequiredAttributes` ; en SQL : `missingRequiredAttributeSql` (CTE récursif sur `parent_id`) ;
+  - `missing_origin` : ni `origin_country` ni `origin_zone`.
+
+  Elles apparaissent en compteurs (tableau de bord fournisseur, accueil et compteurs du back-office), en filtres (`?quality=` de « Mes produits » et de la liste admin), en badges de liste et dans le bandeau du formulaire, qui nomme les caractéristiques manquantes. La publication n'est jamais refusée : l'ancienne garde `assertPublishable` (jamais branchée) et `ProductPublicationBlockedException` sont retirées. La notification périodique garde ses deux familles (images, traductions, `PRODUCT_QUALITY_ALERT_FILTERS`).
+
+Restent à faire dans cet incrément : repli de provenance sur la réponse du fournisseur, données de démonstration typées, et axes de déclinaison dans les lignes de variante.

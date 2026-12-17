@@ -18,9 +18,10 @@ export const ADMIN_PRODUCT_VISIBILITY_FILTERS = [
 export type AdminProductVisibilityFilter = (typeof ADMIN_PRODUCT_VISIBILITY_FILTERS)[number]
 
 /**
- * Valeurs du filtre de qualité. `missing_image` et `missing_translation` suivent
- * la règle des alertes qualité (`shared/helpers/product_quality.ts`) : variante
- * active sans image comprise, nom et description exigés en fr et en.
+ * Valeurs du filtre de qualité. Les valeurs `missing_*` suivent la règle des
+ * alertes qualité (`shared/helpers/product_quality.ts`) : variante active sans
+ * image comprise, nom et description exigés en fr et en, caractéristique
+ * obligatoire de la catégorie, pays ou zone d'origine.
  */
 export const ADMIN_PRODUCT_QUALITY_FILTERS = [
   'no_image',
@@ -28,6 +29,8 @@ export const ADMIN_PRODUCT_QUALITY_FILTERS = [
   'no_variant',
   'missing_image',
   'missing_translation',
+  'missing_required_attribute',
+  'missing_origin',
 ] as const
 
 export type AdminProductQualityFilter = (typeof ADMIN_PRODUCT_QUALITY_FILTERS)[number]

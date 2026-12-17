@@ -8,13 +8,20 @@ import { ProductImageFactory } from '#database/factories/product_image_factory'
 import { ProductTranslationFactory } from '#database/factories/product_translation_factory'
 import { ProductVariantFactory } from '#database/factories/product_variant_factory'
 import { SupplierFactory } from '#database/factories/supplier_factory'
+import db from '@adonisjs/lucid/services/db'
+import { AttributeFactory } from '#database/factories/attribute_factory'
+import { CategoryAttributeFactory } from '#database/factories/category_attribute_factory'
+import ProductAttribute from '#models/product_attribute'
 import ProductQualityService from '#services/product_quality_service'
+import { missingRequiredAttributeSlugsSql } from '#shared/helpers/product_quality'
+import { PRODUCT_QUALITY_ALERT_FILTERS } from '#shared/types/product_quality'
 import { useDatabase } from '#tests/utils/setup'
 import type Product from '#models/product'
 import type Supplier from '#models/supplier'
 
-/** Ajoute une image et le nom + la description en fr et en : fiche complète. */
+/** Ajoute une image, le nom + la description en fr et en et l'origine : fiche complète. */
 async function complete(product: Product) {
+  await product.merge({ originCountry: 'FR' }).save()
   await ProductImageFactory.merge({ productId: product.id }).create()
   await ProductTranslationFactory.merge([
     { productId: product.id, locale: 'fr', description: 'Description' },
@@ -45,6 +52,8 @@ test.group('ProductQualityService — countsForOrganization', (group) => {
     assert.deepEqual(await service.countsForOrganization(organization.id), {
       missingImage: 0,
       missingTranslation: 0,
+      missingRequiredAttribute: 0,
+      missingOrigin: 0,
       total: 0,
     })
   })
@@ -70,8 +79,91 @@ test.group('ProductQualityService — countsForOrganization', (group) => {
     assert.deepEqual(await service.countsForOrganization(organization.id), {
       missingImage: 2,
       missingTranslation: 2,
+      missingRequiredAttribute: 0,
+      // Seule `withVariant` (complétée) a une origine.
+      missingOrigin: 2,
       total: 3,
     })
+  })
+
+  test('caractéristique obligatoire : catégorie et ancêtres, le lien le plus proche l’emporte', async ({
+    assert,
+  }) => {
+    const { organization, supplier } = await supplierOrganization()
+    const parent = await CategoryFactory.create()
+    const child = await CategoryFactory.merge({ parentId: parent.id }).create()
+    const [material, capacity, color] = await AttributeFactory.createMany(3)
+    await CategoryAttributeFactory.merge([
+      // Hérité du parent : obligatoire.
+      { categoryId: parent.id, attributeId: material.id, isRequiredForPublication: true },
+      // Obligatoire au parent, facultatif sur l'enfant : l'enfant l'emporte.
+      { categoryId: parent.id, attributeId: color.id, isRequiredForPublication: true },
+      { categoryId: child.id, attributeId: color.id, isRequiredForPublication: false },
+      // Propre à l'enfant : obligatoire.
+      { categoryId: child.id, attributeId: capacity.id, isRequiredForPublication: true },
+    ]).createMany(4)
+
+    const filled = await ProductFactory.merge({
+      supplierId: supplier.id,
+      categoryId: child.id,
+    }).create()
+    await complete(filled)
+    await ProductAttribute.createMany([
+      { productId: filled.id, attributeId: material.id, valueString: 'Coton', source: 'manual' },
+      { productId: filled.id, attributeId: capacity.id, valueNumber: '33', source: 'feed' },
+    ])
+    const partial = await ProductFactory.merge({
+      supplierId: supplier.id,
+      categoryId: child.id,
+    }).create()
+    await complete(partial)
+    await ProductAttribute.create({
+      productId: partial.id,
+      attributeId: material.id,
+      valueString: 'Coton',
+      source: 'manual',
+    })
+
+    const service = await app.container.make(ProductQualityService)
+    const counts = await service.countsForOrganization(organization.id)
+    assert.equal(counts.missingRequiredAttribute, 1)
+    assert.equal(counts.total, 1)
+
+    const [row] = await db
+      .from('products as p')
+      .where('p.id', partial.id)
+      .select(db.raw(`${missingRequiredAttributeSlugsSql('p.id')} AS slugs`))
+    assert.deepEqual(row.slugs, [capacity.slug])
+  })
+
+  test('origine : un pays ou une zone suffit', async ({ assert }) => {
+    const { organization, supplier } = await supplierOrganization()
+    const zoneOnly = await productOf(supplier)
+    await complete(zoneOnly)
+    await zoneOnly.merge({ originCountry: null, originZone: 'europe' }).save()
+    const unknown = await productOf(supplier)
+    await complete(unknown)
+    await unknown.merge({ originCountry: null, originZone: null }).save()
+
+    const service = await app.container.make(ProductQualityService)
+    const counts = await service.countsForOrganization(organization.id)
+    assert.equal(counts.missingOrigin, 1)
+    assert.equal(counts.total, 1)
+  })
+
+  test('`families` restreint le total, pas les compteurs par famille', async ({ assert }) => {
+    const { organization, supplier } = await supplierOrganization()
+    const noOrigin = await productOf(supplier)
+    await complete(noOrigin)
+    await noOrigin.merge({ originCountry: null }).save()
+
+    const service = await app.container.make(ProductQualityService)
+    const counts = await service.countsForOrganization(
+      organization.id,
+      PRODUCT_QUALITY_ALERT_FILTERS
+    )
+    assert.equal(counts.missingOrigin, 1)
+    assert.equal(counts.total, 0)
   })
 
   test('ignore brouillons, archivés, rejetés et les autres organisations', async ({ assert }) => {
@@ -116,8 +208,23 @@ test.group('ProductQualityService — plateforme et organisations', (group) => {
     assert.deepEqual(await service.countsForPlatform(), {
       missingImage: 2,
       missingTranslation: 2,
+      missingRequiredAttribute: 0,
+      missingOrigin: 2,
       total: 2,
     })
+  })
+
+  test('countsForPlatform : `families` restreint le total', async ({ assert }) => {
+    const { supplier } = await supplierOrganization()
+    const noOrigin = await productOf(supplier)
+    await complete(noOrigin)
+    await noOrigin.merge({ originCountry: null }).save()
+
+    const service = await app.container.make(ProductQualityService)
+    const all = await service.countsForPlatform()
+    const alerted = await service.countsForPlatform(PRODUCT_QUALITY_ALERT_FILTERS)
+    assert.equal(all.total, 1)
+    assert.equal(alerted.total, 0)
   })
 
   test('countsByOrganization ne liste que les organisations concernées', async ({ assert }) => {
@@ -126,12 +233,36 @@ test.group('ProductQualityService — plateforme et organisations', (group) => {
     await productOf(first.supplier)
     const clean = await supplierOrganization()
     await complete(await productOf(clean.supplier))
+    // Seule l'origine manque : comptée par défaut, pas pour la notification.
+    const originOnly = await supplierOrganization()
+    const noOrigin = await productOf(originOnly.supplier)
+    await complete(noOrigin)
+    await noOrigin.merge({ originCountry: null }).save()
     // Fiche importée sans organisation : pas de destinataire.
     await productOf(await SupplierFactory.create())
 
     const service = await app.container.make(ProductQualityService)
+    const firstCounts = {
+      organizationId: first.organization.id,
+      missingImage: 2,
+      missingTranslation: 2,
+      missingRequiredAttribute: 0,
+      missingOrigin: 2,
+      total: 2,
+    }
     assert.deepEqual(await service.countsByOrganization(), [
-      { organizationId: first.organization.id, missingImage: 2, missingTranslation: 2, total: 2 },
+      firstCounts,
+      {
+        organizationId: originOnly.organization.id,
+        missingImage: 0,
+        missingTranslation: 0,
+        missingRequiredAttribute: 0,
+        missingOrigin: 1,
+        total: 1,
+      },
+    ])
+    assert.deepEqual(await service.countsByOrganization(PRODUCT_QUALITY_ALERT_FILTERS), [
+      firstCounts,
     ])
   })
 })

@@ -1,4 +1,7 @@
 import {
+  PRODUCT_QUALITY_COUNT_KEYS,
+  PRODUCT_QUALITY_FILTERS,
+  PRODUCT_QUALITY_ISSUES,
   REQUIRED_CONTENT_LOCALES,
   type ProductQualityCounts,
   type ProductQualityCountsRow,
@@ -7,6 +10,9 @@ import {
   type ProductQualityIssue,
   type ProductQualityReport,
   type ProductQualityTranslationInput,
+  type MissingRequiredAttribute,
+  type ProductQualityAlertLine,
+  type AdminProductQualityStats,
 } from '../types/product_quality.js'
 import type { ContentLocale } from '../types/i18n.js'
 import { latestDecisionIsRejectedSql } from './moderation.js'
@@ -30,24 +36,40 @@ export function missingRequiredLocales(
   )
 }
 
-/**
- * Manques d'une fiche produit : galerie vide, variante active sans image,
- * traduction requise incomplète. Une galerie vide masque le manque par variante
- * (les deux se corrigent en ajoutant des images).
- */
-export function productQualityReport(input: ProductQualityInput): ProductQualityReport {
-  const missingLocales = missingRequiredLocales(input.translations)
+/** Ni pays ni zone d'origine : la provenance est inconnue. */
+export function isOriginMissing(input: Pick<ProductQualityInput, 'originCountry' | 'originZone'>) {
+  return !hasText(input.originCountry) && !hasText(input.originZone)
+}
+
+/** Manques de la fiche, famille par famille (cf. `productQualityReport`). */
+function qualityFlags(
+  input: ProductQualityInput,
+  missingLocales: readonly ContentLocale[]
+): Record<ProductQualityIssue, boolean> {
   const hasNoImage = input.imageCount === 0
   const hasVariantWithoutImage = input.variants.some(
     (variant) => variant.isActive && variant.imageId === null
   )
-  const flags: Record<ProductQualityIssue, boolean> = {
+  return {
     missing_image: hasNoImage,
     missing_variant_image: !hasNoImage && hasVariantWithoutImage,
     missing_translation: missingLocales.length > 0,
+    missing_required_attribute: input.missingAttributes.length > 0,
+    missing_origin: isOriginMissing(input),
   }
-  const issues = (Object.keys(flags) as ProductQualityIssue[]).filter((issue) => flags[issue])
-  return { issues, missingLocales }
+}
+
+/**
+ * Manques d'une fiche produit : galerie vide, variante active sans image,
+ * traduction requise incomplète, caractéristique obligatoire non renseignée,
+ * origine inconnue. Une galerie vide masque le manque par variante (les deux se
+ * corrigent en ajoutant des images). Aucun manque ne bloque la publication.
+ */
+export function productQualityReport(input: ProductQualityInput): ProductQualityReport {
+  const missingLocales = missingRequiredLocales(input.translations)
+  const flags = qualityFlags(input, missingLocales)
+  const issues = PRODUCT_QUALITY_ISSUES.filter((issue) => flags[issue])
+  return { issues, missingLocales, missingAttributes: [...input.missingAttributes] }
 }
 
 /**
@@ -74,9 +96,60 @@ export function missingTranslationSql(idColumn: string): string {
   ) < ${REQUIRED_CONTENT_LOCALES.length})`
 }
 
+/**
+ * Condition SQL : le produit `idColumn` n'a ni pays (`origin_country`) ni zone
+ * (`origin_zone`) d'origine. Mêmes précautions que `missingImageSql`.
+ */
+export function missingOriginSql(idColumn: string): string {
+  return `EXISTS (SELECT 1 FROM products po WHERE po.id = ${idColumn}
+    AND btrim(coalesce(po.origin_country, '')) = '' AND po.origin_zone IS NULL)`
+}
+
+/**
+ * Requête SQL des attributs obligatoires non renseignés du produit `idColumn`.
+ * Mêmes règles que `CatalogueFacetsService.resolveForCategory` : liens de la
+ * catégorie du produit et de ses ancêtres, et pour un attribut rattaché à
+ * plusieurs niveaux le lien le plus proche l'emporte (`DISTINCT ON` par
+ * profondeur). Un attribut est renseigné dès qu'une ligne `product_attributes`
+ * le porte (valeur de liste, nombre, oui / non ou texte, saisie ou flux).
+ * La profondeur est bornée : un cycle accidentel ne boucle pas.
+ */
+export function missingRequiredAttributeIdsSql(idColumn: string): string {
+  return `WITH RECURSIVE chain AS (
+      SELECT c.id, c.parent_id, 0 AS depth FROM categories c
+        JOIN products pc ON pc.category_id = c.id WHERE pc.id = ${idColumn}
+      UNION ALL
+      SELECT c.id, c.parent_id, chain.depth + 1 FROM categories c
+        JOIN chain ON c.id = chain.parent_id WHERE chain.depth < 10
+    ), links AS (
+      SELECT DISTINCT ON (ca.attribute_id) ca.attribute_id, ca.is_required_for_publication
+      FROM category_attributes ca JOIN chain ON chain.id = ca.category_id
+      ORDER BY ca.attribute_id, chain.depth
+    )
+    SELECT links.attribute_id FROM links WHERE links.is_required_for_publication = true
+      AND NOT EXISTS (SELECT 1 FROM product_attributes pa
+        WHERE pa.product_id = ${idColumn} AND pa.attribute_id = links.attribute_id)`
+}
+
+/** Condition SQL : le produit `idColumn` a une caractéristique obligatoire non renseignée. */
+export function missingRequiredAttributeSql(idColumn: string): string {
+  return `EXISTS (${missingRequiredAttributeIdsSql(idColumn)})`
+}
+
+/**
+ * Expression SQL : slugs (triés) des caractéristiques obligatoires non
+ * renseignées du produit `idColumn`, tableau vide s'il n'en manque aucune.
+ */
+export function missingRequiredAttributeSlugsSql(idColumn: string): string {
+  return `ARRAY(SELECT a.slug FROM attributes a
+    WHERE a.id IN (${missingRequiredAttributeIdsSql(idColumn)}) ORDER BY a.slug)`
+}
+
 const QUALITY_FILTER_SQL: Record<ProductQualityFilter, (idColumn: string) => string> = {
   missing_image: missingImageSql,
   missing_translation: missingTranslationSql,
+  missing_required_attribute: missingRequiredAttributeSql,
+  missing_origin: missingOriginSql,
 }
 
 /** Condition SQL d'une famille de manque (filtres de liste). */
@@ -84,14 +157,68 @@ export function productQualityFilterSql(filter: ProductQualityFilter, idColumn: 
   return QUALITY_FILTER_SQL[filter](idColumn)
 }
 
+/** Condition SQL : le produit `idColumn` a au moins un manque parmi `families`. */
+export function productQualityAnySql(
+  families: readonly ProductQualityFilter[],
+  idColumn: string
+): string {
+  if (families.length === 0) return 'false'
+  return `(${families.map((family) => productQualityFilterSql(family, idColumn)).join(' OR ')})`
+}
+
+/**
+ * Colonnes agrégées des compteurs : une par famille (alias = nom de la
+ * famille), toujours toutes, et `total` sur les seules `families` demandées
+ * (un produit y compte une fois).
+ */
+export function productQualityCountColumns(
+  families: readonly ProductQualityFilter[],
+  idColumn: string
+): string[] {
+  return [
+    ...PRODUCT_QUALITY_FILTERS.map(
+      (family) =>
+        `COUNT(*) FILTER (WHERE ${productQualityFilterSql(family, idColumn)}) AS ${family}`
+    ),
+    `COUNT(*) FILTER (WHERE ${productQualityAnySql(families, idColumn)}) AS total`,
+  ]
+}
+
+/** Familles concernées (compteur non nul), dans l'ordre des filtres. */
+export function productQualityAlertLines(counts: ProductQualityCounts): ProductQualityAlertLine[] {
+  return PRODUCT_QUALITY_FILTERS.map((filter) => {
+    const key = PRODUCT_QUALITY_COUNT_KEYS[filter]
+    return { filter, key, count: counts[key] }
+  }).filter((line) => line.count > 0)
+}
+
+/**
+ * Compteurs qualité de l'accueil du back-office ; tous `null` quand ils n'ont
+ * pas été calculés (rôle sans `products.view`).
+ */
+export function adminProductQualityStats(
+  counts: ProductQualityCounts | null
+): AdminProductQualityStats {
+  return {
+    productsMissingImage: counts ? counts.missingImage : null,
+    productsMissingTranslation: counts ? counts.missingTranslation : null,
+    productsMissingRequiredAttribute: counts ? counts.missingRequiredAttribute : null,
+    productsMissingOrigin: counts ? counts.missingOrigin : null,
+    productsWithQualityIssues: counts ? counts.total : null,
+  }
+}
+
 /** Ligne SQL de comptage → compteurs typés ; aucune ligne = zéros. */
 export function productQualityCountsFromRow(
-  row: ProductQualityCountsRow | undefined | null
+  row: Partial<ProductQualityCountsRow> | undefined | null
 ): ProductQualityCounts {
+  const value = (column: keyof ProductQualityCountsRow) => Number(row?.[column] ?? 0)
   return {
-    missingImage: Number(row?.missing_image ?? 0),
-    missingTranslation: Number(row?.missing_translation ?? 0),
-    total: Number(row?.total ?? 0),
+    missingImage: value('missing_image'),
+    missingTranslation: value('missing_translation'),
+    missingRequiredAttribute: value('missing_required_attribute'),
+    missingOrigin: value('missing_origin'),
+    total: value('total'),
   }
 }
 
@@ -112,6 +239,21 @@ export function productQualityFilterFor(counts: { missingImage?: unknown }): Pro
 export function publishedProductSql(table: string): string {
   return `(${table}.is_active = true AND ${table}.lifecycle_status <> 'retired'
     AND NOT ${latestDecisionIsRejectedSql('product', `${table}.id`)})`
+}
+
+/**
+ * Liste de chaînes lue d'une valeur non typée (colonne SQL calculée,
+ * `$extras`) : tout ce qui n'est pas un tableau donne `[]`, les éléments non
+ * textuels sont écartés.
+ */
+export function stringListOf(value: unknown): string[] {
+  if (!Array.isArray(value)) return []
+  return value.filter((item): item is string => typeof item === 'string')
+}
+
+/** Libellés des caractéristiques manquantes : nom traduit, slug à défaut. */
+export function missingAttributeLabels(attributes: readonly MissingRequiredAttribute[]): string[] {
+  return attributes.map((attribute) => attribute.name ?? attribute.slug)
 }
 
 /** Codes de langue lisibles dans un message : `['fr', 'en']` → `FR, EN`. */

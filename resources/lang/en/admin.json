@@ -55,7 +55,9 @@
       "pendingAgencyReviews": "Agencies to review",
       "pendingSupplierLinks": "Listings to link",
       "productsMissingImage": "Products without image",
-      "productsMissingTranslation": "Products without FR/EN text"
+      "productsMissingTranslation": "Products without FR/EN text",
+      "productsMissingRequiredAttribute": "Products missing a required feature",
+      "productsMissingOrigin": "Products without an origin"
     },
     "archived": "{count, plural, =0 {None archived} one {# archived} other {# archived}}",
     "kpi": {
@@ -976,7 +978,9 @@
       "no_translation": "Incomplete translation",
       "no_variant": "No variant",
       "missing_image": "Missing image (gallery or variant)",
-      "missing_translation": "Missing FR/EN name or description"
+      "missing_translation": "Missing FR/EN name or description",
+      "missing_required_attribute": "Required feature missing",
+      "missing_origin": "Origin not specified"
     },
     "columns": {
       "name": "Name",

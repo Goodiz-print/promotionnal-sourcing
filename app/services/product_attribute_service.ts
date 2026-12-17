@@ -14,6 +14,7 @@ import {
   type ScalarAttributeType,
   type ScalarValueField,
 } from '#shared/helpers/product_attributes'
+import { missingAttributeLabels } from '#shared/helpers/product_quality'
 import type { Locale } from '#shared/types/i18n'
 import type {
   ProductAttributesInput,
@@ -66,6 +67,21 @@ export default class ProductAttributeService {
   categoryFacets(categoryId: number | null, locale: Locale) {
     if (categoryId === null) return Promise.resolve([])
     return this.facets.resolveForCategory(categoryId, locale)
+  }
+
+  /**
+   * Caractéristiques obligatoires de la catégorie (ou d'un ancêtre) que le
+   * produit ne renseigne pas, par leur nom traduit (slug à défaut). Alerte
+   * qualité non bloquante : la publication n'en dépend pas.
+   */
+  async missingRequiredLabels(product: Product, locale: Locale): Promise<string[]> {
+    const rows = await ProductAttribute.query().where('productId', product.id).select('attributeId')
+    const missing = await this.facets.missingRequiredAttributes(
+      product.categoryId,
+      rows.map((row) => row.attributeId),
+      locale
+    )
+    return missingAttributeLabels(missing)
   }
 
   /**
