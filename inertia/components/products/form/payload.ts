@@ -42,6 +42,7 @@ export function buildProductPayload(
     lifecycleStatus: data.lifecycleStatus,
     rushService: data.rushService,
     attributeValueIds: data.attributeValueIds,
+    attributeScalars: data.attributeScalars,
     // Conformité (écart 4) : labels sélectionnés (tableau toujours envoyé).
     certificationIds: data.certificationIds,
     images: data.images,

@@ -334,3 +334,15 @@ Revenir à `authoritative` réapplique le référentiel au déploiement suivant 
 - `tests/functional/admin_attribute_settings.spec.ts` : routes (nominal, refus d'autorisation, erreurs de validation et message traduit).
 - `tests/inertia/admin_attribute_settings.spec.ts`, `tests/inertia/admin_category_attributes.spec.ts`.
 - `tests/browser/admin/attribute_settings.spec.ts` : les trois parcours, avec rechargement et relecture en base.
+
+## Saisie fournisseur et flux (incrément 5)
+
+- **Formulaire produit par catégorie** : les caractéristiques affichées sont celles de la catégorie choisie et de ses ancêtres (`CatalogueFacetsService.resolveForCategory`), dans l'ordre du classeur. Les filtres de recherche viennent d'abord, les champs de fiche ensuite. Changer de catégorie recharge seulement la prop `facets` (`router.reload({ only: ['facets'] })`) ; la saisie en cours est conservée.
+- **Saisie typée** (`product_facet_field.vue`) : liste multiple en cases à cocher, liste simple en sélecteur, nombre avec son unité, oui / non / « non renseigné », texte.
+- **Écriture** (`ProductAttributeService`, ADR 0009) :
+  - saisie fournisseur (`source = manual`) : remplace ce que le produit porte pour les attributs autorisés, c'est-à-dire ceux de sa catégorie, de ses ancêtres et les attributs communs. Un attribut hors de la catégorie est ignoré sans erreur ; une valeur hors type (nombre négatif, texte vide) lève `E_PRODUCT_ATTRIBUTE_VALUE_INVALID` (422) ;
+  - flux (`source = feed`, import) : remplace seulement les lignes `feed` et ne recouvre jamais un attribut saisi à la main. Une saisie manuelle ensuite remplace les lignes du flux.
+- **Requête** : `attributeScalars: [{ attributeId, valueNumber?, valueBoolean?, valueString? }]` s'ajoute à `attributeValueIds`. Une valeur vide retire la ligne.
+- **Fiche publique** : les nombres s'affichent sans zéros décimaux suivis de leur unité, les oui / non s'affichent « Oui » / « Non » (`ProductDetailAttributeType` expose `unit` et `valueBoolean`).
+
+Restent à faire dans cet incrément : complétude (familles « caractéristique obligatoire manquante » et « origine non renseignée »), repli de provenance sur la réponse du fournisseur, données de démonstration typées, et axes de déclinaison dans les lignes de variante.

@@ -4,6 +4,7 @@ import SupplierProductService from '#services/supplier_product_service'
 import DocumentService from '#services/document_service'
 import SupplierProductListTransformer from '#transformers/supplier_product_list_transformer'
 import ProductEditTransformer from '#transformers/product_edit_transformer'
+import { categoryIdFromFormQuery } from '#shared/helpers/product_attributes'
 import CategoryTransformer from '#transformers/category_transformer'
 import AttributeTransformer from '#transformers/attribute_transformer'
 import AttributeValueTransformer from '#transformers/attribute_value_transformer'
@@ -62,11 +63,15 @@ export default class ProductController {
   /**
    * Formulaire de création.
    */
-  async create({ auth, bouncer, inertia, i18n }: HttpContext) {
+  async create({ auth, bouncer, inertia, i18n, request }: HttpContext) {
     const org = await this.organizations.currentFor(auth.getUserOrFail())
     await bouncer.authorize('canManageProducts', org)
 
-    return inertia.render('supplier/products/create', await this.facetData(i18n.locale as Locale))
+    const categoryId = categoryIdFromFormQuery(request.input('categoryId'), null)
+    return inertia.render(
+      'supplier/products/create',
+      await this.facetData(i18n.locale as Locale, categoryId)
+    )
   }
 
   /**
@@ -89,7 +94,7 @@ export default class ProductController {
   /**
    * Formulaire d'édition (produit possédé par l'org).
    */
-  async edit({ auth, bouncer, inertia, params, i18n }: HttpContext) {
+  async edit({ auth, bouncer, inertia, params, i18n, request }: HttpContext) {
     const org = await this.organizations.currentFor(auth.getUserOrFail())
     await bouncer.authorize('canManageProducts', org)
 
@@ -102,7 +107,10 @@ export default class ProductController {
         this.documents.urlFor,
         i18n.locale as Locale
       ).toObject(),
-      ...(await this.facetData(i18n.locale as Locale)),
+      ...(await this.facetData(
+        i18n.locale as Locale,
+        categoryIdFromFormQuery(request.input('categoryId'), product.categoryId)
+      )),
     })
   }
 
@@ -144,8 +152,9 @@ export default class ProductController {
   /**
    * Données de facettes du formulaire : catégories + attributs filtrables.
    */
-  private async facetData(locale: Locale) {
+  private async facetData(locale: Locale, categoryId: number | null) {
     const categories = await this.service.allCategories()
+    const facets = await this.service.categoryFacets(categoryId, locale)
     const attributes = await this.service.filterableAttributes()
     const certifications = await this.service.allCertifications()
     const markingTechniques = await this.service.allMarkingTechniques()
@@ -154,6 +163,8 @@ export default class ProductController {
       categories: categories.map((category) =>
         new CategoryTransformer(category, locale).toObject()
       ),
+      // Attributs de la catégorie choisie (formulaire), rechargés au changement.
+      facets,
       attributes: attributes.map((attribute) => ({
         ...new AttributeTransformer(attribute, locale).toObject(),
         values: attribute.values.map((value) =>

@@ -363,6 +363,10 @@ export type ProductDetailAttributeType = {
   attributeSlug: string
   attributeName: string | null
   label: string | null
+  /** Unité de l'attribut (g/m², ml…), `null` si sans unité. Absente des listes de variantes. */
+  unit?: string | null
+  /** Valeur oui / non, `null` si l'attribut n'en est pas un. Absente des listes de variantes. */
+  valueBoolean?: boolean | null
 }
 
 /**
@@ -522,6 +526,8 @@ export type ProductEditType = {
     }
   >
   attributeValueIds: number[]
+  /** Valeurs scalaires (nombre, oui / non, texte) saisies, hors listes. */
+  attributeScalars: ProductScalarAttributeInput[]
   images: ProductImageType[]
   variants: ProductVariantType[]
   priceTiers: ProductPriceTierType[]
@@ -645,6 +651,8 @@ export interface SupplierProductInput {
   cautionComment?: string | null
   certificationIds?: number[]
   attributeValueIds?: number[]
+  // Valeurs scalaires : remplacent les valeurs scalaires des attributs de la catégorie.
+  attributeScalars?: ProductScalarAttributeInput[]
   variants?: ProductVariantInput[]
   priceTiers?: ProductPriceTierInput[]
   // Conditionnement / logistique (écart 3). Absent = inchangé.
@@ -703,6 +711,8 @@ export interface SupplierProductUpdateInput {
   // Absent = inchangé ; tableau = remplace l'ensemble des labels.
   certificationIds?: number[]
   attributeValueIds?: number[]
+  // Valeurs scalaires : remplacent les valeurs scalaires des attributs de la catégorie.
+  attributeScalars?: ProductScalarAttributeInput[]
   // Absent = inchangé ; tableau = remplace l'ensemble (variantes par SKU).
   variants?: ProductVariantInput[]
   priceTiers?: ProductPriceTierInput[]
@@ -734,3 +744,31 @@ export interface CreateProductData {
 }
 
 export interface UpdateProductData extends Partial<CreateProductData> {}
+
+/**
+ * Valeur scalaire d'un attribut saisie sur un produit (ADR 0009) : un nombre,
+ * un oui / non ou un texte, selon le type de l'attribut. Une seule des trois
+ * valeurs est lue ; `null` = non renseignée.
+ */
+export interface ProductScalarAttributeInput {
+  attributeId: number
+  valueNumber?: number | null
+  valueBoolean?: boolean | null
+  valueString?: string | null
+}
+
+/**
+ * Saisie des attributs d'un produit : valeurs de liste (identifiants de
+ * valeur) et valeurs scalaires. Les attributs hors de la catégorie du produit
+ * sont ignorés à l'écriture.
+ */
+export interface ProductAttributesInput {
+  valueIds: number[]
+  scalars: ProductScalarAttributeInput[]
+}
+
+/** Valeur de liste écrite par un import de flux (`source = feed`). */
+export interface ProductFeedAttributeRow {
+  attributeId: number
+  attributeValueId: number
+}

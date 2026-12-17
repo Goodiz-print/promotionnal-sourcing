@@ -2,7 +2,8 @@ import { describe, it, expect, vi } from 'vitest'
 import { reactive } from 'vue'
 import { mount } from '@vue/test-utils'
 import { ProductFormKey } from '~/components/products/form/types'
-import type { AttributeWithValuesType } from '#shared/types/attribute'
+import type { CategoryAttributeType } from '#shared/types/category'
+import type { ProductScalarAttributeInput } from '#shared/types/product'
 import type { ProductQualityIssue } from '#shared/types/product_quality'
 
 const translations = {
@@ -14,6 +15,13 @@ const translations = {
   'products.manage.published': 'Publié',
   'products.manage.draft': 'Brouillon',
   'products.manage.noFacets': 'Aucune caractéristique.',
+  'products.manage.facetPickCategory': 'Choisissez une catégorie.',
+  'products.manage.facetFilters': 'Filtres de recherche',
+  'products.manage.facetSheet': 'Caractéristiques de la fiche',
+  'products.manage.facetUnknown': 'Non renseigné',
+  'products.manage.facetYes': 'Oui',
+  'products.manage.facetNo': 'Non',
+  'products.manage.facetRequired': 'Obligatoire pour la publication',
   'products.quality.issues.missing_image': 'Image manquante',
   'products.quality.issues.missing_translation': 'Traduction FR/EN manquante',
   'products.quality.filters.empty': 'Aucun produit publié concerné.',
@@ -141,46 +149,121 @@ describe('base_file_input.vue', () => {
 })
 
 describe('product_facets_fields.vue', () => {
-  it('cocher une valeur met à jour attributeValueIds du formulaire', async () => {
-    const form = reactive({ attributeValueIds: [] as number[] })
-    const attributes: AttributeWithValuesType[] = [
-      {
-        id: 1,
-        name: 'Couleur',
-        slug: 'color',
-        type: 'enum',
-        unit: null,
-        isFilterable: true,
-        isMultiple: false,
-        filterMode: 'any',
-        isVariantAxis: false,
-        createdAt: '2026-07-11T00:00:00.000Z',
-        updatedAt: null,
-        values: [
-          {
-            id: 10,
-            attributeId: 1,
-            value: 'blue',
-            label: 'Bleu',
-            slug: 'blue',
-            synonyms: [],
-            hex: '#1F5FBF',
-            parentValueId: null,
-            position: 0,
-            createdAt: '2026-07-11T00:00:00.000Z',
-            updatedAt: null,
-          },
-        ],
-      },
-    ]
-
-    const wrapper = mount(ProductFacetsFields, {
-      props: { attributes },
+  const stamp = '2026-07-11T00:00:00.000Z'
+  const colorValue = (id: number, label: string) => ({
+    id,
+    attributeId: 1,
+    value: label,
+    label,
+    slug: label.toLowerCase(),
+    synonyms: [],
+    hex: null,
+    parentValueId: null,
+    position: id,
+    createdAt: stamp,
+    updatedAt: null,
+  })
+  const facet = (overrides: Partial<CategoryAttributeType>): CategoryAttributeType => ({
+    attributeId: 1,
+    slug: 'color',
+    name: 'Couleur',
+    type: 'enum',
+    unit: null,
+    isRequiredForPublication: false,
+    isFilter: true,
+    isDefaultVisible: true,
+    isMultiple: true,
+    filterMode: 'any',
+    position: 1,
+    categoryId: 1,
+    values: [colorValue(10, 'Bleu'), colorValue(11, 'Rouge')],
+    ranges: [],
+    ...overrides,
+  })
+  const formWith = () =>
+    reactive({
+      attributeValueIds: [] as number[],
+      attributeScalars: [] as ProductScalarAttributeInput[],
+    })
+  const mountFacets = (facets: CategoryAttributeType[], form: ReturnType<typeof formWith>) =>
+    mount(ProductFacetsFields, {
+      props: { facets, categorySelected: true },
       global: { provide: { [ProductFormKey as symbol]: form } },
     })
+
+  it('sans catégorie, invite à en choisir une', () => {
+    const wrapper = mount(ProductFacetsFields, {
+      props: { facets: [], categorySelected: false },
+      global: { provide: { [ProductFormKey as symbol]: formWith() } },
+    })
+
+    expect(wrapper.text()).toContain('Choisissez une catégorie.')
+  })
+
+  it('cocher une valeur d’une liste multiple met à jour attributeValueIds', async () => {
+    const form = formWith()
+    const wrapper = mountFacets([facet({})], form)
 
     await wrapper.find('#facet-10').setValue(true)
 
     expect(form.attributeValueIds).toContain(10)
+  })
+
+  it('une liste simple remplace la valeur précédente', async () => {
+    const form = formWith()
+    form.attributeValueIds = [10]
+    const wrapper = mountFacets([facet({ isMultiple: false })], form)
+
+    await wrapper.find('select#facet-1').setValue('11')
+
+    expect(form.attributeValueIds).toEqual([11])
+  })
+
+  it('saisir un nombre écrit une valeur scalaire avec son unité affichée', async () => {
+    const form = formWith()
+    const wrapper = mountFacets(
+      [
+        facet({
+          attributeId: 2,
+          slug: 'grammage',
+          name: 'Grammage',
+          type: 'number',
+          unit: 'g/m²',
+          values: [],
+        }),
+      ],
+      form
+    )
+
+    expect(wrapper.text()).toContain('g/m²')
+    await wrapper.find('input#facet-2').setValue('250')
+
+    expect(form.attributeScalars).toEqual([
+      { attributeId: 2, valueNumber: 250, valueBoolean: null, valueString: null },
+    ])
+  })
+
+  it('oui / non écrit valueBoolean, « non renseigné » retire la ligne', async () => {
+    const form = formWith()
+    const wrapper = mountFacets(
+      [
+        facet({
+          attributeId: 3,
+          slug: 'recyclable',
+          name: 'Recyclable',
+          type: 'boolean',
+          values: [],
+        }),
+      ],
+      form
+    )
+
+    await wrapper.find('select#facet-3').setValue('yes')
+    expect(form.attributeScalars).toEqual([
+      { attributeId: 3, valueNumber: null, valueBoolean: true, valueString: null },
+    ])
+
+    await wrapper.find('select#facet-3').setValue('unknown')
+    expect(form.attributeScalars).toEqual([])
   })
 })
