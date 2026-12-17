@@ -1,16 +1,24 @@
 import { inject } from '@adonisjs/core'
 import { DateTime } from 'luxon'
-import AttributeValue from '#models/attribute_value'
 import ProductImage from '#models/product_image'
 import ProductPriceTier from '#models/product_price_tier'
 import ProductVariant from '#models/product_variant'
 import ProductVariantAttribute from '#models/product_variant_attribute'
 import { invalidVariantInput } from '#exceptions/catalogue_errors'
 import { pickDefined } from '#shared/helpers/collections'
+import {
+  hasSeveralValuesPerAttribute,
+  variantAxisValueRefs,
+} from '#shared/helpers/product_variants'
 import { earliestDate, isoDate } from '#shared/helpers/supplier_feed'
 import type Product from '#models/product'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
-import type { ProductPriceTierInput, ProductVariantInput } from '#shared/types/product'
+import type {
+  ProductPriceTierInput,
+  ProductVariantInput,
+  VariantAttributeValueRef,
+  VariantAttributesSync,
+} from '#shared/types/product'
 
 /**
  * Variantes et paliers de prix d'un produit. Appelé par `SupplierProductService`
@@ -100,7 +108,7 @@ export default class ProductVariantService {
       }
       kept.add(variant.id)
       if (input.attributeValueIds !== undefined) {
-        await this.syncAttributes(trx, variant, index, input.attributeValueIds)
+        await this.syncAttributes(trx, variant, { index, valueIds: input.attributeValueIds })
       }
     }
 
@@ -163,27 +171,21 @@ export default class ProductVariantService {
   }
 
   /**
-   * Valeurs d'attribut de la variante (couleur = rouge) : une seule valeur par
-   * attribut, toutes existantes.
+   * Valeurs d'attribut de la variante (couleur = rouge) : toutes existantes,
+   * une seule par attribut. Seuls les axes de déclinaison (couleur, nuance,
+   * taille) sont écrits ; une valeur d'un autre attribut est **ignorée**, sans
+   * erreur, comme un attribut hors catégorie dans la saisie du produit (ADR
+   * 0009) : une déclinaison saisie avant les axes se réenregistre, et un axe
+   * retiré au back-office ne bloque pas l'import d'un flux.
    */
   private async syncAttributes(
     trx: TransactionClientContract,
     variant: ProductVariant,
-    index: number,
-    valueIds: number[]
+    { index, valueIds }: VariantAttributesSync
   ): Promise<void> {
-    const uniqueIds = [...new Set(valueIds)]
-    const values =
-      uniqueIds.length > 0
-        ? await AttributeValue.query({ client: trx })
-            .whereIn('id', uniqueIds)
-            .select('id', 'attributeId')
-        : []
     const field = `variants.${index}.attributeValueIds`
-    if (values.length !== uniqueIds.length) {
-      throw invalidVariantInput(field, 'Unknown attribute value', 'exists')
-    }
-    if (new Set(values.map((value) => value.attributeId)).size !== values.length) {
+    const values = variantAxisValueRefs(await this.requestedValues(trx, valueIds, field))
+    if (hasSeveralValuesPerAttribute(values)) {
       throw invalidVariantInput(field, 'One value per attribute', 'unique')
     }
 
@@ -196,6 +198,32 @@ export default class ProductVariantService {
       })),
       { client: trx }
     )
+  }
+
+  /**
+   * Valeurs demandées, avec leur attribut et son statut d'axe, en une requête.
+   * Une valeur inconnue lève une erreur de validation sur `field`.
+   */
+  private async requestedValues(
+    trx: TransactionClientContract,
+    valueIds: number[],
+    field: string
+  ): Promise<VariantAttributeValueRef[]> {
+    const ids = [...new Set(valueIds)]
+    if (ids.length === 0) return []
+    const rows: VariantAttributeValueRef[] = await trx
+      .from('attribute_values')
+      .join('attributes', 'attributes.id', 'attribute_values.attribute_id')
+      .whereIn('attribute_values.id', ids)
+      .select(
+        'attribute_values.id',
+        'attribute_values.attribute_id as attributeId',
+        'attributes.is_variant_axis as isVariantAxis'
+      )
+    if (rows.length !== ids.length) {
+      throw invalidVariantInput(field, 'Unknown attribute value', 'exists')
+    }
+    return rows
   }
 
   /**

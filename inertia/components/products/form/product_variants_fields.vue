@@ -7,7 +7,7 @@ import type { AttributeWithValuesType } from '#shared/types/attribute'
 import type { ProductImageType } from '#shared/types/product'
 import { ProductFormKey } from './types'
 
-defineProps<{ attributes: AttributeWithValuesType[]; existingImages: ProductImageType[] }>()
+defineProps<{ variantAxes: AttributeWithValuesType[]; existingImages: ProductImageType[] }>()
 
 const form = inject(ProductFormKey)!
 
@@ -42,7 +42,7 @@ function remove(index: number) {
       v-for="(_, index) in form.variants"
       :key="index"
       :index="index"
-      :attributes="attributes"
+      :variant-axes="variantAxes"
       :images="existingImages"
       @remove="remove(index)"
     />

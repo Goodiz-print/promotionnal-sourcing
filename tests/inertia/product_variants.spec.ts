@@ -171,12 +171,85 @@ describe('product_variants_fields.vue', () => {
     const form = reactive({ variants: [], priceTiers: [], errors: {} })
 
     const wrapper = mount(Fields, {
-      props: { attributes: [], existingImages: [] },
+      props: { variantAxes: [], existingImages: [] },
       global: { provide: { [ProductFormKey as symbol]: form } },
     })
     await wrapper.find('button').trigger('click')
 
     expect(form.variants).toHaveLength(1)
     expect(wrapper.find('input').exists()).toBe(true)
+  })
+})
+
+describe('product_variant_row.vue — axes de déclinaison', () => {
+  const axis = (id: number, slug: string, values: Array<[number, string]>) => ({
+    id,
+    slug,
+    name: slug === 'size' ? 'Taille' : 'Couleur',
+    type: 'enum' as const,
+    unit: null,
+    isFilterable: true,
+    isMultiple: false,
+    filterMode: 'any' as const,
+    isVariantAxis: true,
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: null,
+    values: values.map(([valueId, label]) => ({
+      id: valueId,
+      attributeId: id,
+      value: label.toLowerCase(),
+      slug: label.toLowerCase(),
+      label,
+      synonyms: [],
+      hex: null,
+      parentValueId: null,
+      position: 0,
+    })),
+  })
+  const color = axis(1, 'color', [[11, 'Bleu']])
+  const size = axis(2, 'size', [
+    [21, 'S'],
+    [22, 'M'],
+  ])
+
+  async function mountRow(variantAxes: unknown[], attributeValueIds: number[] = []) {
+    const { reactive } = await import('vue')
+    const { ProductFormKey } = await import('~/components/products/form/types')
+    const { default: Row } = await import('~/components/products/form/product_variant_row.vue')
+    const form = reactive({
+      variants: [{ sku: 'T-S', isActive: true, imageId: null, gtin: '', attributeValueIds }],
+      errors: {},
+    })
+    const wrapper = mount(Row, {
+      props: { index: 0, variantAxes, images: [] } as never,
+      global: { provide: { [ProductFormKey as symbol]: form } },
+    })
+    return { wrapper, form }
+  }
+
+  it('un sélecteur par axe reçu, aucun autre attribut', async () => {
+    const { wrapper } = await mountRow([color, size])
+
+    const selects = wrapper.find('[data-testid="variant-axes"]').findAll('select')
+    expect(selects.map((select) => select.attributes('id'))).toEqual([
+      'variant-0-attr-1',
+      'variant-0-attr-2',
+    ])
+    expect(wrapper.find('[data-testid="variant-axes"]').text()).toContain('Taille')
+  })
+
+  it('choisir une taille remplace la précédente et garde la couleur', async () => {
+    const { wrapper, form } = await mountRow([color, size], [11, 21])
+
+    expect((wrapper.find('#variant-0-attr-2').element as HTMLSelectElement).value).toBe('21')
+    await wrapper.find('#variant-0-attr-2').setValue('22')
+
+    expect(form.variants[0].attributeValueIds).toEqual([11, 22])
+  })
+
+  it('sans axe applicable, pas de bloc d’axes', async () => {
+    const { wrapper } = await mountRow([])
+
+    expect(wrapper.find('[data-testid="variant-axes"]').exists()).toBe(false)
   })
 })

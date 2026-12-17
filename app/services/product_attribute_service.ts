@@ -69,6 +69,21 @@ export default class ProductAttributeService {
   }
 
   /**
+   * Axes de déclinaison proposés sur chaque ligne de variante : attributs
+   * `is_variant_axis` que le produit peut porter (sa catégorie, ses ancêtres et
+   * les attributs communs couleur / nuance), avec leurs valeurs, par slug.
+   */
+  async variantAxes(categoryId: number | null): Promise<Attribute[]> {
+    const allowed = await this.allowedAttributeIds(categoryId)
+    return Attribute.query()
+      .where('isVariantAxis', true)
+      .whereIn('id', [...allowed])
+      .preload('translations')
+      .preload('values', (values) => values.preload('translations').orderBy('slug'))
+      .orderBy('slug')
+  }
+
+  /**
    * Remplace la saisie manuelle du produit pour les attributs autorisés. À
    * appeler dans la transaction qui sauvegarde le produit.
    */

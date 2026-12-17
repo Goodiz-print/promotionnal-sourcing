@@ -6,7 +6,7 @@ import Product from '#models/product'
 import Supplier from '#models/supplier'
 import Category from '#models/category'
 import { orderCategoriesAsTree } from '#shared/helpers/category_tree'
-import Attribute from '#models/attribute'
+import type Attribute from '#models/attribute'
 import Certification from '#models/certification'
 import MarkingTechnique from '#models/marking_technique'
 import ProductPackaging from '#models/product_packaging'
@@ -449,14 +449,11 @@ export default class SupplierProductService {
   }
 
   /**
-   * Attributs filtrables + valeurs (facettes éditables dans le formulaire).
+   * Axes de déclinaison proposés sur les lignes de variante du formulaire pour
+   * une catégorie (couleur et nuance sans catégorie).
    */
-  filterableAttributes(): Promise<Attribute[]> {
-    return Attribute.query()
-      .where('isFilterable', true)
-      .preload('translations')
-      .preload('values', (values) => values.preload('translations').orderBy('slug'))
-      .orderBy('slug')
+  variantAxes(categoryId: number | null): Promise<Attribute[]> {
+    return this.productAttributes.variantAxes(categoryId)
   }
 
   /**

@@ -281,3 +281,71 @@ test.group('ProductAttributeService — facettes de catégorie', (group) => {
     assert.lengthOf(facets.find((facet) => facet.attributeId === data.list.id)?.values ?? [], 2)
   })
 })
+
+test.group('ProductAttributeService — axes de déclinaison', (group) => {
+  useDatabase(group)
+
+  /** Axes communs (couleur, nuance), taille de la catégorie parente, intrus. */
+  async function axesFixture() {
+    const parent = await CategoryFactory.create()
+    const child = await CategoryFactory.merge({ parentId: parent.id }).create()
+    const axis = { isVariantAxis: true }
+    const color = await AttributeFactory.merge({ slug: 'color', ...axis }).create()
+    const shade = await AttributeFactory.merge({ slug: 'color-shade', ...axis }).create()
+    const material = await AttributeFactory.merge({ slug: 'material' }).create()
+    const size = await AttributeFactory.merge({ slug: 'size', ...axis }).create()
+    const otherAxis = await AttributeFactory.merge(axis).create()
+    const plainList = await AttributeFactory.create()
+    await AttributeValueFactory.merge({ attributeId: size.id }).createMany(2)
+    await CategoryAttributeFactory.merge({ categoryId: parent.id, attributeId: size.id }).create()
+    await CategoryAttributeFactory.merge({
+      categoryId: parent.id,
+      attributeId: plainList.id,
+    }).create()
+    return { child, color, shade, material, size, otherAxis, plainList }
+  }
+
+  test('sans catégorie : couleur et nuance seulement', async ({ assert }) => {
+    const data = await axesFixture()
+    const service = await app.container.make(ProductAttributeService)
+
+    const axes = await service.variantAxes(null)
+
+    assert.deepEqual(
+      axes.map((axis) => axis.slug),
+      ['color', 'color-shade']
+    )
+  })
+
+  test('catégorie : axes hérités des ancêtres, avec leurs valeurs ; ni liste ni axe étranger', async ({
+    assert,
+  }) => {
+    const data = await axesFixture()
+    const service = await app.container.make(ProductAttributeService)
+
+    const axes = await service.variantAxes(data.child.id)
+
+    assert.deepEqual(
+      axes.map((axis) => axis.id),
+      [data.color.id, data.shade.id, data.size.id]
+    )
+    assert.lengthOf(axes.find((axis) => axis.id === data.size.id)?.values ?? [], 2)
+    assert.notInclude(
+      axes.map((axis) => axis.id),
+      data.material.id
+    )
+  })
+
+  test('un attribut qui cesse d’être un axe n’est plus proposé', async ({ assert }) => {
+    const data = await axesFixture()
+    await data.size.merge({ isVariantAxis: false }).save()
+    const service = await app.container.make(ProductAttributeService)
+
+    const axes = await service.variantAxes(data.child.id)
+
+    assert.deepEqual(
+      axes.map((axis) => axis.slug),
+      ['color', 'color-shade']
+    )
+  })
+})

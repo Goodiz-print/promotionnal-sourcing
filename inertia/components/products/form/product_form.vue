@@ -30,7 +30,8 @@ const props = defineProps<{
   categories: CategoryType[]
   /** Attributs de la catégorie choisie (rechargés au changement de catégorie). */
   facets: CategoryAttributeType[]
-  attributes: AttributeWithValuesType[]
+  /** Axes de déclinaison de la catégorie choisie, rechargés avec `facets`. */
+  variantAxes: AttributeWithValuesType[]
   certifications: CertificationType[]
   markingTechniques: MarkingTechniqueType[]
   product?: ProductEditType
@@ -131,13 +132,13 @@ const form = useForm<ProductFormState>({
 
 provide(ProductFormKey, form)
 
-// Changer de catégorie recharge seulement les caractéristiques de la nouvelle
-// catégorie ; la saisie en cours est conservée.
+// Changer de catégorie recharge seulement les caractéristiques et les axes de
+// déclinaison de la nouvelle catégorie ; la saisie en cours est conservée.
 watch(
   () => form.categoryId,
   (categoryId) => {
     router.reload({
-      only: ['facets'],
+      only: ['facets', 'variantAxes'],
       data: { categoryId: categoryId ?? '' },
     })
   }
@@ -208,7 +209,7 @@ function cancel() {
     </BaseSection>
 
     <BaseSection as="fieldset" :title="t('products.manage.variants.title')">
-      <ProductVariantsFields :attributes="attributes" :existing-images="product?.images ?? []" />
+      <ProductVariantsFields :variant-axes="variantAxes" :existing-images="product?.images ?? []" />
     </BaseSection>
 
     <BaseSection
