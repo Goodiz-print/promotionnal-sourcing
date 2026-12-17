@@ -94,7 +94,9 @@ test.group('Recherche — documents d’index', (group) => {
     assert.include(attributes['color'], idOf('color', 'blue'))
     assert.deepEqual(attributes['material'], [idOf('material', 'organic-cotton')])
     assert.deepEqual(attributes['cap-panels'], [idOf('cap-panels', '6')])
-    // Les clés sont des slugs d'attribut, les valeurs des identifiants de valeur.
+    // Les clés sont des slugs d'attribut ; les valeurs, des identifiants de
+    // valeur (listes) ou la mesure (grammage de démo, 280 g/m²).
+    assert.deepEqual(attributes['cap-weight'], [280])
     assert.sameMembers(Object.keys(attributes), [
       'color',
       'color-shade',
@@ -102,6 +104,7 @@ test.group('Recherche — documents d’index', (group) => {
       'cap-panels',
       'cap-type',
       'cap-closure',
+      'cap-weight',
     ])
   })
 
