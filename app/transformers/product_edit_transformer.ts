@@ -11,12 +11,13 @@ import type StorageObject from '#models/storage_object'
 import { CONTENT_LOCALES, type ContentLocale, type Locale } from '#shared/types/i18n'
 import { productQualityReport } from '#shared/helpers/product_quality'
 import { isoDay } from '#shared/helpers/date'
-import type { ProductEditType } from '#shared/types/product'
+import type { ProductEditType, ProductScalarAttributeInput } from '#shared/types/product'
+import type ProductAttribute from '#models/product_attribute'
 
 /**
  * Produit pour le formulaire d'édition fournisseur : traductions par locale
  * (les deux, vides si absentes), facettes sélectionnées et galerie. Requiert
- * `translations`, `attributeValues`, `images`, `variants.attributes` et
+ * `translations`, `attributeValues`, `productAttributes` (scalaires), `images`, `variants.attributes` et
  * `priceTiers` et `documents.storageObject` préchargés (cf. `findOwned`).
  */
 export default class ProductEditTransformer extends BaseTransformer<Product> {
@@ -78,6 +79,8 @@ export default class ProductEditTransformer extends BaseTransformer<Product> {
       certificationIds: this.resource.certifications.map((certification) => certification.id),
       translations,
       attributeValueIds: this.resource.attributeValues.map((value) => value.id),
+      // Valeurs scalaires (nombre, oui / non, texte) : `null` = non renseignée.
+      attributeScalars: this.resource.productAttributes.map(scalarInput),
       images: this.resource.images.map((image) => new ProductImageTransformer(image).toObject()),
       variants: this.resource.variants.map((variant) =>
         new ProductVariantTransformer(variant).toObject()
@@ -106,5 +109,15 @@ export default class ProductEditTransformer extends BaseTransformer<Product> {
         translations: this.resource.translations,
       }),
     }
+  }
+}
+
+/** Valeur scalaire telle que le formulaire la saisit (décimal lu comme nombre). */
+function scalarInput(row: ProductAttribute): ProductScalarAttributeInput {
+  return {
+    attributeId: row.attributeId,
+    valueNumber: row.valueNumber === null ? null : Number(row.valueNumber),
+    valueBoolean: row.valueBoolean,
+    valueString: row.valueString,
   }
 }

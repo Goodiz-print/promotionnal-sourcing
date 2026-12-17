@@ -192,3 +192,13 @@ export class CategoryAttributeAlreadyExistsException extends Exception {
 export function invalidCategoryAttributeRanges(message: string) {
   return new errors.E_VALIDATION_ERROR([{ field: 'ranges', message, rule: 'ranges' }])
 }
+
+/**
+ * Valeur saisie hors du type de son attribut (nombre négatif ou trop grand,
+ * texte vide ou trop long, oui / non attendu) : rejetée à l'écriture.
+ */
+export class ProductAttributeValueInvalidException extends Exception {
+  static status = 422
+  static code = 'E_PRODUCT_ATTRIBUTE_VALUE_INVALID'
+  static message = 'Invalid product attribute value'
+}

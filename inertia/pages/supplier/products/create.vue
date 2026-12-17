@@ -4,13 +4,14 @@ import { useI18n } from '~/i18n'
 import { urlFor } from '~/client'
 import BasePageHeader from '~/components/base/base_page_header.vue'
 import ProductForm from '~/components/products/form/product_form.vue'
-import type { CategoryType } from '#shared/types/category'
+import type { CategoryAttributeType, CategoryType } from '#shared/types/category'
 import type { AttributeWithValuesType } from '#shared/types/attribute'
 import type { CertificationType } from '#shared/types/certification'
 import type { MarkingTechniqueType } from '#shared/types/marking'
 
 defineProps<{
   categories: CategoryType[]
+  facets: CategoryAttributeType[]
   attributes: AttributeWithValuesType[]
   certifications: CertificationType[]
   markingTechniques: MarkingTechniqueType[]
@@ -31,6 +32,7 @@ const { t, locale } = useI18n()
     <ProductForm
       mode="create"
       :categories="categories"
+      :facets="facets"
       :attributes="attributes"
       :certifications="certifications"
       :marking-techniques="markingTechniques"
