@@ -306,7 +306,7 @@ test.group('ProductAttributeService — axes de déclinaison', (group) => {
   }
 
   test('sans catégorie : couleur et nuance seulement', async ({ assert }) => {
-    const data = await axesFixture()
+    await axesFixture()
     const service = await app.container.make(ProductAttributeService)
 
     const axes = await service.variantAxes(null)
@@ -346,6 +346,39 @@ test.group('ProductAttributeService — axes de déclinaison', (group) => {
     assert.deepEqual(
       axes.map((axis) => axis.slug),
       ['color', 'color-shade']
+    )
+  })
+})
+
+test.group('ProductAttributeService — ordre des axes de déclinaison', (group) => {
+  useDatabase(group)
+
+  test('communs d’abord, puis ordre du classeur de la catégorie (pas l’ordre alphabétique)', async ({
+    assert,
+  }) => {
+    const category = await CategoryFactory.create()
+    const axis = { isVariantAxis: true }
+    await AttributeFactory.merge({ slug: 'color-shade', ...axis }).create()
+    await AttributeFactory.merge({ slug: 'color', ...axis }).create()
+    const zeta = await AttributeFactory.merge({ slug: 'a-zeta', ...axis }).create()
+    const alpha = await AttributeFactory.merge({ slug: 'z-alpha', ...axis }).create()
+    await CategoryAttributeFactory.merge({
+      categoryId: category.id,
+      attributeId: alpha.id,
+      position: 1,
+    }).create()
+    await CategoryAttributeFactory.merge({
+      categoryId: category.id,
+      attributeId: zeta.id,
+      position: 2,
+    }).create()
+    const service = await app.container.make(ProductAttributeService)
+
+    const axes = await service.variantAxes(category.id)
+
+    assert.deepEqual(
+      axes.map((item) => item.slug),
+      ['color', 'color-shade', 'z-alpha', 'a-zeta']
     )
   })
 })

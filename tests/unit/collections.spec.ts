@@ -1,5 +1,11 @@
 import { test } from '@japa/runner'
-import { compareCodeUnits, moveItem, pickDefined, toArray } from '#shared/helpers/collections'
+import {
+  compareCodeUnits,
+  moveItem,
+  pickDefined,
+  sortedByReference,
+  toArray,
+} from '#shared/helpers/collections'
 
 test.group('toArray', () => {
   test('garde un tableau tel quel', ({ assert }) => {
@@ -67,5 +73,34 @@ test.group('moveItem', () => {
     const items = ['a', 'b', 'c']
     moveItem(items, 1, 'up')
     assert.deepEqual(items, ['a', 'b', 'c'])
+  })
+})
+
+test.group('sortedByReference', () => {
+  const item = (id: number) => ({ id })
+
+  test('suit l’ordre de la référence', ({ assert }) => {
+    const sorted = sortedByReference([item(3), item(1), item(2)], (i) => i.id, [2, 3, 1])
+    assert.deepEqual(
+      sorted.map((i) => i.id),
+      [2, 3, 1]
+    )
+  })
+
+  test('les absents de la référence viennent après, dans leur ordre', ({ assert }) => {
+    const sorted = sortedByReference([item(9), item(1), item(8)], (i) => i.id, [1])
+    assert.deepEqual(
+      sorted.map((i) => i.id),
+      [1, 9, 8]
+    )
+  })
+
+  test('ne modifie pas le tableau reçu', ({ assert }) => {
+    const items = [item(2), item(1)]
+    sortedByReference(items, (i) => i.id, [1, 2])
+    assert.deepEqual(
+      items.map((i) => i.id),
+      [2, 1]
+    )
   })
 })

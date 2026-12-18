@@ -47,7 +47,7 @@ test.group('Espace fournisseur — axes de déclinaison', (group) => {
     assert,
   }) => {
     const { owner, organization } = await createSupplierOrg()
-    const { category, color, size, material, medium } = await categoryWithAxes()
+    const { category, medium } = await categoryWithAxes()
     await browserContext.loginAs(owner)
 
     const page = await visit('/fr/supplier/products/new')
@@ -59,9 +59,9 @@ test.group('Espace fournisseur — axes de déclinaison', (group) => {
 
     // Les axes de la catégorie arrivent avec le rechargement partiel.
     const axes = page.getByTestId('variant-axes')
-    await axes.locator(`#variant-0-attr-${size.id}`).selectOption({ value: String(medium.id) })
-    assert.isTrue(await axes.locator(`#variant-0-attr-${color.id}`).isVisible())
-    assert.equal(await axes.locator(`#variant-0-attr-${material.id}`).count(), 0)
+    await axes.getByLabel('Taille').selectOption({ value: String(medium.id) })
+    assert.isTrue(await axes.getByLabel('Couleur').isVisible())
+    assert.equal(await axes.getByLabel('Matière').count(), 0)
     await button(page, 'Enregistrer').click()
 
     await page.assertPath('/fr/supplier/products')
@@ -83,10 +83,43 @@ test.group('Espace fournisseur — axes de déclinaison', (group) => {
     const edit = await visit(`/fr/supplier/products/${product.id}/edit`)
     await waitForHydration(edit)
     const editAxes = edit.getByTestId('variant-axes')
-    assert.equal(
-      await editAxes.locator(`#variant-0-attr-${size.id}`).inputValue(),
-      String(medium.id)
-    )
-    assert.equal(await editAxes.locator(`#variant-0-attr-${material.id}`).count(), 0)
+    assert.equal(await editAxes.getByLabel('Taille').inputValue(), String(medium.id))
+    assert.equal(await editAxes.getByLabel('Matière').count(), 0)
+  })
+
+  test('changer pour une catégorie sans taille retire la taille choisie', async ({
+    visit,
+    browserContext,
+    assert,
+  }) => {
+    const { owner, organization } = await createSupplierOrg()
+    const { category, medium } = await categoryWithAxes()
+    const mugs = await CategoryFactory.create()
+    await browserContext.loginAs(owner)
+
+    const page = await visit('/fr/supplier/products/new')
+    await page.getByLabel('Référence fournisseur').fill('MUG-01')
+    await page.getByLabel('Nom').first().fill('Mug')
+    await page.locator('#category').selectOption({ value: String(category.id) })
+    await button(page, 'Ajouter une variante').click()
+    await page.getByLabel('SKU').fill('MUG-01-BLEU')
+    const axes = page.getByTestId('variant-axes')
+    await axes.getByLabel('Taille').selectOption({ value: String(medium.id) })
+
+    // Nouvelle catégorie sans taille : le sélecteur disparaît avec sa valeur.
+    await page.locator('#category').selectOption({ value: String(mugs.id) })
+    await axes.getByLabel('Taille').waitFor({ state: 'detached' })
+    await button(page, 'Enregistrer').click()
+
+    await page.assertPath('/fr/supplier/products')
+    await assertToast(page, 'Produit créé.')
+    const supplier = await Supplier.findByOrFail('organizationId', organization.id)
+    const product = await Product.findByOrFail('supplierId', supplier.id)
+    const variant = await ProductVariant.query()
+      .where('productId', product.id)
+      .preload('attributes')
+      .firstOrFail()
+    assert.equal(variant.sku, 'MUG-01-BLEU')
+    assert.deepEqual(variant.attributes, [])
   })
 })

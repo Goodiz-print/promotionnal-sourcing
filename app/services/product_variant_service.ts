@@ -1,5 +1,6 @@
 import { inject } from '@adonisjs/core'
 import { DateTime } from 'luxon'
+import logger from '@adonisjs/core/services/logger'
 import ProductImage from '#models/product_image'
 import ProductPriceTier from '#models/product_price_tier'
 import ProductVariant from '#models/product_variant'
@@ -184,7 +185,9 @@ export default class ProductVariantService {
     { index, valueIds }: VariantAttributesSync
   ): Promise<void> {
     const field = `variants.${index}.attributeValueIds`
-    const values = variantAxisValueRefs(await this.requestedValues(trx, valueIds, field))
+    const requested = await this.requestedValues(trx, valueIds, field)
+    const values = variantAxisValueRefs(requested)
+    this.reportIgnored(variant, requested.length - values.length)
     if (hasSeveralValuesPerAttribute(values)) {
       throw invalidVariantInput(field, 'One value per attribute', 'unique')
     }
@@ -197,6 +200,18 @@ export default class ProductVariantService {
         attributeValueId: value.id,
       })),
       { client: trx }
+    )
+  }
+
+  /**
+   * Trace des valeurs hors axe ignorées : un axe décoché au back-office fait
+   * disparaître ses valeurs des déclinaisons importées, sans autre signal.
+   */
+  private reportIgnored(variant: ProductVariant, ignored: number): void {
+    if (ignored === 0) return
+    logger.warn(
+      { productId: variant.productId, sku: variant.sku, ignored },
+      'product variant: values of non-axis attributes ignored'
     )
   }
 

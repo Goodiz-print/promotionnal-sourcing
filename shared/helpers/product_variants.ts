@@ -44,3 +44,28 @@ export function variantAxisValueRefs(
 export function hasSeveralValuesPerAttribute(values: Array<{ attributeId: number }>): boolean {
   return new Set(values.map((value) => value.attributeId)).size !== values.length
 }
+
+/** Axe proposé sur une ligne de déclinaison : son identifiant et ses valeurs. */
+interface VariantAxisRef extends VariantAxisValues {
+  id: number
+}
+
+/**
+ * Valeurs d'une déclinaison après un changement des axes proposés (nouvelle
+ * catégorie) : celles d'un axe **retiré** de la liste partent, sinon elles
+ * resteraient cachées et seraient enregistrées. Une valeur qu'aucun des deux
+ * jeux n'affiche (taille importée sur une catégorie sans taille) est gardée.
+ */
+export function withoutDroppedAxisValues(
+  selectedIds: number[],
+  previousAxes: VariantAxisRef[],
+  nextAxes: VariantAxisRef[]
+): number[] {
+  const kept = new Set(nextAxes.map((axis) => axis.id))
+  const dropped = new Set(
+    previousAxes
+      .filter((axis) => !kept.has(axis.id))
+      .flatMap((axis) => axis.values.map((value) => value.id))
+  )
+  return selectedIds.filter((id) => !dropped.has(id))
+}

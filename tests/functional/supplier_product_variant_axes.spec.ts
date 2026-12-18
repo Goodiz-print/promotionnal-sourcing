@@ -130,7 +130,7 @@ test.group('Formulaire produit fournisseur — axes de déclinaison', (group) =>
 
     const response = await client
       .post('/fr/supplier/products')
-      .withInertia()
+      .redirects(0)
       .withCsrfToken()
       .loginAs(user)
       .json({
@@ -142,7 +142,12 @@ test.group('Formulaire produit fournisseur — axes de déclinaison', (group) =>
         variants: [{ sku: 'AXES-X', attributeValueIds: [999_999_999] }],
       })
 
-    assert.notEqual(response.status(), 500)
+    // Redirection vers le formulaire, erreur rattachée au champ de la ligne.
+    response.assertStatus(302)
+    assert.include(
+      Object.keys(response.flashMessages().inputErrorsBag ?? {}),
+      'variants.0.attributeValueIds'
+    )
     assert.isNull(await Product.findBy('slug', 'mug-axes-inconnus'))
     assert.lengthOf(await ProductVariant.query().where('sku', 'AXES-X'), 0)
   })

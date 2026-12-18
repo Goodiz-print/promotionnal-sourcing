@@ -1,6 +1,7 @@
 import { test } from '@japa/runner'
 import app from '@adonisjs/core/services/app'
 import db from '@adonisjs/lucid/services/db'
+import logger from '@adonisjs/core/services/logger'
 import ProductVariant from '#models/product_variant'
 import ProductVariantAttribute from '#models/product_variant_attribute'
 import ProductVariantService from '#services/product_variant_service'
@@ -247,14 +248,41 @@ test.group('ProductVariantService — axes de déclinaison', (group) => {
     }
   }
 
+  /** Avertissements du logger applicatif émis pendant `run`. */
+  async function warningsDuring(run: () => Promise<unknown>): Promise<unknown[]> {
+    const warnings: unknown[] = []
+    const warn = logger.warn
+    logger.warn = ((payload: unknown) => warnings.push(payload)) as typeof logger.warn
+    try {
+      await run()
+    } finally {
+      logger.warn = warn
+    }
+    return warnings
+  }
+
   test('écrit la valeur d’un axe, ignore celle d’un attribut qui n’en est pas un', async ({
     assert,
   }) => {
     const data = await axesFixture()
 
-    await sync(data.product, [{ sku: 'T-S', attributeValueIds: [data.small.id, data.cotton.id] }])
+    const warnings = await warningsDuring(() =>
+      sync(data.product, [{ sku: 'T-S', attributeValueIds: [data.small.id, data.cotton.id] }])
+    )
 
     assert.deepEqual(await valueIdsOf(data.product), [data.small.id])
+    // Trace : un axe décoché ne fait pas disparaître les valeurs sans signal.
+    assert.deepEqual(warnings, [{ productId: data.product.id, sku: 'T-S', ignored: 1 }])
+  })
+
+  test('aucune valeur ignorée : aucun avertissement', async ({ assert }) => {
+    const data = await axesFixture()
+
+    const warnings = await warningsDuring(() =>
+      sync(data.product, [{ sku: 'T-S', attributeValueIds: [data.small.id] }])
+    )
+
+    assert.deepEqual(warnings, [])
   })
 
   test('réenregistrer une déclinaison retire une ancienne valeur hors axe', async ({ assert }) => {

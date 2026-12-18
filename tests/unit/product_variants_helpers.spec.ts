@@ -4,6 +4,7 @@ import {
   selectedAxisValue,
   variantAxisValueRefs,
   withAxisValue,
+  withoutDroppedAxisValues,
 } from '#shared/helpers/product_variants'
 
 /** Taille : valeurs 11 et 12. Couleur : 21. */
@@ -57,5 +58,26 @@ test.group('product_variants — règle d’écriture', () => {
     )
     assert.isFalse(hasSeveralValuesPerAttribute([{ attributeId: 1 }, { attributeId: 2 }]))
     assert.isFalse(hasSeveralValuesPerAttribute([]))
+  })
+})
+
+test.group('product_variants — changement des axes proposés', () => {
+  const COLOR = { id: 1, values: [{ id: 21 }] }
+  const SIZE_AXIS = { id: 2, values: [{ id: 11 }, { id: 12 }] }
+
+  test('withoutDroppedAxisValues : retire les valeurs d’un axe qui disparaît', ({ assert }) => {
+    assert.deepEqual(withoutDroppedAxisValues([21, 12], [COLOR, SIZE_AXIS], [COLOR]), [21])
+  })
+
+  test('withoutDroppedAxisValues : garde les valeurs des axes toujours proposés', ({ assert }) => {
+    assert.deepEqual(
+      withoutDroppedAxisValues([21, 12], [COLOR, SIZE_AXIS], [SIZE_AXIS, COLOR]),
+      [21, 12]
+    )
+  })
+
+  test('withoutDroppedAxisValues : garde une valeur qu’aucun jeu n’affichait', ({ assert }) => {
+    assert.deepEqual(withoutDroppedAxisValues([21, 99], [COLOR], []), [99])
+    assert.deepEqual(withoutDroppedAxisValues([12], [COLOR], [COLOR]), [12])
   })
 })

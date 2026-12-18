@@ -253,3 +253,33 @@ describe('product_variant_row.vue — axes de déclinaison', () => {
     expect(wrapper.find('[data-testid="variant-axes"]').exists()).toBe(false)
   })
 })
+
+describe('product_variants_fields.vue — changement de catégorie', () => {
+  const axis = (id: number, valueIds: number[]) => ({
+    id,
+    slug: `axis-${id}`,
+    values: valueIds.map((v) => ({ id: v })),
+  })
+
+  it('les valeurs d’un axe qui n’est plus proposé quittent les lignes', async () => {
+    const { reactive } = await import('vue')
+    const { ProductFormKey } = await import('~/components/products/form/types')
+    const { default: Fields } =
+      await import('~/components/products/form/product_variants_fields.vue')
+    const form = reactive({
+      variants: [
+        { sku: 'T-S', isActive: true, imageId: null, gtin: '', attributeValueIds: [11, 21] },
+      ],
+      priceTiers: [],
+      errors: {},
+    })
+    const wrapper = mount(Fields, {
+      props: { variantAxes: [axis(1, [11]), axis(2, [21, 22])], existingImages: [] } as never,
+      global: { provide: { [ProductFormKey as symbol]: form } },
+    })
+
+    await wrapper.setProps({ variantAxes: [axis(1, [11])] } as never)
+
+    expect(form.variants[0].attributeValueIds).toEqual([11])
+  })
+})
