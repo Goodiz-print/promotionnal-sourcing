@@ -7,7 +7,7 @@
 | Environnement | Applications                                                        | PostgreSQL             | Cellar                    | Meilisearch                        | Déclenchement                       |
 | ------------- | ------------------------------------------------------------------- | ---------------------- | ------------------------- | ---------------------------------- | ----------------------------------- |
 | Dev (local)   | `pnpm dev:all` sur le poste                                         | Conteneur local        | S3Mock (`localhost:9090`) | Service `meilisearch` du compose   | Manuel                              |
-| Staging       | Docker XS (web), Docker XS (worker), Docker XS (worker bulk)        | PostgreSQL XS Small    | Bucket staging            | À choisir (ADR 0004), sinon absent | Push sur `main`, commit testé       |
+| Staging       | Docker XS (web), Docker XS (worker), Docker XS (worker bulk)        | PostgreSQL XS Small    | Bucket staging            | À choisir (ADR 0004), sinon absent | Tag `vX.Y.Z-rc.N`                   |
 | Production    | Docker XS ×2 (web), Docker XS (worker), Docker S ×1-2 (worker bulk) | PostgreSQL S Big Space | Bucket prod               | À choisir (ADR 0004)               | Tag `vX.Y.Z` + approbation manuelle |
 | Review        | Un conteneur web + worker par PR                                    | Base jetable           | Bucket review partagé     | Absent (recherche PostgreSQL)      | Label `review` (livraison à venir)  |
 
@@ -15,9 +15,11 @@ Tous les environnements vivent dans la même organisation Clever, « Promotional
 
 ## Règles
 
-- **Staging** : déploiement automatique à chaque push sur `main` (`.github/workflows/docker.yml`, actif quand la variable de dépôt `DEPLOY_STAGING` vaut `true`), une fois le commit testé (voir « Pas de CI rejouée sur main » ci-dessous). Les runs passent un par un, dans l'ordre des merges. Si trois merges s'enchaînent, le run du milieu est annulé : son commit n'a pas d'image, il faut relancer ce run avant de le taguer.
+- **Un push sur `main` ne déploie rien** : `docker.yml` construit l'image du commit, une fois le commit testé (voir « Pas de CI rejouée sur main » ci-dessous). Les runs passent un par un, dans l'ordre des merges. Si trois merges s'enchaînent, le run du milieu est annulé : son commit n'a pas d'image, il faut relancer ce run avant de le taguer.
+- **Staging** : déploiement uniquement sur un tag de pré-version `vX.Y.Z-rc.N`, posé par `pnpm deploy:staging` (`scripts/deploy/tag_staging.sh`), sans approbation (`.github/workflows/staging.yml`, actif quand la variable de dépôt `DEPLOY_STAGING` vaut `true`).
 - **Prod** : déploiement uniquement sur un tag `vX.Y.Z`, après approbation manuelle (environnement GitHub `production`, `.github/workflows/release.yml`).
-- **Une image par commit** : construite une fois par `docker.yml` sur `main`, poussée sur GHCR et taguée au SHA. La prod réutilise cette image, sans rebuild.
+- **Un tag de staging ne part jamais en production**, et inversement. `scripts/deploy/release_tag.sh` est la seule règle qui associe un tag à un environnement (`vX.Y.Z` → production, `vX.Y.Z-rc.N` → staging, tout autre tag est refusé). Trois verrous l'appliquent : le filtre de tags de chaque workflow (`release.yml` exclut `v*-*`), la vérification de `resolve_release_image.sh` avant tout déploiement (lancement manuel compris), et l'environnement GitHub codé en dur dans chaque workflow. Testé par `scripts/ci/test_release_tags.sh` en CI.
+- **Une image par commit** : construite une fois par `docker.yml` sur `main`, poussée sur GHCR et taguée au SHA. Staging et prod réutilisent cette image, sans rebuild. Si le tag est poussé alors que le build du commit tourne encore, le déploiement l'attend (50 min au plus, le temps d'une CI complète rejouée puis du build).
 - **Migrations avant redémarrage**, par la CI. Ordre : migrations, web, worker, worker bulk.
 
 ## Pas de CI rejouée sur main
@@ -55,11 +57,27 @@ La « construction » côté Clever se réduit à tirer l'image. Elle est réfé
 
 ## Release
 
-1. Merge sur `main`. La CI teste ; `docker.yml` construit `…:<sha>`, lance les migrations de staging, déploie web puis worker, vérifie que `GET /health` annonce ce commit, puis synchronise les réglages de l'index de recherche.
-2. Vérification sur staging.
-3. `git tag vX.Y.Z && git push origin vX.Y.Z` (sur un commit de `main` dont l'image existe).
-4. `release.yml` pose le tag `vX.Y.Z` sur l'image du commit, puis attend l'approbation du job `production`.
-5. Sur approbation : migrations, web, worker, vérification que `GET /health` annonce la version déployée, puis synchronisation des réglages de l'index de recherche (`search:sync-settings`).
+1. Merge sur `main`. La CI teste ; `docker.yml` construit `…:<sha>`. Rien n'est déployé.
+2. `pnpm deploy:staging` : pose et pousse le tag de pré-version suivant sur le dernier commit de `main` (voir ci-dessous). `staging.yml` pose ce tag sur l'image du commit, lance les migrations de staging, déploie web puis workers, vérifie que `GET /health` annonce ce commit, puis synchronise les réglages de l'index de recherche.
+3. Vérification sur staging. Pour corriger : merger le correctif, relancer `pnpm deploy:staging` (`-rc.2`, `-rc.3`…).
+4. Sur le commit validé en staging : `git tag vX.Y.Z <commit> && git push origin vX.Y.Z` (même numéro, sans `-rc`).
+5. `release.yml` pose le tag `vX.Y.Z` sur l'image du commit, puis attend l'approbation du job `production`.
+6. Sur approbation : migrations, web, worker, vérification que `GET /health` annonce la version déployée, puis synchronisation des réglages de l'index de recherche (`search:sync-settings`).
+
+### Déployer en staging
+
+```bash
+pnpm deploy:staging                       # pré-version en cours, sinon dernière version + 1 (patch)
+pnpm deploy:staging v1.5.0                # prépare une version précise (ex. mineure)
+pnpm deploy:staging --commit <sha>        # un autre commit de main que le dernier
+pnpm deploy:staging --dry-run             # affiche le tag sans rien pousser
+```
+
+Le script récupère `origin/main` et les tags, calcule le tag (`v1.3.3-rc.1`, puis `-rc.2`… tant que `v1.3.3` n'est pas publiée), demande confirmation (`--yes` pour s'en passer), puis pousse un tag annoté. Il refuse une version déjà en production et un commit qui n'est pas sur `main`. Il ne crée jamais de tag de production.
+
+L'environnement GitHub `staging` doit n'accepter que `main` et les tags `v*-rc.*` (réglage manuel : [`deploiement-clever-setup.md`](deploiement-clever-setup.md) § 5).
+
+Redéployer une pré-version existante : Actions → **Staging** → « Run workflow » avec son tag (ex. `v1.3.3-rc.2`). Un tag `vX.Y.Z` y est refusé.
 
 ## Image Docker
 

@@ -67,12 +67,15 @@ Dans Settings → Environments, créer `staging` et `production` :
 | Variable `CLEVER_APP_WEB`, `CLEVER_APP_WORKER`, `CLEVER_APP_WORKER_BULK` | Identifiants `app_…` affichés par le script                           |
 | Variable `APP_URL`                                                       | `https://<domaine>`, sans barre finale                                |
 | `production` uniquement                                                  | « Required reviewers » ; déploiement limité à `main` et aux tags `v*` |
+| `staging` uniquement                                                     | Déploiement limité à `main` et aux tags `v*-rc.*`                     |
 
-Puis, dans Settings → Secrets and variables → Actions → Variables du dépôt : `DEPLOY_STAGING=true`. Tant que cette variable est absente, `docker.yml` pousse l'image sur GHCR sans rien déployer.
+Les règles « Deployment branches and tags » (Settings → Environments → `<environnement>`) empêchent un lancement manuel depuis une branche de travail, dont les scripts pourraient avoir été modifiés, de viser l'environnement. Les workflows **Seed staging** et **Admin plateforme**, lancés depuis `main`, restent autorisés.
+
+Puis, dans Settings → Secrets and variables → Actions → Variables du dépôt : `DEPLOY_STAGING=true`. Tant que cette variable est absente, un tag `vX.Y.Z-rc.N` ne déploie rien (`staging.yml`) ; `docker.yml` pousse l'image sur GHCR dans tous les cas.
 
 ## 6. Premier déploiement
 
-1. Relancer le workflow **Docker** du dernier commit de `main` (ou merger une PR) : migrations, web, worker, worker bulk, puis `GET /health`.
+1. Une fois le workflow **Docker** passé sur le dernier commit de `main`, lancer `pnpm deploy:staging` : migrations, web, worker, worker bulk, puis `GET /health`.
 2. Données de test du staging : définir `SEED_DEMO_PASSWORD`, `SEED_ADMIN_EMAILS` et les identifiants des flux fournisseurs sur l'application web, puis lancer le workflow **Seed staging** (Actions → Seed staging → Run workflow). Voir [`deploiement.md` § Données du staging](deploiement.md#données-du-staging).
 3. Production : `git tag v0.1.0 && git push origin v0.1.0`, approuver le job `production`. Le référentiel (rôles, catégories…) est semé par l'étape de migrations ; aucune donnée de démo.
 4. Premier admin de la production : s'inscrire sur le site, puis lancer le workflow **Admin plateforme** (`production`, son e-mail, `grant`) et l'approuver. Voir [`deploiement.md` § Admins plateforme](deploiement.md#admins-plateforme).
