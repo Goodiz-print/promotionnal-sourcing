@@ -1,8 +1,9 @@
 name: Docker
 
-# À chaque push sur main : construit l'image du commit, la pousse sur GHCR (une
-# image par commit, taguée au SHA), puis la déploie en staging. La production
-# réutilise cette image, sans reconstruction (release.yml).
+# À chaque push sur main : construit l'image du commit et la pousse sur GHCR (une
+# image par commit, taguée au SHA). Rien n'est déployé ici : un tag `vX.Y.Z-rc.N`
+# déploie cette image en staging (staging.yml), un tag `vX.Y.Z` en production
+# (release.yml), toujours sans reconstruction.
 #
 # La CI ne tourne plus sur main (quota de minutes) : si le commit est identique à
 # la tête déjà testée de sa PR, l'image est construite directement ; sinon (PR pas
@@ -112,19 +113,3 @@ jobs:
             APP_VERSION=${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
-
-  # Désactivé tant que la variable de dépôt DEPLOY_STAGING ne vaut pas `true`
-  # (infrastructure Clever Cloud à créer d'abord : docs/deploiement-clever-setup.md).
-  deploy-staging:
-    needs: build-push
-    # Condition explicite : sans elle, le saut de `ci` (ancêtre) sauterait ce job.
-    if: ${{ !cancelled() && needs.build-push.result == 'success' && vars.DEPLOY_STAGING == 'true' }}
-    permissions:
-      contents: read
-      packages: read
-    uses: ./.github/workflows/deploy.yml
-    with:
-      environment: staging
-      image: ${{ needs.build-push.outputs.image }}
-      version: ${{ github.sha }}
-    secrets: inherit
