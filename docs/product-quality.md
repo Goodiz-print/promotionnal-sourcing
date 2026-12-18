@@ -22,15 +22,24 @@ autres langues de contenu sont traduites automatiquement et ne déclenchent pas 
 
 - `productQualityReport(input)` : manques d'une fiche (transformers de la liste et du formulaire).
   Les caractéristiques manquantes sont calculées par l'appelant : sur le formulaire,
-  `ProductAttributeService#missingRequiredLabels` (→ `CatalogueFacetsService#missingRequiredAttributes`,
-  noms traduits) ; dans la liste, la colonne calculée `missing_attribute_slugs` de `listForOrg`.
+  `ProductAttributeService#missingRequiredLabels` (règle pure `missingRequiredFromFacets`, noms
+  traduits ; facettes déjà résolues par le contrôleur et relations préchargées par `findOwned`
+  réutilisées, sans requête de plus) ; dans la liste, la colonne calculée
+  `missing_attribute_slugs` de `listForOrg`.
 - `missingImageSql` / `missingTranslationSql` / `missingRequiredAttributeSql` / `missingOriginSql`
   / `productQualityFilterSql` : mêmes règles en SQL (filtres de liste, compteurs). Les filtres
-  `missing_image` regroupent galerie vide et variante sans image. `missingRequiredAttributeSql`
-  remonte les ancêtres par un CTE récursif (profondeur bornée).
-- `productQualityCountColumns(families)` : une colonne `COUNT` par famille et `total` sur les
-  seules familles demandées (toutes par défaut, `PRODUCT_QUALITY_ALERT_FILTERS` pour la
-  notification).
+  `missing_image` regroupent galerie vide et variante sans image.
+- **Caractéristiques en SQL** : `requiredCategoryAttributesSql` calcule, pour **toutes** les
+  catégories à la fois, les attributs obligatoires hérités (CTE récursif non corrélé, profondeur
+  bornée, lien le plus proche). La requête qui lit `missingRequiredAttributeSql` doit l'attacher
+  sous le nom `REQUIRED_CATEGORY_ATTRIBUTES_CTE` avec `withMaterialized` : il est calculé une seule
+  fois, pas une fois par produit (liste fournisseur, filtre admin, compteurs).
+- **Compteurs en une passe** (`ProductQualityService`) : une sous-requête évalue une fois par
+  produit les drapeaux des familles demandées (`productQualityFlagColumns`, les autres valent
+  `false` sans coût), la requête externe compte ces booléens (`productQualityAggregateColumns`,
+  `productQualityAnyFlagSql` pour `total` et le `HAVING`). `families` vaut toutes les familles par
+  défaut ; la notification passe `PRODUCT_QUALITY_ALERT_FILTERS`, et ses compteurs
+  « caractéristique » et « origine » valent alors 0.
 - `publishedProductSql` : produit publié (actif, non `retired`, dernière décision de modération
   autre qu'un rejet) — même définition que le filtre admin `visibility=published`.
 
@@ -40,6 +49,11 @@ autres langues de contenu sont traduites automatiquement et ne déclenchent pas 
   n'est pas encore traduit (la traduction automatique part à la publication).
 - **Badges de la liste fournisseur et bandeau du formulaire** : toutes les fiches, brouillons
   compris.
+- **Bandeau du formulaire et catégorie** : le bandeau reflète l'état **enregistré**. Si le
+  fournisseur change de catégorie dans le formulaire, seule la prop `facets` est rechargée : la
+  liste des caractéristiques manquantes reste celle de la catégorie enregistrée jusqu'à
+  l'enregistrement (alerte non bloquante, aucune incohérence possible à la publication). Les noms
+  sont énumérés dans la langue de l'interface (`formatList`, `Intl.ListFormat`).
 
 ## Où les alertes apparaissent
 

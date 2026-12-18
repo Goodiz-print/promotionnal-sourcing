@@ -319,4 +319,29 @@ test.group('ProductAttributeService — caractéristiques obligatoires manquante
     })
     assert.deepEqual(await service.missingRequiredLabels(data.product, 'fr'), [data.text.slug])
   })
+
+  test('missingRequiredLabels : relations préchargées et facettes fournies donnent le même résultat', async ({
+    assert,
+  }) => {
+    const data = await fixture()
+    await CategoryAttribute.query()
+      .where('categoryId', data.category.id)
+      .update({ isRequiredForPublication: true })
+    await write(data.product, {
+      valueIds: [data.values[0].id],
+      scalars: [{ attributeId: data.flag.id, valueBoolean: true }],
+    })
+    const service = await app.container.make(ProductAttributeService)
+    const expected = await service.missingRequiredLabels(data.product, 'fr')
+
+    await data.product.load((loader) =>
+      loader
+        .load('attributeValues')
+        .load('productAttributes', (rows) => rows.whereNull('attributeValueId'))
+    )
+    const facets = await service.categoryFacets(data.child.id, 'fr')
+
+    assert.sameMembers(expected, [data.weight.slug, data.text.slug])
+    assert.sameMembers(await service.missingRequiredLabels(data.product, 'fr', facets), expected)
+  })
 })

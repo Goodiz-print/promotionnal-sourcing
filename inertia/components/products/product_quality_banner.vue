@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { useI18n } from '~/i18n'
 import BaseAlert from '~/components/base/base_alert.vue'
-import { formatLocaleCodes } from '#shared/helpers/product_quality'
+import { formatList, formatLocaleCodes } from '#shared/helpers/product_quality'
 import type { ProductQualityReport } from '#shared/types/product_quality'
 
 /**
@@ -12,11 +12,11 @@ import type { ProductQualityReport } from '#shared/types/product_quality'
  */
 const props = defineProps<{ quality: ProductQualityReport }>()
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 
 const params = computed(() => ({
   locales: formatLocaleCodes(props.quality.missingLocales),
-  attributes: props.quality.missingAttributes.join(', '),
+  attributes: formatList(props.quality.missingAttributes, locale.value),
 }))
 </script>
 

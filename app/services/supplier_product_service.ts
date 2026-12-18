@@ -42,9 +42,11 @@ import {
 } from '#shared/types/i18n'
 import { MATERIAL_ATTRIBUTE_SLUG } from '#shared/types/certification'
 import {
+  REQUIRED_CATEGORY_ATTRIBUTES_CTE,
   missingRequiredAttributeSlugsSql,
   productQualityFilterSql,
   publishedProductSql,
+  requiredCategoryAttributesSql,
 } from '#shared/helpers/product_quality'
 import { findVariantUrl } from '#shared/helpers/image_variant'
 import { attributesInputOf, hasAttributesInput } from '#shared/helpers/product_attributes'
@@ -137,6 +139,9 @@ export default class SupplierProductService {
   listForOrg(org: Organization, quality?: ProductQualityFilter): Promise<Product[]> {
     return (
       Product.query()
+        // CTE non corrélé : les caractéristiques obligatoires de chaque catégorie
+        // sont calculées une seule fois pour toute la liste, pas par produit.
+        .withMaterialized(REQUIRED_CATEGORY_ATTRIBUTES_CTE, db.raw(requiredCategoryAttributesSql()))
         // Colonnes du modèle (sélection par défaut de Lucid) + la colonne calculée.
         .select('products.*')
         .select(

@@ -88,6 +88,14 @@ export type ProductQualityReport = {
   missingAttributes: string[]
 }
 
+/** Ce que la règle « caractéristique obligatoire » lit d'une facette résolue. */
+export interface RequiredFacetInput {
+  attributeId: number
+  slug: string
+  name: string | null
+  isRequiredForPublication: boolean
+}
+
 /** Caractéristique obligatoire non renseignée sur une fiche (nom traduit, `null` sans traduction). */
 export type MissingRequiredAttribute = {
   attributeId: number

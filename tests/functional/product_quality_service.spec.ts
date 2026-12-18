@@ -13,7 +13,11 @@ import { AttributeFactory } from '#database/factories/attribute_factory'
 import { CategoryAttributeFactory } from '#database/factories/category_attribute_factory'
 import ProductAttribute from '#models/product_attribute'
 import ProductQualityService from '#services/product_quality_service'
-import { missingRequiredAttributeSlugsSql } from '#shared/helpers/product_quality'
+import {
+  REQUIRED_CATEGORY_ATTRIBUTES_CTE,
+  missingRequiredAttributeSlugsSql,
+  requiredCategoryAttributesSql,
+} from '#shared/helpers/product_quality'
 import { PRODUCT_QUALITY_ALERT_FILTERS } from '#shared/types/product_quality'
 import { useDatabase } from '#tests/utils/setup'
 import type Product from '#models/product'
@@ -131,6 +135,7 @@ test.group('ProductQualityService — countsForOrganization', (group) => {
 
     const [row] = await db
       .from('products as p')
+      .withMaterialized(REQUIRED_CATEGORY_ATTRIBUTES_CTE, db.raw(requiredCategoryAttributesSql()))
       .where('p.id', partial.id)
       .select(db.raw(`${missingRequiredAttributeSlugsSql('p.id')} AS slugs`))
     assert.deepEqual(row.slugs, [capacity.slug])
@@ -151,7 +156,9 @@ test.group('ProductQualityService — countsForOrganization', (group) => {
     assert.equal(counts.total, 1)
   })
 
-  test('`families` restreint le total, pas les compteurs par famille', async ({ assert }) => {
+  test('`families` : seules les familles demandées sont calculées et comptent dans le total', async ({
+    assert,
+  }) => {
     const { organization, supplier } = await supplierOrganization()
     const noOrigin = await productOf(supplier)
     await complete(noOrigin)
@@ -162,8 +169,12 @@ test.group('ProductQualityService — countsForOrganization', (group) => {
       organization.id,
       PRODUCT_QUALITY_ALERT_FILTERS
     )
-    assert.equal(counts.missingOrigin, 1)
+    // L'origine n'est pas demandée : ni calculée (0) ni comptée.
+    assert.equal(counts.missingOrigin, 0)
     assert.equal(counts.total, 0)
+    const all = await service.countsForOrganization(organization.id)
+    assert.equal(all.missingOrigin, 1)
+    assert.equal(all.total, 1)
   })
 
   test('ignore brouillons, archivés, rejetés et les autres organisations', async ({ assert }) => {
@@ -261,8 +272,9 @@ test.group('ProductQualityService — plateforme et organisations', (group) => {
         total: 1,
       },
     ])
+    // Familles de la notification : l'origine n'est ni calculée ni comptée.
     assert.deepEqual(await service.countsByOrganization(PRODUCT_QUALITY_ALERT_FILTERS), [
-      firstCounts,
+      { ...firstCounts, missingOrigin: 0 },
     ])
   })
 })

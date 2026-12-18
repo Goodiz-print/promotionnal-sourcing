@@ -14,7 +14,12 @@ import {
   type ScalarAttributeType,
   type ScalarValueField,
 } from '#shared/helpers/product_attributes'
-import { missingAttributeLabels } from '#shared/helpers/product_quality'
+import {
+  missingAttributeLabels,
+  missingRequiredFromFacets,
+  presentAttributeIds,
+} from '#shared/helpers/product_quality'
+import type { RequiredFacetInput } from '#shared/types/product_quality'
 import type { Locale } from '#shared/types/i18n'
 import type {
   ProductAttributesInput,
@@ -72,16 +77,33 @@ export default class ProductAttributeService {
   /**
    * Caractéristiques obligatoires de la catégorie (ou d'un ancêtre) que le
    * produit ne renseigne pas, par leur nom traduit (slug à défaut). Alerte
-   * qualité non bloquante : la publication n'en dépend pas.
+   * qualité non bloquante : la publication n'en dépend pas. `categoryFacets` :
+   * facettes déjà résolues pour **la catégorie du produit** (évite de les
+   * résoudre deux fois) ; absentes, elles sont résolues ici.
    */
-  async missingRequiredLabels(product: Product, locale: Locale): Promise<string[]> {
+  async missingRequiredLabels(
+    product: Product,
+    locale: Locale,
+    categoryFacets?: readonly RequiredFacetInput[]
+  ): Promise<string[]> {
+    const facets =
+      categoryFacets ?? (await this.facets.resolveForCategory(product.categoryId, locale))
+    const present = await this.presentAttributeIds(product)
+    return missingAttributeLabels(missingRequiredFromFacets(facets, present))
+  }
+
+  /**
+   * Attributs renseignés sur le produit : lus des relations préchargées par
+   * `findOwned` (valeurs de liste + scalaires) quand elles le sont, sinon en
+   * une requête sur `product_attributes`.
+   */
+  private async presentAttributeIds(product: Product): Promise<Set<number>> {
+    const preloaded = product.$preloaded
+    if (preloaded.attributeValues && preloaded.productAttributes) {
+      return presentAttributeIds(product.attributeValues, product.productAttributes)
+    }
     const rows = await ProductAttribute.query().where('productId', product.id).select('attributeId')
-    const missing = await this.facets.missingRequiredAttributes(
-      product.categoryId,
-      rows.map((row) => row.attributeId),
-      locale
-    )
-    return missingAttributeLabels(missing)
+    return presentAttributeIds(rows)
   }
 
   /**

@@ -38,6 +38,14 @@ Comportements notables :
   `{ attributeId, slug, name }` (nom traduit) ; la garde `assertPublishable` et
   l'exception `ProductPublicationBlockedException`, jamais branchées, sont
   retirées ;
+- performances : les caractéristiques obligatoires de toutes les catégories
+  sont calculées une seule fois par requête (CTE matérialisé
+  `required_category_attributes`), et les compteurs évaluent chaque condition
+  une seule fois par produit (drapeaux puis agrégation) ; une famille non
+  demandée n'est pas calculée (elle vaut 0) ;
+- le bandeau reflète la catégorie enregistrée (pas celle choisie dans le
+  formulaire avant enregistrement) et énumère les caractéristiques dans la
+  langue de l'interface (« Contenance et Matière ») ;
 - textes dans les 9 langues (`products.quality.*`, `admin.products.quality.*`,
   `admin.dashboard.counters.*`).
 

@@ -11,6 +11,7 @@ import {
   type ProductQualityReport,
   type ProductQualityTranslationInput,
   type MissingRequiredAttribute,
+  type RequiredFacetInput,
   type ProductQualityAlertLine,
   type AdminProductQualityStats,
 } from '../types/product_quality.js'
@@ -37,7 +38,9 @@ export function missingRequiredLocales(
 }
 
 /** Ni pays ni zone d'origine : la provenance est inconnue. */
-export function isOriginMissing(input: Pick<ProductQualityInput, 'originCountry' | 'originZone'>) {
+export function isOriginMissing(
+  input: Pick<ProductQualityInput, 'originCountry' | 'originZone'>
+): boolean {
   return !hasText(input.originCountry) && !hasText(input.originZone)
 }
 
@@ -105,30 +108,46 @@ export function missingOriginSql(idColumn: string): string {
     AND btrim(coalesce(po.origin_country, '')) = '' AND po.origin_zone IS NULL)`
 }
 
+/** Nom du CTE des caractéristiques obligatoires par catégorie (cf. `requiredCategoryAttributesSql`). */
+export const REQUIRED_CATEGORY_ATTRIBUTES_CTE = 'required_category_attributes'
+
+/**
+ * Corps du CTE `required_category_attributes(category_id, attribute_id)` :
+ * pour chaque catégorie, les attributs obligatoires hérités de la catégorie et
+ * de ses ancêtres. Mêmes règles que `CatalogueFacetsService.resolveForCategory` :
+ * pour un attribut rattaché à plusieurs niveaux, le lien le plus proche
+ * l'emporte (`DISTINCT ON` par profondeur). Non corrélé : la requête qui
+ * l'attache (`withMaterialized`) le calcule une seule fois, quel que soit le
+ * nombre de produits. La profondeur est bornée : un cycle accidentel ne boucle pas.
+ */
+export function requiredCategoryAttributesSql(): string {
+  return `WITH RECURSIVE chain AS (
+      SELECT c.id AS category_id, c.id AS ancestor_id, c.parent_id, 0 AS depth FROM categories c
+      UNION ALL
+      SELECT chain.category_id, c.id, c.parent_id, chain.depth + 1 FROM chain
+        JOIN categories c ON c.id = chain.parent_id WHERE chain.depth < 10
+    ), links AS (
+      SELECT DISTINCT ON (chain.category_id, ca.attribute_id)
+        chain.category_id, ca.attribute_id, ca.is_required_for_publication
+      FROM chain JOIN category_attributes ca ON ca.category_id = chain.ancestor_id
+      ORDER BY chain.category_id, ca.attribute_id, chain.depth
+    )
+    SELECT links.category_id, links.attribute_id FROM links
+    WHERE links.is_required_for_publication = true`
+}
+
 /**
  * Requête SQL des attributs obligatoires non renseignés du produit `idColumn`.
- * Mêmes règles que `CatalogueFacetsService.resolveForCategory` : liens de la
- * catégorie du produit et de ses ancêtres, et pour un attribut rattaché à
- * plusieurs niveaux le lien le plus proche l'emporte (`DISTINCT ON` par
- * profondeur). Un attribut est renseigné dès qu'une ligne `product_attributes`
- * le porte (valeur de liste, nombre, oui / non ou texte, saisie ou flux).
- * La profondeur est bornée : un cycle accidentel ne boucle pas.
+ * Lit le CTE `REQUIRED_CATEGORY_ATTRIBUTES_CTE`, que la requête appelante doit
+ * attacher. Un attribut est renseigné dès qu'une ligne `product_attributes` le
+ * porte (valeur de liste, nombre, oui / non ou texte, saisie ou flux).
  */
 export function missingRequiredAttributeIdsSql(idColumn: string): string {
-  return `WITH RECURSIVE chain AS (
-      SELECT c.id, c.parent_id, 0 AS depth FROM categories c
-        JOIN products pc ON pc.category_id = c.id WHERE pc.id = ${idColumn}
-      UNION ALL
-      SELECT c.id, c.parent_id, chain.depth + 1 FROM categories c
-        JOIN chain ON c.id = chain.parent_id WHERE chain.depth < 10
-    ), links AS (
-      SELECT DISTINCT ON (ca.attribute_id) ca.attribute_id, ca.is_required_for_publication
-      FROM category_attributes ca JOIN chain ON chain.id = ca.category_id
-      ORDER BY ca.attribute_id, chain.depth
-    )
-    SELECT links.attribute_id FROM links WHERE links.is_required_for_publication = true
+  return `SELECT rca.attribute_id FROM products pc
+    JOIN ${REQUIRED_CATEGORY_ATTRIBUTES_CTE} rca ON rca.category_id = pc.category_id
+    WHERE pc.id = ${idColumn}
       AND NOT EXISTS (SELECT 1 FROM product_attributes pa
-        WHERE pa.product_id = ${idColumn} AND pa.attribute_id = links.attribute_id)`
+        WHERE pa.product_id = ${idColumn} AND pa.attribute_id = rca.attribute_id)`
 }
 
 /** Condition SQL : le produit `idColumn` a une caractéristique obligatoire non renseignée. */
@@ -157,30 +176,46 @@ export function productQualityFilterSql(filter: ProductQualityFilter, idColumn: 
   return QUALITY_FILTER_SQL[filter](idColumn)
 }
 
-/** Condition SQL : le produit `idColumn` a au moins un manque parmi `families`. */
-export function productQualityAnySql(
-  families: readonly ProductQualityFilter[],
-  idColumn: string
-): string {
-  if (families.length === 0) return 'false'
-  return `(${families.map((family) => productQualityFilterSql(family, idColumn)).join(' OR ')})`
-}
-
 /**
- * Colonnes agrégées des compteurs : une par famille (alias = nom de la
- * famille), toujours toutes, et `total` sur les seules `families` demandées
- * (un produit y compte une fois).
+ * Colonnes booléennes des manques du produit `idColumn`, une par famille
+ * (alias = nom de la famille). Seules les `families` demandées sont évaluées ;
+ * les autres valent `false` sans coût. Chaque condition est évaluée une seule
+ * fois par produit : l'agrégation (`productQualityAggregateColumns`) ne lit
+ * plus que ces booléens.
  */
-export function productQualityCountColumns(
+export function productQualityFlagColumns(
   families: readonly ProductQualityFilter[],
   idColumn: string
 ): string[] {
+  return PRODUCT_QUALITY_FILTERS.map((family) =>
+    families.includes(family)
+      ? `(${productQualityFilterSql(family, idColumn)}) AS ${family}`
+      : `false AS ${family}`
+  )
+}
+
+/** Condition SQL : au moins un drapeau vrai parmi `families` (colonnes de `alias`). */
+export function productQualityAnyFlagSql(
+  families: readonly ProductQualityFilter[],
+  alias: string
+): string {
+  if (families.length === 0) return 'false'
+  return `(${families.map((family) => `${alias}.${family}`).join(' OR ')})`
+}
+
+/**
+ * Colonnes agrégées des compteurs sur les drapeaux de `alias` : une par
+ * famille, et `total` sur les seules `families` (un produit y compte une fois).
+ */
+export function productQualityAggregateColumns(
+  families: readonly ProductQualityFilter[],
+  alias: string
+): string[] {
   return [
     ...PRODUCT_QUALITY_FILTERS.map(
-      (family) =>
-        `COUNT(*) FILTER (WHERE ${productQualityFilterSql(family, idColumn)}) AS ${family}`
+      (family) => `COUNT(*) FILTER (WHERE ${alias}.${family}) AS ${family}`
     ),
-    `COUNT(*) FILTER (WHERE ${productQualityAnySql(families, idColumn)}) AS total`,
+    `COUNT(*) FILTER (WHERE ${productQualityAnyFlagSql(families, alias)}) AS total`,
   ]
 }
 
@@ -251,9 +286,44 @@ export function stringListOf(value: unknown): string[] {
   return value.filter((item): item is string => typeof item === 'string')
 }
 
+/**
+ * Caractéristiques obligatoires non renseignées : facettes résolues de la
+ * catégorie (propres + héritées, cf. `resolveForCategory`) marquées
+ * obligatoires et dont l'attribut n'est pas dans `presentIds`.
+ */
+export function missingRequiredFromFacets(
+  facets: readonly RequiredFacetInput[],
+  presentIds: Iterable<number>
+): MissingRequiredAttribute[] {
+  const present = new Set(presentIds)
+  return facets
+    .filter((facet) => facet.isRequiredForPublication && !present.has(facet.attributeId))
+    .map(({ attributeId, slug, name }) => ({ attributeId, slug, name }))
+}
+
+/** Attributs renseignés : réunion des `attributeId` de plusieurs listes de lignes. */
+export function presentAttributeIds(
+  ...groups: ReadonlyArray<readonly { attributeId: number }[]>
+): Set<number> {
+  return new Set(groups.flatMap((rows) => rows.map((row) => row.attributeId)))
+}
+
 /** Libellés des caractéristiques manquantes : nom traduit, slug à défaut. */
 export function missingAttributeLabels(attributes: readonly MissingRequiredAttribute[]): string[] {
   return attributes.map((attribute) => attribute.name ?? attribute.slug)
+}
+
+/**
+ * Énumération lisible dans la langue de l'interface : `['A', 'B', 'C']` →
+ * « A, B et C » en français, « A, B, and C » en anglais. Langue inconnue
+ * de `Intl` : repli sur des virgules.
+ */
+export function formatList(items: readonly string[], locale: string): string {
+  try {
+    return new Intl.ListFormat(locale, { style: 'long', type: 'conjunction' }).format(items)
+  } catch {
+    return items.join(', ')
+  }
 }
 
 /** Codes de langue lisibles dans un message : `['fr', 'en']` → `FR, EN`. */

@@ -8,8 +8,14 @@ import {
   missingRequiredAttributeSlugsSql,
   missingRequiredAttributeSql,
   productQualityAlertLines,
-  productQualityAnySql,
-  productQualityCountColumns,
+  productQualityAggregateColumns,
+  productQualityAnyFlagSql,
+  productQualityFlagColumns,
+  REQUIRED_CATEGORY_ATTRIBUTES_CTE,
+  requiredCategoryAttributesSql,
+  missingRequiredFromFacets,
+  presentAttributeIds,
+  formatList,
   stringListOf,
   productQualityAlertQuery,
   missingImageSql,
@@ -175,15 +181,25 @@ test.group('product_quality — fragments SQL', () => {
     assert.include(sql, 'po.origin_zone IS NULL')
   })
 
-  test('missingRequiredAttributeIdsSql remonte les ancêtres, lien le plus proche', ({ assert }) => {
-    const sql = missingRequiredAttributeIdsSql('p.id')
+  test('requiredCategoryAttributesSql : toutes les catégories, lien le plus proche', ({
+    assert,
+  }) => {
+    const sql = requiredCategoryAttributesSql()
     assert.include(sql, 'WITH RECURSIVE chain')
-    assert.include(sql, 'WHERE pc.id = p.id')
-    assert.include(sql, 'DISTINCT ON (ca.attribute_id)')
-    assert.include(sql, 'ORDER BY ca.attribute_id, chain.depth')
+    assert.include(sql, 'DISTINCT ON (chain.category_id, ca.attribute_id)')
+    assert.include(sql, 'ORDER BY chain.category_id, ca.attribute_id, chain.depth')
     assert.include(sql, 'links.is_required_for_publication = true')
-    assert.include(sql, 'pa.product_id = p.id')
     assert.include(sql, 'chain.depth < 10')
+    // Non corrélé : aucune référence à un produit.
+    assert.notInclude(sql, 'product')
+  })
+
+  test('missingRequiredAttributeIdsSql lit le CTE pour la catégorie du produit', ({ assert }) => {
+    const sql = missingRequiredAttributeIdsSql('p.id')
+    assert.include(sql, `JOIN ${REQUIRED_CATEGORY_ATTRIBUTES_CTE} rca`)
+    assert.include(sql, 'rca.category_id = pc.category_id')
+    assert.include(sql, 'WHERE pc.id = p.id')
+    assert.include(sql, 'pa.product_id = p.id AND pa.attribute_id = rca.attribute_id')
   })
 
   test('missingRequiredAttributeSql et missingRequiredAttributeSlugsSql enveloppent la requête', ({
@@ -208,26 +224,68 @@ test.group('product_quality — fragments SQL', () => {
     assert.equal(productQualityFilterSql('missing_origin', 'x.id'), missingOriginSql('x.id'))
   })
 
-  test('productQualityAnySql : OU des familles, faux sans famille', ({ assert }) => {
-    assert.equal(
-      productQualityAnySql(['missing_image', 'missing_origin'], 'x.id'),
-      `(${missingImageSql('x.id')} OR ${missingOriginSql('x.id')})`
-    )
-    assert.equal(productQualityAnySql([], 'x.id'), 'false')
-  })
-
-  test('productQualityCountColumns : une colonne par famille, total sur les familles données', ({
+  test('productQualityFlagColumns : évalue les familles demandées, false pour les autres', ({
     assert,
   }) => {
-    const columns = productQualityCountColumns(['missing_image'], 'p.id')
-    assert.lengthOf(columns, 5)
-    assert.match(columns[0], / AS missing_image$/)
-    assert.match(columns[2], / AS missing_required_attribute$/)
-    assert.match(columns[3], / AS missing_origin$/)
+    assert.deepEqual(productQualityFlagColumns(['missing_image', 'missing_origin'], 'p.id'), [
+      `(${missingImageSql('p.id')}) AS missing_image`,
+      'false AS missing_translation',
+      'false AS missing_required_attribute',
+      `(${missingOriginSql('p.id')}) AS missing_origin`,
+    ])
+  })
+
+  test('productQualityAnyFlagSql : OU des drapeaux, faux sans famille', ({ assert }) => {
     assert.equal(
-      columns[4],
-      `COUNT(*) FILTER (WHERE ${productQualityAnySql(['missing_image'], 'p.id')}) AS total`
+      productQualityAnyFlagSql(['missing_image', 'missing_origin'], 'f'),
+      '(f.missing_image OR f.missing_origin)'
     )
+    assert.equal(productQualityAnyFlagSql([], 'f'), 'false')
+  })
+
+  test('productQualityAggregateColumns : compte les drapeaux, total sur les familles données', ({
+    assert,
+  }) => {
+    assert.deepEqual(productQualityAggregateColumns(['missing_image'], 'f'), [
+      'COUNT(*) FILTER (WHERE f.missing_image) AS missing_image',
+      'COUNT(*) FILTER (WHERE f.missing_translation) AS missing_translation',
+      'COUNT(*) FILTER (WHERE f.missing_required_attribute) AS missing_required_attribute',
+      'COUNT(*) FILTER (WHERE f.missing_origin) AS missing_origin',
+      'COUNT(*) FILTER (WHERE (f.missing_image)) AS total',
+    ])
+  })
+})
+
+test.group('product_quality — caractéristiques obligatoires (facettes)', () => {
+  const facets = [
+    { attributeId: 1, slug: 'capacity', name: 'Contenance', isRequiredForPublication: true },
+    { attributeId: 2, slug: 'color', name: 'Couleur', isRequiredForPublication: false },
+    { attributeId: 3, slug: 'cap-type', name: null, isRequiredForPublication: true },
+  ]
+
+  test('missingRequiredFromFacets : obligatoires non renseignées seulement', ({ assert }) => {
+    assert.deepEqual(missingRequiredFromFacets(facets, [3]), [
+      { attributeId: 1, slug: 'capacity', name: 'Contenance' },
+    ])
+    assert.deepEqual(missingRequiredFromFacets(facets, new Set([1, 3])), [])
+    assert.lengthOf(missingRequiredFromFacets(facets, []), 2)
+  })
+
+  test('presentAttributeIds réunit les attributs de plusieurs listes', ({ assert }) => {
+    assert.deepEqual(
+      [...presentAttributeIds([{ attributeId: 1 }, { attributeId: 2 }], [{ attributeId: 2 }])],
+      [1, 2]
+    )
+    assert.equal(presentAttributeIds().size, 0)
+  })
+})
+
+test.group('product_quality — formatList', () => {
+  test('énumération dans la langue, virgules en repli', ({ assert }) => {
+    assert.equal(formatList(['A', 'B', 'C'], 'fr'), 'A, B et C')
+    assert.equal(formatList(['A', 'B'], 'en'), 'A and B')
+    assert.equal(formatList(['A'], 'fr'), 'A')
+    assert.equal(formatList(['A', 'B'], 'pas une langue !'), 'A, B')
   })
 })
 

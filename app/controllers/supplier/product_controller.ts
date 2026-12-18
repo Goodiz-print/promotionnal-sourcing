@@ -103,8 +103,15 @@ export default class ProductController {
     const product = await this.service.findOwned(org, Number(params.id))
     if (!product) throw new ProductNotFoundException()
     const locale = i18n.locale as Locale
-    // Alerte non bloquante : caractéristiques obligatoires non renseignées.
-    const missingAttributes = await this.productAttributes.missingRequiredLabels(product, locale)
+    const formCategoryId = categoryIdFromFormQuery(request.input('categoryId'), product.categoryId)
+    const facetData = await this.facetData(locale, formCategoryId)
+    // Alerte non bloquante : caractéristiques obligatoires non renseignées, pour
+    // la catégorie enregistrée (facettes réutilisées si le formulaire l'affiche).
+    const missingAttributes = await this.productAttributes.missingRequiredLabels(
+      product,
+      locale,
+      formCategoryId === product.categoryId ? facetData.facets : undefined
+    )
 
     return inertia.render('supplier/products/edit', {
       product: new ProductEditTransformer(
@@ -113,10 +120,7 @@ export default class ProductController {
         locale,
         missingAttributes
       ).toObject(),
-      ...(await this.facetData(
-        locale,
-        categoryIdFromFormQuery(request.input('categoryId'), product.categoryId)
-      )),
+      ...facetData,
     })
   }
 

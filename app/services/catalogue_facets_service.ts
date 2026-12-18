@@ -6,6 +6,7 @@ import { resolveTranslation } from '#shared/helpers/translations'
 import { DEFAULT_LOCALE, type Locale } from '#shared/types/i18n'
 import type { AttributeDataType } from '#shared/types/attribute'
 import type { CategoryAttributeType } from '#shared/types/category'
+import { missingRequiredFromFacets } from '#shared/helpers/product_quality'
 import type { MissingRequiredAttribute } from '#shared/types/product_quality'
 
 /**
@@ -82,11 +83,8 @@ export default class CatalogueFacetsService {
     presentAttributeIds: Iterable<number>,
     locale: Locale = DEFAULT_LOCALE
   ): Promise<MissingRequiredAttribute[]> {
-    const present = new Set(presentAttributeIds)
     const facets = await this.resolveForCategory(categoryId, locale)
-    return facets
-      .filter((facet) => facet.isRequiredForPublication && !present.has(facet.attributeId))
-      .map(({ attributeId, slug, name }) => ({ attributeId, slug, name }))
+    return missingRequiredFromFacets(facets, presentAttributeIds)
   }
 
   /**

@@ -142,7 +142,7 @@ describe('product_quality_banner.vue', () => {
       },
     })
     expect(wrapper.find('[data-testid="quality-edit-missing_required_attribute"]').text()).toBe(
-      'Caractéristiques : Contenance, Matière.'
+      'Caractéristiques : Contenance et Matière.'
     )
     expect(wrapper.find('[data-testid="quality-edit-missing_origin"]').text()).toBe(
       "Indiquez l'origine."
