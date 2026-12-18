@@ -28,8 +28,8 @@ jobs:
     name: Image de la pré-version
     if: ${{ vars.DEPLOY_STAGING == 'true' }}
     runs-on: ubuntu-latest
-    # Jusqu'à 30 min d'attente du build Docker (WAIT_MINUTES).
-    timeout-minutes: 40
+    # Jusqu'à 50 min d'attente du build Docker (WAIT_MINUTES de resolve_release_image.sh).
+    timeout-minutes: 60
     permissions:
       contents: read
       packages: write

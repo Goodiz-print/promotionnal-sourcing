@@ -85,13 +85,43 @@ test_tag_staging() {
   check 'version déjà en production refusée' erreur "$(planned_tag "$repo" v1.3.3 || echo erreur)"
   check 'version invalide refusée' erreur "$(planned_tag "$repo" v1.4 || echo erreur)"
 
+  check 'version sous la production refusée' erreur "$(planned_tag "$repo" v1.2.0 || echo erreur)"
+  (cd "$repo" && git commit --quiet --allow-empty -m 'hors main')
+  check 'commit hors de main refusé' erreur "$(planned_tag "$repo" --commit HEAD || echo erreur)"
+  (cd "$repo" && git reset --quiet --hard origin/main)
   (cd "$repo" && "$tag_staging" --yes > /dev/null 2>&1)
   check 'tag poussé sur origin' v1.3.4-rc.1 "$(cd "$repo" && git ls-remote --tags origin 'refs/tags/v1.3.4-rc.1' | sed 's#.*refs/tags/##')"
   rm -rf "$(dirname "$repo")"
 }
 
+# Pré-version abandonnée puis dépassée par une release : elle n'est plus reprise.
+test_abandoned_prerelease() {
+  local repo
+  repo="$(new_repo)"
+  add_tag "$repo" v1.3.3-rc.1
+  add_tag "$repo" v1.4.0
+  check 'pré-version dépassée ignorée' v1.4.1-rc.1 "$(planned_tag "$repo")"
+  add_tag "$repo" v1.5.0-rc.2
+  check 'pré-version au-dessus reprise' v1.5.0-rc.3 "$(planned_tag "$repo")"
+  check 'ordre semver (1.10 > 1.9)' v1.10.0-rc.1 "$(planned_tag "$repo" v1.10.0)"
+  rm -rf "$(dirname "$repo")"
+}
+
+# Push refusé (remote inaccessible) : le tag local est retiré, le numéro est repris.
+test_failed_push() {
+  local repo
+  repo="$(new_repo)"
+  (cd "$repo" && git config remote.origin.pushurl /nonexistent/origin.git)
+  (cd "$repo" && "$tag_staging" --yes > /dev/null 2>&1) || true
+  check 'tag local retiré après un push en échec' '' "$(cd "$repo" && git tag --list 'v0.1.0-rc.*')"
+  check 'même numéro au lancement suivant' v0.1.0-rc.1 "$(planned_tag "$repo")"
+  rm -rf "$(dirname "$repo")"
+}
+
 test_release_tag
 test_tag_staging
+test_abandoned_prerelease
+test_failed_push
 
 if [ "$failures" -gt 0 ]; then
   echo "$failures test(s) en échec"

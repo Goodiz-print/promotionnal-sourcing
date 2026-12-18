@@ -67,6 +67,9 @@ Dans Settings → Environments, créer `staging` et `production` :
 | Variable `CLEVER_APP_WEB`, `CLEVER_APP_WORKER`, `CLEVER_APP_WORKER_BULK` | Identifiants `app_…` affichés par le script                           |
 | Variable `APP_URL`                                                       | `https://<domaine>`, sans barre finale                                |
 | `production` uniquement                                                  | « Required reviewers » ; déploiement limité à `main` et aux tags `v*` |
+| `staging` uniquement                                                     | Déploiement limité à `main` et aux tags `v*-rc.*`                     |
+
+Les règles « Deployment branches and tags » (Settings → Environments → `<environnement>`) empêchent un lancement manuel depuis une branche de travail, dont les scripts pourraient avoir été modifiés, de viser l'environnement. Les workflows **Seed staging** et **Admin plateforme**, lancés depuis `main`, restent autorisés.
 
 Puis, dans Settings → Secrets and variables → Actions → Variables du dépôt : `DEPLOY_STAGING=true`. Tant que cette variable est absente, un tag `vX.Y.Z-rc.N` ne déploie rien (`staging.yml`) ; `docker.yml` pousse l'image sur GHCR dans tous les cas.
 

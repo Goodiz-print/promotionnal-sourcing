@@ -14,7 +14,7 @@ on:
     branches: [main]
 
 # Un run à la fois, dans l'ordre des merges : sans cela, le build d'un commit
-# plus ancien peut finir après celui d'un plus récent et se déployer en dernier.
+# plus ancien peut finir après celui d'un plus récent et reprendre `:latest`.
 # Si trois merges s'enchaînent, le run en attente du milieu est annulé : son
 # image n'existe pas (relancer ce run avant de taguer ce commit précis).
 concurrency:
@@ -63,8 +63,6 @@ jobs:
       contents: read
       packages: write
 
-    outputs:
-      image: ${{ steps.name.outputs.repository }}@${{ steps.build.outputs.digest }}
 
     steps:
       - uses: actions/checkout@v7
@@ -101,7 +99,6 @@ jobs:
         run: scripts/ci/check_image.sh app:ci
 
       - uses: docker/build-push-action@v7
-        id: build
         with:
           context: .
           push: true

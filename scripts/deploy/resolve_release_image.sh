@@ -11,7 +11,8 @@
 #   - une image de version qui ne correspond plus au commit du tag (tag déplacé).
 #
 # Si le build Docker du commit est encore en file ou en cours (tag poussé juste
-# après le merge), attend qu'il se termine, au plus WAIT_MINUTES (30 par défaut).
+# après le merge, CI complète rejouée), attend qu'il se termine, au plus
+# WAIT_MINUTES (50 par défaut : CI complète puis build).
 #
 # Usage :
 #   resolve_release_image.sh <tag> <production|staging>
@@ -32,7 +33,7 @@ environment="$2"
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # GHCR refuse les majuscules, et le nom de l'organisation en contient.
 repository="ghcr.io/${GITHUB_REPOSITORY,,}"
-wait_seconds=$(( ${WAIT_MINUTES:-30} * 60 ))
+wait_seconds=$(( ${WAIT_MINUTES:-50} * 60 ))
 
 fail() {
   echo "::error::$1"
@@ -52,6 +53,8 @@ build_pending() {
 }
 
 # Attend l'image du commit tant que son build tourne ; affiche son digest.
+# Code 1 : aucun build en cours et pas d'image. Code 2 : build toujours en cours
+# au bout de WAIT_MINUTES.
 wait_for_commit_image() {
   local sha="$1" waited=0 digest
   while true; do
@@ -60,13 +63,21 @@ wait_for_commit_image() {
       echo "$digest"
       return 0
     fi
-    if ! build_pending "$sha" || [ "$waited" -ge "$wait_seconds" ]; then
-      return 1
-    fi
+    build_pending "$sha" || return 1
+    [ "$waited" -lt "$wait_seconds" ] || return 2
     echo "Build Docker de $sha en cours, nouvel essai dans 30 s…" >&2
     sleep 30
     waited=$(( waited + 30 ))
   done
+}
+
+# Message d'échec selon le code de wait_for_commit_image.
+missing_image_message() {
+  if [ "$1" -eq 2 ]; then
+    echo "Le build Docker de $2 tourne encore après ${WAIT_MINUTES:-50} min : relancer ce déploiement une fois le workflow Docker terminé."
+    return
+  fi
+  echo "Aucune image pour $2 et aucun build Docker en cours : le workflow Docker a échoué, a été annulé ou n'a pas tourné sur ce commit. Le relancer, puis relancer ce déploiement."
 }
 
 "$script_dir/release_tag.sh" "$tag" "$environment" || fail "Le tag $tag ne peut pas être déployé en $environment."
@@ -78,8 +89,9 @@ tag_digest="$(digest_of "$repository:$tag" || true)"
 if [ -z "$tag_digest" ]; then
   # Nouvelle version. Elle part d'un commit de main : c'est là que l'image a été construite.
   git merge-base --is-ancestor "$sha" origin/main || fail "Le tag $tag ne pointe pas sur un commit de main."
-  sha_digest="$(wait_for_commit_image "$sha")" \
-    || fail "Aucune image pour $sha : le workflow Docker n'est pas passé sur ce commit. Le relancer, puis relancer ce déploiement."
+  status=0
+  sha_digest="$(wait_for_commit_image "$sha")" || status=$?
+  [ "$status" -eq 0 ] || fail "$(missing_image_message "$status" "$sha")"
   # Pose le tag de version sur l'image du commit : aucune reconstruction.
   docker buildx imagetools create --tag "$repository:$tag" "$repository:$sha"
   tag_digest="$sha_digest"

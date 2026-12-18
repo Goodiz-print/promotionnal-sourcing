@@ -19,7 +19,7 @@ Tous les environnements vivent dans la même organisation Clever, « Promotional
 - **Staging** : déploiement uniquement sur un tag de pré-version `vX.Y.Z-rc.N`, posé par `pnpm deploy:staging` (`scripts/deploy/tag_staging.sh`), sans approbation (`.github/workflows/staging.yml`, actif quand la variable de dépôt `DEPLOY_STAGING` vaut `true`).
 - **Prod** : déploiement uniquement sur un tag `vX.Y.Z`, après approbation manuelle (environnement GitHub `production`, `.github/workflows/release.yml`).
 - **Un tag de staging ne part jamais en production**, et inversement. `scripts/deploy/release_tag.sh` est la seule règle qui associe un tag à un environnement (`vX.Y.Z` → production, `vX.Y.Z-rc.N` → staging, tout autre tag est refusé). Trois verrous l'appliquent : le filtre de tags de chaque workflow (`release.yml` exclut `v*-*`), la vérification de `resolve_release_image.sh` avant tout déploiement (lancement manuel compris), et l'environnement GitHub codé en dur dans chaque workflow. Testé par `scripts/ci/test_release_tags.sh` en CI.
-- **Une image par commit** : construite une fois par `docker.yml` sur `main`, poussée sur GHCR et taguée au SHA. Staging et prod réutilisent cette image, sans rebuild. Si le tag est poussé alors que le build du commit tourne encore, le déploiement l'attend (30 min au plus).
+- **Une image par commit** : construite une fois par `docker.yml` sur `main`, poussée sur GHCR et taguée au SHA. Staging et prod réutilisent cette image, sans rebuild. Si le tag est poussé alors que le build du commit tourne encore, le déploiement l'attend (50 min au plus, le temps d'une CI complète rejouée puis du build).
 - **Migrations avant redémarrage**, par la CI. Ordre : migrations, web, worker, worker bulk.
 
 ## Pas de CI rejouée sur main
@@ -74,6 +74,8 @@ pnpm deploy:staging --dry-run             # affiche le tag sans rien pousser
 ```
 
 Le script récupère `origin/main` et les tags, calcule le tag (`v1.3.3-rc.1`, puis `-rc.2`… tant que `v1.3.3` n'est pas publiée), demande confirmation (`--yes` pour s'en passer), puis pousse un tag annoté. Il refuse une version déjà en production et un commit qui n'est pas sur `main`. Il ne crée jamais de tag de production.
+
+L'environnement GitHub `staging` doit n'accepter que `main` et les tags `v*-rc.*` (réglage manuel : [`deploiement-clever-setup.md`](deploiement-clever-setup.md) § 5).
 
 Redéployer une pré-version existante : Actions → **Staging** → « Run workflow » avec son tag (ex. `v1.3.3-rc.2`). Un tag `vX.Y.Z` y est refusé.
 
