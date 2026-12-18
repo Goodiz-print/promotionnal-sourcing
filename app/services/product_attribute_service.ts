@@ -7,6 +7,7 @@ import ProductAttribute from '#models/product_attribute'
 import CatalogueFacetsService from '#services/catalogue_facets_service'
 import { ProductAttributeValueInvalidException } from '#exceptions/catalogue_errors'
 import { COMMON_FILTER_ATTRIBUTE_SLUGS } from '#shared/types/catalogue_filters'
+import { sortedByReference } from '#shared/helpers/collections'
 import {
   isValidScalarValue,
   scalarValueField,
@@ -49,14 +50,25 @@ export default class ProductAttributeService {
    * matière) disponibles sans catégorie.
    */
   async allowedAttributeIds(categoryId: number | null): Promise<Set<number>> {
+    return new Set(await this.orderedAllowedAttributeIds(categoryId))
+  }
+
+  /**
+   * Mêmes attributs, dans l'ordre d'affichage : les communs d'abord (ordre du
+   * registre des filtres communs), puis ceux de la catégorie (ordre du classeur).
+   */
+  private async orderedAllowedAttributeIds(categoryId: number | null): Promise<number[]> {
     const inCategory = categoryId === null ? [] : await this.facets.resolveForCategory(categoryId)
     const common = await Attribute.query()
       .whereIn('slug', [...COMMON_FILTER_ATTRIBUTE_SLUGS])
-      .select('id')
-    return new Set([
-      ...inCategory.map((facet) => facet.attributeId),
-      ...common.map((attribute) => attribute.id),
+      .select('id', 'slug')
+    const orderedCommon = sortedByReference(common, (attribute) => attribute.slug, [
+      ...COMMON_FILTER_ATTRIBUTE_SLUGS,
     ])
+    return [
+      ...orderedCommon.map((attribute) => attribute.id),
+      ...inCategory.map((facet) => facet.attributeId),
+    ]
   }
 
   /**
@@ -66,6 +78,22 @@ export default class ProductAttributeService {
   categoryFacets(categoryId: number | null, locale: Locale) {
     if (categoryId === null) return Promise.resolve([])
     return this.facets.resolveForCategory(categoryId, locale)
+  }
+
+  /**
+   * Axes de déclinaison proposés sur chaque ligne de variante : attributs
+   * `is_variant_axis` que le produit peut porter (les communs couleur / nuance,
+   * puis ceux de sa catégorie et de ses ancêtres dans l'ordre du classeur), avec
+   * leurs valeurs.
+   */
+  async variantAxes(categoryId: number | null): Promise<Attribute[]> {
+    const ordered = await this.orderedAllowedAttributeIds(categoryId)
+    const axes = await Attribute.query()
+      .where('isVariantAxis', true)
+      .whereIn('id', ordered)
+      .preload('translations')
+      .preload('values', (values) => values.preload('translations').orderBy('slug'))
+    return sortedByReference(axes, (axis) => axis.id, ordered)
   }
 
   /**

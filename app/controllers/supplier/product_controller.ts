@@ -150,12 +150,13 @@ export default class ProductController {
   }
 
   /**
-   * Données de facettes du formulaire : catégories + attributs filtrables.
+   * Données de facettes du formulaire : catégories, caractéristiques et axes de
+   * déclinaison de la catégorie choisie.
    */
   private async facetData(locale: Locale, categoryId: number | null) {
     const categories = await this.service.allCategories()
     const facets = await this.service.categoryFacets(categoryId, locale)
-    const attributes = await this.service.filterableAttributes()
+    const variantAxes = await this.service.variantAxes(categoryId)
     const certifications = await this.service.allCertifications()
     const markingTechniques = await this.service.allMarkingTechniques()
 
@@ -165,7 +166,9 @@ export default class ProductController {
       ),
       // Attributs de la catégorie choisie (formulaire), rechargés au changement.
       facets,
-      attributes: attributes.map((attribute) => ({
+      // Axes de déclinaison (couleur, nuance, taille) proposés sur chaque ligne
+      // de variante, rechargés avec `facets` au changement de catégorie.
+      variantAxes: variantAxes.map((attribute) => ({
         ...new AttributeTransformer(attribute, locale).toObject(),
         values: attribute.values.map((value) =>
           new AttributeValueTransformer(value, locale).toObject()
