@@ -1,7 +1,9 @@
 import { test } from '@japa/runner'
 import type { ApiClient } from '@japa/api-client'
 import Category from '#models/category'
+import Organization from '#models/organization'
 import Product from '#models/product'
+import SupplierProfile from '#models/supplier_profile'
 import ProductTranslation from '#models/product_translation'
 import ProductVariant from '#models/product_variant'
 import { useDatabase } from '#tests/utils/setup'
@@ -100,6 +102,48 @@ test.group('Produit — identité, commercial, médias', (group) => {
     assert.equal(product.originCountry, 'CN')
     // CN connu hors Europe → other.
     assert.equal(product.originZone, 'other')
+  })
+
+  test('sans origine propre, la provenance par défaut du fournisseur donne la zone', async ({
+    client,
+    assert,
+  }) => {
+    const user = await seededDevUser('eurogoods-org')
+    const org = await Organization.findByOrFail('slug', 'eurogoods-org')
+    await SupplierProfile.query().where('organizationId', org.id).update({
+      defaultOriginScope: 'outside_europe',
+    })
+    const crayon = await Category.findByOrFail('slug', 'crayon')
+
+    await client
+      .post('/fr/supplier/products')
+      .withInertia()
+      .withCsrfToken()
+      .loginAs(user)
+      .json({
+        categoryId: crayon.id,
+        supplierReference: nextSupplierReference(),
+        sourceLocale: 'fr',
+        translations: { fr: { name: 'Mug sans origine', description: 'Mug' } },
+        isActive: true,
+      })
+    const created = await Product.findByOrFail('slug', 'mug-sans-origine')
+    assert.equal(created.originZone, 'other')
+
+    // Mise à jour : l'origine propre reprend la main, la retirer rend le repli.
+    const update = (payload: Record<string, unknown>) =>
+      client
+        .post(`/fr/supplier/products/${created.id}`)
+        .withInertia()
+        .withCsrfToken()
+        .loginAs(user)
+        .json(payload)
+    await update({ originCountry: 'FR' })
+    await created.refresh()
+    assert.equal(created.originZone, 'france')
+    await update({ originCountry: null })
+    await created.refresh()
+    assert.equal(created.originZone, 'other')
   })
 })
 

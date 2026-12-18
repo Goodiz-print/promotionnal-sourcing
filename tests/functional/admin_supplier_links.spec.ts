@@ -3,6 +3,7 @@ import app from '@adonisjs/core/services/app'
 import { OrganizationFactory } from '#database/factories/organization_factory'
 import { ProductFactory } from '#database/factories/product_factory'
 import { SupplierFactory } from '#database/factories/supplier_factory'
+import { SupplierProfileFactory } from '#database/factories/supplier_profile_factory'
 import { UserFactory } from '#database/factories/user_factory'
 import AdminAuditLog from '#models/admin_audit_log'
 import type Supplier from '#models/supplier'
@@ -212,6 +213,32 @@ test.group('Back-office — rattachement des fiches fournisseur (#231)', (group)
 
     const again = await unlink(client, admin, supplier)
     assert.equal(again.flashMessages().error, "Cette fiche n'est rattachée à aucune organisation.")
+  })
+
+  test('rattacher puis détacher recale la zone de repli des produits sans origine', async ({
+    client,
+    assert,
+  }) => {
+    spySearchSync()
+    spyTranslations()
+    const admin = await UserFactory.apply('platformAdmin').create()
+    const organization = await OrganizationFactory.apply('supplier').create()
+    await SupplierProfileFactory.merge({
+      organizationId: organization.id,
+      defaultOriginScope: 'france',
+    }).create()
+    const supplier = await SupplierFactory.create()
+    const product = await ProductFactory.merge({ supplierId: supplier.id })
+      .with('category')
+      .create()
+
+    await link(client, admin, { supplier, organizationId: organization.id })
+    await product.refresh()
+    assert.equal(product.originZone, 'france')
+
+    await unlink(client, admin, supplier)
+    await product.refresh()
+    assert.isNull(product.originZone)
   })
 
   test('réservé aux admins : modérateur et support refusés', async ({ client, assert }) => {

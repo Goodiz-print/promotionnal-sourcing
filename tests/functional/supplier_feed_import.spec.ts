@@ -37,6 +37,7 @@ import {
 } from '#exceptions/supplier_feed_errors'
 import { CertificationFactory } from '#database/factories/certification_factory'
 import { OrganizationFactory } from '#database/factories/organization_factory'
+import { SupplierProfileFactory } from '#database/factories/supplier_profile_factory'
 import { ProductTranslationFactory } from '#database/factories/product_translation_factory'
 import TranslationQueueService from '#services/translation_queue_service'
 import { useDatabase } from '#tests/utils/setup'
@@ -749,6 +750,31 @@ test.group('Import de catalogue fournisseur', (group) => {
     } finally {
       app.container.restore(TranslationQueueService)
     }
+  })
+
+  test('fiche sans pays : la provenance par défaut du fournisseur rattaché donne la zone', async ({
+    assert,
+  }) => {
+    const unknown = normalizedProduct({ externalId: 'EXT-NOWHERE', originCountry: null })
+    await runImport(new InMemorySupplierConnector([unknown]))
+    const imported = await Product.findByOrFail('externalId', 'EXT-NOWHERE')
+    assert.isNull(imported.originZone)
+
+    const organization = await OrganizationFactory.apply('supplier').create()
+    await SupplierProfileFactory.merge({
+      organizationId: organization.id,
+      defaultOriginScope: 'europe',
+    }).create()
+    await Supplier.query().where('id', imported.supplierId).update({
+      organizationId: organization.id,
+    })
+
+    await runImport(new InMemorySupplierConnector([unknown, MARKED]))
+    await imported.refresh()
+    assert.equal(imported.originZone, 'europe')
+    // Le pays du flux garde la priorité.
+    const french = await Product.findByOrFail('externalId', 'EXT-1')
+    assert.equal(french.originZone, 'france')
   })
 
   test('flux complet : les fiches absentes sont désactivées', async ({ assert }) => {

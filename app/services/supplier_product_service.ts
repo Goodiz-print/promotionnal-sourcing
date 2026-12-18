@@ -199,6 +199,8 @@ export default class SupplierProductService {
     if (!source) throw missingSourceTranslation(data.sourceLocale)
 
     const supplier = await this.resolveSupplier(org)
+    // Repli de provenance (écart 9) : réponse du fournisseur à l'activation.
+    const defaultOriginScope = await this.origin.defaultScopeForSupplier(supplier.id)
     const slug = await this.uniqueSlug(
       source.name,
       async (s) => !!(await Product.findBy('slug', s))
@@ -219,7 +221,8 @@ export default class SupplierProductService {
             // Zone de provenance dérivée (écart 9) — jamais saisie.
             originZone: this.origin.deriveZone(
               data.originCountry ?? null,
-              data.madeInEurope ?? false
+              data.madeInEurope ?? false,
+              defaultOriginScope
             ),
           },
           { client: trx }
@@ -273,7 +276,12 @@ export default class SupplierProductService {
         product.merge({ ...this.toColumns(data), sourceLocale })
         // Recalcule la zone dérivée (écart 9) sur les valeurs effectives après merge :
         // un changement de pays OU du drapeau « made in Europe » la met à jour.
-        product.originZone = this.origin.deriveZone(product.originCountry, product.madeInEurope)
+        // À défaut d'origine propre, la provenance par défaut du fournisseur.
+        product.originZone = this.origin.deriveZone(
+          product.originCountry,
+          product.madeInEurope,
+          await this.origin.defaultScopeForSupplier(product.supplierId, trx)
+        )
         await product.save()
         await this.variants.sync(trx, product, data.variants, data.priceTiers)
         // Conditionnement (écart 3) dans la même transaction que le save produit.
