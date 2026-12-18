@@ -289,7 +289,8 @@ export default class ProductIndexService {
   /**
    * Recale les colonnes dérivées (`origin_zone`, écart 9 ; `is_eco`, écart 4 ;
    * `stock_status`, plan L98) sur leur dérivation courante. Idempotent : n'écrit
-   * que les lignes qui changent.
+   * que les lignes qui changent. Attend des produits **tout juste chargés** :
+   * `$isDirty` sauverait aussi toute autre modification en cours.
    */
   private async backfillDerivedColumns(
     products: Product[],

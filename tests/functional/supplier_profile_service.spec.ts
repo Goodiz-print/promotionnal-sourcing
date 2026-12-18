@@ -5,6 +5,8 @@ import { OrganizationFactory } from '#database/factories/organization_factory'
 import { ProductFactory } from '#database/factories/product_factory'
 import { SupplierFactory } from '#database/factories/supplier_factory'
 import { SupplierProfileFactory } from '#database/factories/supplier_profile_factory'
+import SupplierProfile from '#models/supplier_profile'
+import ProductOriginService from '#services/product_origin_service'
 import SearchSyncService from '#services/search_sync_service'
 import SupplierProfileService from '#services/supplier_profile_service'
 import { useDatabase } from '#tests/utils/setup'
@@ -97,6 +99,33 @@ test.group('SupplierProfileService — provenance par défaut', (group) => {
     await profiles.upsertForOrganization(organization.id, { defaultOriginScope: 'france' }, 'fr')
     await profiles.upsertForOrganization(organization.id, { minOrderQuantity: 10 }, 'fr')
 
+    assert.deepEqual(queued, [])
+  })
+
+  test('un échec du recalcul n’enregistre pas la réponse (même transaction)', async ({
+    assert,
+  }) => {
+    const { organization } = await organizationWithUnknownOrigin()
+    app.container.swap(ProductOriginService, () => {
+      return {
+        refreshOrganization: async () => {
+          throw new Error('recalcul indisponible')
+        },
+      } as unknown as ProductOriginService
+    })
+    try {
+      const profiles = await service()
+      await assert.rejects(
+        () =>
+          profiles.upsertForOrganization(organization.id, { defaultOriginScope: 'europe' }, 'fr'),
+        'recalcul indisponible'
+      )
+    } finally {
+      app.container.restore(ProductOriginService)
+    }
+
+    const profile = await SupplierProfile.findBy('organizationId', organization.id)
+    assert.isNull(profile)
     assert.deepEqual(queued, [])
   })
 })

@@ -1,5 +1,7 @@
 import { test } from '@japa/runner'
 import app from '@adonisjs/core/services/app'
+import db from '@adonisjs/lucid/services/db'
+import searchConfig from '#config/search'
 import { OrganizationFactory } from '#database/factories/organization_factory'
 import { ProductFactory } from '#database/factories/product_factory'
 import { SupplierFactory } from '#database/factories/supplier_factory'
@@ -99,6 +101,45 @@ test.group('ProductOriginService — provenance par défaut du fournisseur', (gr
 
     assert.equal(await origin.refreshOrganization(organization.id), 1)
 
+    await product.refresh()
+    assert.isNull(product.originZone)
+  })
+
+  test('recale par lots au-delà de la taille d’un lot', async ({ assert }) => {
+    const { organization, supplier } = await supplierWithScope('europe')
+    const category = await CategoryFactory.create()
+    const previousSize = searchConfig.batchSize
+    searchConfig.batchSize = 2
+    try {
+      await ProductFactory.merge({ supplierId: supplier.id, categoryId: category.id }).createMany(5)
+      const origin = await service()
+
+      assert.equal(await origin.refreshOrganization(organization.id), 5)
+    } finally {
+      searchConfig.batchSize = previousSize
+    }
+
+    const zones = await db.from('products').where('supplier_id', supplier.id).select('origin_zone')
+    assert.deepEqual(
+      zones.map((row) => row.origin_zone),
+      ['europe', 'europe', 'europe', 'europe', 'europe']
+    )
+  })
+
+  test('une fiche fournisseur suit la provenance de son organisation actuelle', async ({
+    assert,
+  }) => {
+    const { supplier } = await supplierWithScope('outside_europe')
+    const product = await productOf(supplier.id, { originZone: 'france' })
+    const origin = await service()
+
+    assert.equal(await origin.refreshSupplier(supplier.id), 1)
+    await product.refresh()
+    assert.equal(product.originZone, 'other')
+
+    // Détachée : plus de provenance, la zone de repli disparaît.
+    await supplier.merge({ organizationId: null }).save()
+    assert.equal(await origin.refreshSupplier(supplier.id), 1)
     await product.refresh()
     assert.isNull(product.originZone)
   })

@@ -189,7 +189,10 @@ export default class SupplierCatalogueImporter {
 
     const supplier = await this.references.upsertSupplier(connector.identity, options.locale)
     await this.snapshots.record(supplier.id, snapshots)
-    // Repli de provenance (écart 9), lu une fois pour tout le flux.
+    // Repli de provenance (écart 9), lu une fois pour tout le flux. Si le
+    // fournisseur change sa réponse pendant l'import, les fiches écrites ensuite
+    // gardent l'ancienne zone jusqu'à leur prochaine indexation ou au prochain
+    // import (cas rare, accepté : une lecture par fiche coûterait une requête de plus).
     const scopedRefs: SupplierReferences = {
       ...refs,
       defaultOriginScope: await this.origin.defaultScopeForSupplier(supplier.id),

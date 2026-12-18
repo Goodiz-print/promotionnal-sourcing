@@ -2,6 +2,7 @@ import { test } from '@japa/runner'
 import {
   deriveOriginZone,
   hasOriginScopeChanged,
+  originZoneBatches,
   originZoneChanges,
   ownOriginZone,
   zoneFromOriginScope,
@@ -84,5 +85,26 @@ test.group('hasOriginScopeChanged', () => {
     assert.isTrue(hasOriginScopeChanged(undefined, 'europe'))
     assert.isTrue(hasOriginScopeChanged('france', 'outside_europe'))
     assert.isTrue(hasOriginScopeChanged('france', null))
+  })
+})
+
+test.group('originZoneBatches — écritures par lots', () => {
+  test('regroupe par zone puis découpe en lots de taille bornée', ({ assert }) => {
+    const changes = [
+      { id: 1, zone: 'europe' as const },
+      { id: 2, zone: null },
+      { id: 3, zone: 'europe' as const },
+      { id: 4, zone: 'europe' as const },
+    ]
+
+    assert.deepEqual(originZoneBatches(changes, 2), [
+      { zone: 'europe', ids: [1, 3] },
+      { zone: 'europe', ids: [4] },
+      { zone: null, ids: [2] },
+    ])
+  })
+
+  test('aucun changement : aucun lot', ({ assert }) => {
+    assert.deepEqual(originZoneBatches([], 500), [])
   })
 })

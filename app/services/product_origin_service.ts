@@ -1,6 +1,11 @@
 import db from '@adonisjs/lucid/services/db'
 import type { QueryClientContract } from '@adonisjs/lucid/types/database'
-import { deriveOriginZone, originZoneChanges } from '#shared/helpers/product_origin'
+import searchConfig from '#config/search'
+import {
+  deriveOriginZone,
+  originZoneBatches,
+  originZoneChanges,
+} from '#shared/helpers/product_origin'
 import type { DefaultOriginScope } from '#shared/types/organization'
 import type { OriginZone, ProductOriginRow } from '#shared/types/product'
 
@@ -67,42 +72,69 @@ export default class ProductOriginService {
 
   /**
    * Recale la zone de tous les produits d'une organisation sur sa provenance
-   * par défaut (changement de réponse du fournisseur). N'écrit que les fiches
-   * dont la zone change, une requête par zone. Renvoie le nombre de fiches
+   * par défaut (changement de réponse du fournisseur). À appeler dans la
+   * transaction qui enregistre la réponse. Renvoie le nombre de fiches
    * modifiées.
    */
-  async refreshOrganization(organizationId: number): Promise<number> {
-    const profile: { scope: DefaultOriginScope | null } | null = await db
+  async refreshOrganization(
+    organizationId: number,
+    client: QueryClientContract = db.connection()
+  ): Promise<number> {
+    const profile: { scope: DefaultOriginScope | null } | null = await client
       .from('supplier_profiles')
       .where('organization_id', organizationId)
       .select('default_origin_scope as scope')
       .first()
-    const changes = originZoneChanges(
-      await this.organizationOrigins(organizationId),
-      profile?.scope ?? null
-    )
+    const rows = await this.originRows(client, 'suppliers.organization_id', organizationId)
+    return this.applyChanges(originZoneChanges(rows, profile?.scope ?? null), client)
+  }
 
-    const byZone = Map.groupBy(changes, (change) => change.zone)
-    await Promise.all(
-      [...byZone].map(([zone, rows]) =>
-        db
-          .from('products')
-          .whereIn(
-            'id',
-            rows.map((row) => row.id)
-          )
-          .update({ origin_zone: zone, updated_at: new Date() })
-      )
+  /**
+   * Recale la zone des produits d'une fiche fournisseur sur la provenance de
+   * son organisation **actuelle** (rattachement ou détachement, #231). À
+   * appeler dans la transaction qui change l'organisation de la fiche.
+   */
+  async refreshSupplier(
+    supplierId: number,
+    client: QueryClientContract = db.connection()
+  ): Promise<number> {
+    const scope = await this.defaultScopeForSupplier(supplierId, client)
+    const rows = await this.originRows(client, 'suppliers.id', supplierId)
+    return this.applyChanges(originZoneChanges(rows, scope), client)
+  }
+
+  /**
+   * Écrit les nouvelles zones, une requête par lot. Lots enchaînés l'un après
+   * l'autre : un client de transaction n'exécute qu'une requête à la fois.
+   */
+  private async applyChanges(
+    changes: { id: number; zone: OriginZone | null }[],
+    client: QueryClientContract
+  ): Promise<number> {
+    const updatedAt = new Date()
+    await originZoneBatches(changes, searchConfig.batchSize).reduce(
+      (previous, batch) =>
+        previous.then(async () => {
+          await client
+            .from('products')
+            .whereIn('id', batch.ids)
+            .update({ origin_zone: batch.zone, updated_at: updatedAt })
+        }),
+      Promise.resolve()
     )
     return changes.length
   }
 
-  /** Origine enregistrée des produits des fiches fournisseur de l'organisation. */
-  private organizationOrigins(organizationId: number): Promise<ProductOriginRow[]> {
-    return db
+  /** Origine enregistrée des produits d'une organisation ou d'une fiche fournisseur. */
+  private originRows(
+    client: QueryClientContract,
+    column: 'suppliers.organization_id' | 'suppliers.id',
+    id: number
+  ): Promise<ProductOriginRow[]> {
+    return client
       .from('products')
       .join('suppliers', 'suppliers.id', 'products.supplier_id')
-      .where('suppliers.organization_id', organizationId)
+      .where(column, id)
       .select(
         'products.id',
         'products.origin_country as originCountry',

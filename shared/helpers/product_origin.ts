@@ -85,3 +85,27 @@ export function hasOriginScopeChanged(
   if (next === undefined) return false
   return (previous ?? null) !== next
 }
+
+/** Lot de fiches à passer à une même zone, en une requête. */
+export interface OriginZoneBatch {
+  zone: OriginZone | null
+  ids: number[]
+}
+
+/**
+ * Regroupe les changements de zone par zone, en lots d'au plus `size` fiches :
+ * une requête `UPDATE … WHERE id IN (…)` par lot reste sous la limite de
+ * paramètres de PostgreSQL quel que soit le volume du catalogue.
+ */
+export function originZoneBatches(
+  changes: { id: number; zone: OriginZone | null }[],
+  size: number
+): OriginZoneBatch[] {
+  const byZone = Map.groupBy(changes, (change) => change.zone)
+  return [...byZone].flatMap(([zone, rows]) =>
+    Array.from({ length: Math.ceil(rows.length / size) }, (_, index) => ({
+      zone,
+      ids: rows.slice(index * size, (index + 1) * size).map((row) => row.id),
+    }))
+  )
+}
