@@ -295,25 +295,33 @@
       "platform": "Några publicerade produkter på plattformen är ofullständiga",
       "missingImage": "{count, plural, one {# publicerad produkt utan bild} other {# publicerade produkter utan bild}}",
       "missingTranslation": "{count, plural, one {# publicerad produkt utan namn eller beskrivning på franska och engelska} other {# publicerade produkter utan namn eller beskrivning på franska och engelska}}",
-      "view": "Visa"
+      "view": "Visa",
+      "missingRequiredAttribute": "{count, plural, one {# publicerad produkt saknar en obligatorisk egenskap} other {# publicerade produkter saknar en obligatorisk egenskap}}",
+      "missingOrigin": "{count, plural, one {# publicerad produkt utan ursprung} other {# publicerade produkter utan ursprung}}"
     },
     "issues": {
       "missing_image": "Bild saknas",
       "missing_variant_image": "Variant utan bild",
-      "missing_translation": "FR/EN-översättning saknas"
+      "missing_translation": "FR/EN-översättning saknas",
+      "missing_required_attribute": "Obligatorisk egenskap saknas",
+      "missing_origin": "Ursprung inte angivet"
     },
     "filter": "Visa",
     "filters": {
       "all": "Alla produkter",
       "missing_image": "Publicerade produkter utan bild",
       "missing_translation": "Publicerade produkter utan FR/EN-text",
-      "empty": "Ingen publicerad produkt berörs."
+      "empty": "Ingen publicerad produkt berörs.",
+      "missing_required_attribute": "Publicerade produkter som saknar en obligatorisk egenskap",
+      "missing_origin": "Publicerade produkter utan ursprung"
     },
     "edit": {
       "title": "Den här produkten är ofullständig",
       "missing_image": "Lägg till minst en bild i galleriet.",
       "missing_variant_image": "Koppla en bild till varje aktiv variant.",
-      "missing_translation": "Fyll i namn och beskrivning på {locales}."
+      "missing_translation": "Fyll i namn och beskrivning på {locales}.",
+      "missing_required_attribute": "Fyll i kategorins obligatoriska egenskaper: {attributes}.",
+      "missing_origin": "Ange produktens ursprungsland."
     }
   },
   "priceValidity": {

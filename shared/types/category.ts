@@ -32,9 +32,10 @@ export type CategoryType = {
  * Une tranche de filtre (ex. contenance « 400-600 ml »). Le libellé n'est pas
  * stocké : il se rend depuis les bornes + l'unité de l'attribut + la locale.
  * Une borne `null` est ouverte (`< 400` : `minValue` null ; `> 900` : `maxValue`
- * null).
+ * null). Déclaré en `type` (contrainte props Inertia : imbriqué dans
+ * `CategoryAttributeType`).
  */
-export interface CategoryAttributeRangeType {
+export type CategoryAttributeRangeType = {
   minValue: number | null
   maxValue: number | null
 }

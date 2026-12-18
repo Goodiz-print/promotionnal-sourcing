@@ -75,10 +75,12 @@ racine) ; un attribut peut donc être rattaché à n'importe quel niveau (N2 ou 
 `resolveForCategory` trie par `position` et résout valeurs + tranches ;
 `resolveFilters` ne garde que `is_filter = true`.
 
-**Garde de publication** — `assertPublishable` / `missingRequiredAttributes`
-lèvent `ProductPublicationBlockedException` (`app/exceptions/catalogue_errors.ts`)
-tant qu'un attribut `is_required_for_publication` de la catégorie ou d'un ancêtre
-n'est pas renseigné sur la fiche.
+**Caractéristiques obligatoires** — `missingRequiredAttributes` liste les
+attributs `is_required_for_publication` de la catégorie ou d'un ancêtre qui ne
+sont pas renseignés sur la fiche. Rien ne bloque la publication (décision du
+client) : le manque alimente la qualité produit (bandeau du formulaire, filtre
+et compteurs « caractéristique obligatoire manquante », cf.
+`shared/helpers/product_quality.ts` et `docs/catalogue-filters.md`).
 
 **Facettes de recherche** — les valeurs de ces attributs entrent dans
 `attributeValueIds` de l'index et, surtout, dans les facettes **aplaties par

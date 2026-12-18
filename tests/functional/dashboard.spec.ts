@@ -159,7 +159,10 @@ test.group('Tableau de bord — fournisseur', (group) => {
     assert.equal(response.inertiaProps.dashboard.supplier.unreadRfqs, 1)
   })
 
-  test('signale les produits publiés sans image ni traduction', async ({ client, assert }) => {
+  test('signale les produits publiés incomplets (image, traduction, origine)', async ({
+    client,
+    assert,
+  }) => {
     const organization = await OrganizationFactory.apply('supplier').create()
     const owner = await createMember(organization, 'owner')
     const supplier = await SupplierFactory.merge({ organizationId: organization.id }).create()
@@ -178,6 +181,8 @@ test.group('Tableau de bord — fournisseur', (group) => {
     assert.deepEqual(response.inertiaProps.dashboard.supplier.productQuality, {
       missingImage: 1,
       missingTranslation: 1,
+      missingRequiredAttribute: 0,
+      missingOrigin: 1,
       total: 1,
     })
   })

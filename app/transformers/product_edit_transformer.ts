@@ -24,7 +24,9 @@ export default class ProductEditTransformer extends BaseTransformer<Product> {
   constructor(
     resource: Product,
     protected documentUrl: (object: StorageObject) => string,
-    protected locale: Locale
+    protected locale: Locale,
+    /** Caractéristiques obligatoires non renseignées (noms), cf. `SupplierProductService`. */
+    protected missingAttributes: readonly string[] = []
   ) {
     super(resource)
   }
@@ -102,11 +104,15 @@ export default class ProductEditTransformer extends BaseTransformer<Product> {
       markingPriceTiers: this.resource.markingPriceTiers.map((tier) =>
         new ProductMarkingPriceTierTransformer(tier, this.locale).toObject()
       ),
-      // Alertes qualité : galerie, variantes actives sans image, texte fr/en.
+      // Alertes qualité (non bloquantes) : galerie, variantes actives sans
+      // image, texte fr/en, caractéristiques obligatoires, origine.
       quality: productQualityReport({
         imageCount: this.resource.images.length,
         variants: this.resource.variants,
         translations: this.resource.translations,
+        originCountry: this.resource.originCountry,
+        originZone: this.resource.originZone,
+        missingAttributes: this.missingAttributes,
       }),
     }
   }

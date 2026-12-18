@@ -10,6 +10,9 @@ import { ProductFactory } from '#database/factories/product_factory'
 import { ProductVariantFactory } from '#database/factories/product_variant_factory'
 import { ProductImageFactory } from '#database/factories/product_image_factory'
 import { ProductTranslationFactory } from '#database/factories/product_translation_factory'
+import { AttributeFactory } from '#database/factories/attribute_factory'
+import { CategoryAttributeFactory } from '#database/factories/category_attribute_factory'
+import ProductAttribute from '#models/product_attribute'
 import AdminAuditLog from '#models/admin_audit_log'
 import ModerationDecisionRecord from '#models/moderation_decision'
 import Product from '#models/product'
@@ -335,6 +338,52 @@ test.group('Administration produits - filtres actifs (#164)', (group) => {
     const missingTranslation = await listed('missing_translation')
     assert.include(missingTranslation, untranslated.slug)
     assert.notInclude(missingTranslation, variantWithoutImage.slug)
+  })
+
+  test('quality=missing_required_attribute et missing_origin suivent la règle des alertes', async ({
+    client,
+    assert,
+  }) => {
+    const admin = await UserFactory.apply('platformAdmin').create()
+    const category = await CategoryFactory.create()
+    const attribute = await AttributeFactory.create()
+    await CategoryAttributeFactory.merge({
+      categoryId: category.id,
+      attributeId: attribute.id,
+      isRequiredForPublication: true,
+    }).create()
+
+    // Caractéristique obligatoire absente, origine renseignée.
+    const noAttribute = await ProductFactory.with('supplier')
+      .merge({ categoryId: category.id, originCountry: 'FR' })
+      .create()
+    // Caractéristique renseignée, ni pays ni zone.
+    const noOrigin = await ProductFactory.with('supplier')
+      .merge({ categoryId: category.id, originCountry: null })
+      .create()
+    await ProductAttribute.create({
+      productId: noOrigin.id,
+      attributeId: attribute.id,
+      valueString: 'Coton',
+      source: 'manual',
+    })
+
+    const listed = async (quality: string) => {
+      const response = await client
+        .get(`/fr/admin/products?quality=${quality}`)
+        .withInertia()
+        .loginAs(admin)
+      response.assertStatus(200)
+      return response.inertiaProps.productList.data.map((p: ProductListItem) => p.slug)
+    }
+
+    const missingAttribute = await listed('missing_required_attribute')
+    assert.include(missingAttribute, noAttribute.slug)
+    assert.notInclude(missingAttribute, noOrigin.slug)
+
+    const missingOrigin = await listed('missing_origin')
+    assert.include(missingOrigin, noOrigin.slug)
+    assert.notInclude(missingOrigin, noAttribute.slug)
   })
 
   test('search par slug retourne le bon produit et pas les autres', async ({ client, assert }) => {

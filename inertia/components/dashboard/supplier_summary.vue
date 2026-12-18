@@ -1,7 +1,17 @@
 <script setup lang="ts">
 import { computed, type Component } from 'vue'
 import { Link } from '@adonisjs/inertia/vue'
-import { Boxes, Gauge, ImageOff, Inbox, Languages, ListChecks, Store } from 'lucide-vue-next'
+import {
+  Boxes,
+  ClipboardList,
+  Gauge,
+  ImageOff,
+  Inbox,
+  Languages,
+  ListChecks,
+  MapPinOff,
+  Store,
+} from 'lucide-vue-next'
 import { urlFor } from '~/client'
 import { useI18n } from '~/i18n'
 import BaseBadge from '~/components/base/base_badge.vue'
@@ -11,6 +21,7 @@ import BaseStat from '~/components/base/base_stat.vue'
 import ProductQualityAlert from '~/components/products/product_quality_alert.vue'
 import type { BadgeTone } from '~/types/ui'
 import type { SupplierDashboardType } from '#shared/types/dashboard'
+import { productQualityAlertLines } from '#shared/helpers/product_quality'
 import type { ProductQualityFilter } from '#shared/types/product_quality'
 
 const props = defineProps<{ supplier: SupplierDashboardType }>()
@@ -31,31 +42,24 @@ function productsHref(quality: ProductQualityFilter): string {
   return `${urlFor('supplier.products.index', { locale: locale.value })}?quality=${quality}`
 }
 
+/** Icône de chaque famille de manque dans la liste des tâches. */
+const QUALITY_ICONS: Record<ProductQualityFilter, Component> = {
+  missing_image: ImageOff,
+  missing_translation: Languages,
+  missing_required_attribute: ClipboardList,
+  missing_origin: MapPinOff,
+}
+
 /** Produits publiés incomplets : une tâche par famille de manque. */
 function qualityTodos(): TodoItem[] {
-  const { missingImage, missingTranslation } = props.supplier.productQuality
-  const items: TodoItem[] = []
-  if (missingImage > 0) {
-    items.push({
-      key: 'missingImage',
-      icon: ImageOff,
-      label: t('products.quality.alert.missingImage', { count: missingImage }),
-      href: productsHref('missing_image'),
-      badge: String(missingImage),
-      tone: 'warning',
-    })
-  }
-  if (missingTranslation > 0) {
-    items.push({
-      key: 'missingTranslation',
-      icon: Languages,
-      label: t('products.quality.alert.missingTranslation', { count: missingTranslation }),
-      href: productsHref('missing_translation'),
-      badge: String(missingTranslation),
-      tone: 'warning',
-    })
-  }
-  return items
+  return productQualityAlertLines(props.supplier.productQuality).map((line): TodoItem => ({
+    key: line.key,
+    icon: QUALITY_ICONS[line.filter],
+    label: t(`products.quality.alert.${line.key}`, { count: line.count }),
+    href: productsHref(line.filter),
+    badge: String(line.count),
+    tone: 'warning',
+  }))
 }
 
 /** Actions en attente : demandes reçues non ouvertes, produits incomplets, profil incomplet. */
@@ -93,8 +97,7 @@ const todos = computed<TodoItem[]>(() => {
     <ProductQualityAlert
       :counts="supplier.productQuality"
       scope="supplier"
-      :image-href="productsHref('missing_image')"
-      :translation-href="productsHref('missing_translation')"
+      :href-for="productsHref"
     />
 
     <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
