@@ -19,7 +19,7 @@
 #   --yes       ne demande pas de confirmation
 #
 # Mise en production une fois le staging validé, sur le même commit :
-#   git tag vX.Y.Z <commit> && git push origin vX.Y.Z
+#   pnpm release X.Y.Z --commit vX.Y.Z-rc.N
 
 set -euo pipefail
 
