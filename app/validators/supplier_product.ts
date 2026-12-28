@@ -7,6 +7,10 @@ import { CONTENT_LOCALES } from '#shared/types/i18n'
 import { perContentLocale } from '#validators/localized_content'
 import { PRODUCT_LIFECYCLE_STATUSES, PRODUCT_STOCK_STATUSES } from '#shared/types/product'
 import { PRODUCT_QUALITY_FILTERS } from '#shared/types/product_quality'
+import {
+  MAX_NUMBER_ATTRIBUTE_VALUE,
+  MAX_TEXT_ATTRIBUTE_LENGTH,
+} from '#shared/helpers/product_attributes'
 
 /** Listes par locale (écart 5) : mots-clés et arguments marketing. */
 const localizedList = () =>
@@ -151,6 +155,18 @@ const markingPriceTierInput = () =>
   })
 
 /**
+ * Valeur scalaire d'attribut (nombre, oui / non, texte) : seule la valeur du
+ * type de l'attribut est lue, la validité par type est contrôlée à l'écriture.
+ */
+const attributeScalarInput = () =>
+  vine.object({
+    attributeId: vine.number().positive(),
+    valueNumber: vine.number().min(0).max(MAX_NUMBER_ATTRIBUTE_VALUE).optional().nullable(),
+    valueBoolean: vine.boolean().optional().nullable(),
+    valueString: vine.string().trim().maxLength(MAX_TEXT_ATTRIBUTE_LENGTH).optional().nullable(),
+  })
+
+/**
  * Champs communs (colonnes neutres, facettes, galerie).
  */
 const commonFields = () => ({
@@ -190,6 +206,9 @@ const commonFields = () => ({
   cautionComment: vine.string().trim().maxLength(2000).optional().nullable(),
   certificationIds: vine.array(vine.number().positive()).optional(),
   attributeValueIds: vine.array(vine.number().positive()).optional(),
+  // Valeurs scalaires (ADR 0009) : absent = inchangé, tableau = remplace celles des
+  // attributs de la catégorie.
+  attributeScalars: vine.array(attributeScalarInput()).maxLength(300).optional(),
   variants: vine.array(variantInput()).maxLength(100).optional(),
   priceTiers: vine.array(priceTierInput()).maxLength(50).optional(),
   // Conditionnement / logistique (écart 3). Absent = inchangé.

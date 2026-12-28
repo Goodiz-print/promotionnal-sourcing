@@ -64,6 +64,7 @@ test.group('Transformers produit — références', () => {
       [
         'certifications',
         'attributeValues',
+        'productAttributes',
         'images',
         'variants',
         'priceTiers',

@@ -7,7 +7,6 @@ import Supplier from '#models/supplier'
 import Category from '#models/category'
 import { orderCategoriesAsTree } from '#shared/helpers/category_tree'
 import Attribute from '#models/attribute'
-import AttributeValue from '#models/attribute_value'
 import Certification from '#models/certification'
 import MarkingTechnique from '#models/marking_technique'
 import ProductPackaging from '#models/product_packaging'
@@ -35,10 +34,17 @@ import GenerateImageVariantsJob from '#jobs/generate_image_variants_job'
 import logger from '@adonisjs/core/services/logger'
 import emitter from '@adonisjs/core/services/emitter'
 import ProductChanged from '#events/product_changed'
-import { BASELINE_CONTENT_LOCALES, CONTENT_LOCALES, type ContentLocale } from '#shared/types/i18n'
+import {
+  BASELINE_CONTENT_LOCALES,
+  CONTENT_LOCALES,
+  type ContentLocale,
+  type Locale,
+} from '#shared/types/i18n'
 import { MATERIAL_ATTRIBUTE_SLUG } from '#shared/types/certification'
 import { productQualityFilterSql, publishedProductSql } from '#shared/helpers/product_quality'
 import { findVariantUrl } from '#shared/helpers/image_variant'
+import { attributesInputOf, hasAttributesInput } from '#shared/helpers/product_attributes'
+import ProductAttributeService from '#services/product_attribute_service'
 import type { ProductQualityFilter } from '#shared/types/product_quality'
 import type Organization from '#models/organization'
 import type { MultipartFile } from '@adonisjs/core/bodyparser'
@@ -64,7 +70,8 @@ export default class SupplierProductService {
     private origin: ProductOriginService,
     private eco: ProductEcoService,
     private stock: ProductStockService,
-    private referencePrefixes: SupplierReferencePrefixService
+    private referencePrefixes: SupplierReferencePrefixService,
+    private productAttributes: ProductAttributeService
   ) {}
 
   /**
@@ -147,6 +154,8 @@ export default class SupplierProductService {
         .preload('translations')
         .preload('images', (images) => images.orderBy('position').preload('variants'))
         .preload('attributeValues')
+        // Valeurs scalaires (nombre, oui / non, texte) : les lignes sans valeur de liste.
+        .preload('productAttributes', (rows) => rows.whereNull('attributeValueId'))
         .preload('certifications')
         .preload('variants', (variants) => variants.preload('attributes').orderBy('id'))
         .preload('priceTiers', (tiers) => tiers.orderBy('minQuantity'))
@@ -220,12 +229,13 @@ export default class SupplierProductService {
         await this.syncPackaging(trx, created, data.packaging)
         // Marquage structuré (écart 2) dans la même transaction (remplacement d'ensemble).
         await this.marking.sync(trx, created, data.markingPositions, data.markingPriceTiers)
+        // Attributs (ADR 0009) dans la même transaction que le produit.
+        await this.productAttributes.replaceManual(trx, created, attributesInputOf(data))
         return created
       })
     )
 
     await this.writeTranslations(product, data.translations)
-    await this.syncFacets(product, data.attributeValueIds)
     await this.syncCertifications(product, data.certificationIds)
     // Dérive « Éco-responsable » (écart 4) sur l'état effectif : facettes +
     // labels synchronisés, part de recyclé déjà sur `product`.
@@ -269,13 +279,16 @@ export default class SupplierProductService {
         // Conditionnement (écart 3) dans la même transaction que le save produit.
         await this.syncPackaging(trx, product, data.packaging)
         // Marquage structuré (écart 2) dans la même transaction (remplacement d'ensemble).
+        // Attributs (ADR 0009) : absents de la requête = inchangés.
+        if (hasAttributesInput(data)) {
+          await this.productAttributes.replaceManual(trx, product, attributesInputOf(data))
+        }
         // Une zone renommée ou retirée perd sa photo importée (lot 4c) : purgée après le commit.
         return this.marking.sync(trx, product, data.markingPositions, data.markingPriceTiers)
       })
     )
     await this.storage.dispatchDeletions(markingTombstones)
     await this.writeTranslations(product, data.translations)
-    if (data.attributeValueIds !== undefined) await this.syncFacets(product, data.attributeValueIds)
     if (data.certificationIds !== undefined)
       await this.syncCertifications(product, data.certificationIds)
     // Recalcule « Éco-responsable » (écart 4) : la part de recyclé, les matières
@@ -425,6 +438,14 @@ export default class SupplierProductService {
    */
   allMarkingTechniques(): Promise<MarkingTechnique[]> {
     return MarkingTechnique.query().preload('translations').orderBy('slug')
+  }
+
+  /**
+   * Champs du formulaire pour une catégorie (attributs et valeurs, dans l'ordre
+   * du classeur). Vide tant qu'aucune catégorie n'est choisie.
+   */
+  categoryFacets(categoryId: number | null, locale: Locale) {
+    return this.productAttributes.categoryFacets(categoryId, locale)
   }
 
   /**
@@ -580,23 +601,6 @@ export default class SupplierProductService {
       if (unchanged) continue
       await existing.merge({ name, description, keywords, marketingPoints, isAuto: false }).save()
     }
-  }
-
-  /**
-   * Remplace les facettes du produit (mécanisme du « ET fiable » : le pivot
-   * `product_attributes` porte `attribute_id`).
-   */
-  private async syncFacets(product: Product, valueIds: number[] = []): Promise<void> {
-    if (valueIds.length === 0) {
-      await product.related('attributeValues').sync({})
-      return
-    }
-    const values = await AttributeValue.query().whereIn('id', valueIds).select('id', 'attributeId')
-    const pivot: Record<number, { attribute_id: number }> = {}
-    for (const value of values) {
-      pivot[value.id] = { attribute_id: value.attributeId }
-    }
-    await product.related('attributeValues').sync(pivot)
   }
 
   /**

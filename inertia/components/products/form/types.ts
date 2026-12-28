@@ -1,7 +1,11 @@
 import type { InjectionKey } from 'vue'
 import type { InertiaForm } from '@inertiajs/vue3'
 import type { ContentLocale } from '#shared/types/i18n'
-import type { ProductLifecycleStatus, ProductStockStatus } from '#shared/types/product'
+import type {
+  ProductLifecycleStatus,
+  ProductScalarAttributeInput,
+  ProductStockStatus,
+} from '#shared/types/product'
 
 /**
  * Ligne de variante du formulaire (`imageId` : image déjà en galerie).
@@ -111,6 +115,8 @@ export interface ProductFormState {
   cautionComment: string
   certificationIds: number[]
   attributeValueIds: number[]
+  /** Valeurs scalaires (nombre, oui / non, texte) des attributs de la catégorie. */
+  attributeScalars: ProductScalarAttributeInput[]
   images: File[]
   removedImageIds: number[]
   variants: ProductVariantFormRow[]

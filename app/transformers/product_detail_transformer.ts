@@ -2,6 +2,7 @@ import type Product from '#models/product'
 import { BaseTransformer } from '@adonisjs/core/transformers'
 import { DEFAULT_LOCALE, type Locale } from '#shared/types/i18n'
 import { resolveTranslation } from '#shared/helpers/translations'
+import { scalarDisplayLabel } from '#shared/helpers/product_attributes'
 import ProductTransformer from '#transformers/product_transformer'
 import ProductImageTransformer from '#transformers/product_image_transformer'
 import { ProductDetailVariantTransformer } from '#transformers/product_variant_transformer'
@@ -12,7 +13,8 @@ import ProductMarkingPositionTransformer from '#transformers/product_marking_pos
 import ProductMarkingPriceTierTransformer from '#transformers/product_marking_price_tier_transformer'
 import CertificationTransformer from '#transformers/certification_transformer'
 import type StorageObject from '#models/storage_object'
-import type { ProductDetailType } from '#shared/types/product'
+import type ProductAttribute from '#models/product_attribute'
+import type { ProductDetailAttributeType, ProductDetailType } from '#shared/types/product'
 
 /**
  * Fiche produit détaillée pour le catalogue public : le produit localisé +
@@ -51,18 +53,7 @@ export default class ProductDetailTransformer extends BaseTransformer<Product> {
               })?.name ?? null,
           }
         : null,
-      attributes: this.resource.productAttributes.map((pa) => ({
-        attributeSlug: pa.attribute?.slug ?? '',
-        attributeName:
-          resolveTranslation(pa.attribute?.translations, this.locale, {
-            sourceLocale: pa.attribute?.sourceLocale,
-          })?.name ?? null,
-        label: pa.attributeValue
-          ? (resolveTranslation(pa.attributeValue.translations, this.locale, {
-              sourceLocale: pa.attributeValue.sourceLocale,
-            })?.label ?? null)
-          : (pa.valueString ?? pa.valueNumber ?? null),
-      })),
+      attributes: this.resource.productAttributes.map((pa) => this.attributeFacet(pa)),
       // Labels de conformité résolus dans la locale active (écart 4).
       certifications: this.resource.certifications.map((certification) =>
         new CertificationTransformer(certification, this.locale).toObject()
@@ -89,5 +80,29 @@ export default class ProductDetailTransformer extends BaseTransformer<Product> {
         new ProductMarkingPriceTierTransformer(tier, this.locale).toObject()
       ),
     }
+  }
+
+  /** Caractéristique résolue dans la locale active : nom, valeur, unité, oui / non. */
+  private attributeFacet(pa: ProductAttribute): ProductDetailAttributeType {
+    return {
+      attributeSlug: pa.attribute?.slug ?? '',
+      attributeName:
+        resolveTranslation(pa.attribute?.translations, this.locale, {
+          sourceLocale: pa.attribute?.sourceLocale,
+        })?.name ?? null,
+      label: this.attributeLabel(pa),
+      unit: pa.attribute?.unit ?? null,
+      valueBoolean: pa.valueBoolean ?? null,
+    }
+  }
+
+  /** Libellé de la valeur : celui de la liste, sinon la valeur scalaire. */
+  private attributeLabel(pa: ProductAttribute): string | null {
+    if (!pa.attributeValue) return scalarDisplayLabel(pa.valueNumber, pa.valueString)
+    return (
+      resolveTranslation(pa.attributeValue.translations, this.locale, {
+        sourceLocale: pa.attributeValue.sourceLocale,
+      })?.label ?? null
+    )
   }
 }

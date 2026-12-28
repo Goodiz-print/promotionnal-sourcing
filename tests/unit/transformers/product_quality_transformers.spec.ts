@@ -67,6 +67,7 @@ test.group('ProductEditTransformer — manques', () => {
       [
         'certifications',
         'attributeValues',
+        'productAttributes',
         'priceTiers',
         'documents',
         'markingPositions',

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { provide } from 'vue'
+import { provide, watch } from 'vue'
 import { useForm, router } from '@inertiajs/vue3'
 import { useI18n } from '~/i18n'
 import { urlFor } from '~/client'
@@ -17,7 +17,7 @@ import ProductMarkingFields from '~/components/products/form/product_marking_fie
 import ProductImagesFields from '~/components/products/form/product_images_fields.vue'
 import ProductVariantsFields from '~/components/products/form/product_variants_fields.vue'
 import ProductPriceTiersFields from '~/components/products/form/product_price_tiers_fields.vue'
-import type { CategoryType } from '#shared/types/category'
+import type { CategoryAttributeType, CategoryType } from '#shared/types/category'
 import type { AttributeWithValuesType } from '#shared/types/attribute'
 import type { CertificationType } from '#shared/types/certification'
 import type { MarkingTechniqueType } from '#shared/types/marking'
@@ -28,6 +28,8 @@ import { buildProductPayload } from './payload'
 const props = defineProps<{
   mode: 'create' | 'edit'
   categories: CategoryType[]
+  /** Attributs de la catégorie choisie (rechargés au changement de catégorie). */
+  facets: CategoryAttributeType[]
   attributes: AttributeWithValuesType[]
   certifications: CertificationType[]
   markingTechniques: MarkingTechniqueType[]
@@ -73,6 +75,7 @@ const form = useForm<ProductFormState>({
   cautionComment: props.product?.cautionComment ?? '',
   certificationIds: props.product ? [...props.product.certificationIds] : [],
   attributeValueIds: props.product ? [...props.product.attributeValueIds] : [],
+  attributeScalars: props.product ? [...props.product.attributeScalars] : [],
   images: [],
   removedImageIds: [],
   variants: (props.product?.variants ?? []).map((variant) => ({
@@ -128,6 +131,18 @@ const form = useForm<ProductFormState>({
 
 provide(ProductFormKey, form)
 
+// Changer de catégorie recharge seulement les caractéristiques de la nouvelle
+// catégorie ; la saisie en cours est conservée.
+watch(
+  () => form.categoryId,
+  (categoryId) => {
+    router.reload({
+      only: ['facets'],
+      data: { categoryId: categoryId ?? '' },
+    })
+  }
+)
+
 function submit() {
   const target =
     props.mode === 'create'
@@ -170,7 +185,7 @@ function cancel() {
     </BaseSection>
 
     <BaseSection as="fieldset" :title="t('products.manage.facets')">
-      <ProductFacetsFields :attributes="attributes" />
+      <ProductFacetsFields :facets="facets" :category-selected="form.categoryId !== null" />
     </BaseSection>
 
     <BaseSection as="fieldset" :title="t('products.manage.compliance')">

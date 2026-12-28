@@ -30,6 +30,7 @@ async function product(priceValidUntil: string | null): Promise<Product> {
       'variants',
       'certifications',
       'attributeValues',
+      'productAttributes',
       'priceTiers',
       'documents',
       'markingPositions',

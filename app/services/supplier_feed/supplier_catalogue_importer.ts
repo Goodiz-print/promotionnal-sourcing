@@ -1,3 +1,4 @@
+import ProductAttributeService from '#services/product_attribute_service'
 import { SUPPLIER_REFERENCE_MAX_LENGTH } from '#shared/helpers/product_reference'
 import { inject } from '@adonisjs/core'
 import { DateTime } from 'luxon'
@@ -135,7 +136,8 @@ export default class SupplierCatalogueImporter {
     protected feedExtras: ProductFeedExtrasService,
     protected certifications: ProductCertificationService,
     protected documents: SupplierDocumentService,
-    protected markingImages: SupplierMarkingImageService
+    protected markingImages: SupplierMarkingImageService,
+    protected productAttributes: ProductAttributeService
   ) {}
 
   async import(
@@ -532,12 +534,13 @@ export default class SupplierCatalogueImporter {
       ...[...valuesBySku.values()].flatMap((values) => values.facets),
       ...materialIds,
     ])
-    const pivot: Record<number, { attribute_id: number }> = {}
-    for (const id of facetIds) {
+    // Écrit en `source = feed` : ne remplace que les lignes venues du flux, et
+    // jamais un attribut saisi à la main (ADR 0009).
+    const feedRows = [...facetIds].flatMap((id) => {
       const value = refs.values.get(id)
-      if (value) pivot[id] = { attribute_id: value.attributeId }
-    }
-    await product.related('attributeValues').sync(pivot, true, trx)
+      return value ? [{ attributeId: value.attributeId, attributeValueId: id }] : []
+    })
+    await this.productAttributes.replaceFromFeed(trx, product, feedRows)
 
     const { tombstones, variantImageIds } =
       images === null
