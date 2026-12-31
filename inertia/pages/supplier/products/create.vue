@@ -12,7 +12,7 @@ import type { MarkingTechniqueType } from '#shared/types/marking'
 defineProps<{
   categories: CategoryType[]
   facets: CategoryAttributeType[]
-  attributes: AttributeWithValuesType[]
+  variantAxes: AttributeWithValuesType[]
   certifications: CertificationType[]
   markingTechniques: MarkingTechniqueType[]
 }>()
@@ -33,7 +33,7 @@ const { t, locale } = useI18n()
       mode="create"
       :categories="categories"
       :facets="facets"
-      :attributes="attributes"
+      :variant-axes="variantAxes"
       :certifications="certifications"
       :marking-techniques="markingTechniques"
     />

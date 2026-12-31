@@ -55,3 +55,13 @@ export function moveItem<T>(
     return position === target ? items[index] : item
   })
 }
+
+/**
+ * Trie des éléments selon un ordre de référence de leurs clés. Les éléments
+ * absents de la référence viennent après, dans leur ordre d'origine.
+ */
+export function sortedByReference<T, K>(items: T[], keyOf: (item: T) => K, reference: K[]): T[] {
+  const rank = new Map(reference.map((key, index) => [key, index]))
+  const rankOf = (item: T) => rank.get(keyOf(item)) ?? reference.length
+  return [...items].sort((a, b) => rankOf(a) - rankOf(b))
+}

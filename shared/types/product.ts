@@ -547,8 +547,25 @@ export type ProductEditType = {
  */
 export type PriceValidityStatus = 'valid' | 'expired'
 
+/** Valeur d'attribut demandée sur une déclinaison, avec son attribut. */
+export interface VariantAttributeValueRef {
+  id: number
+  attributeId: number
+  /** L'attribut est un axe de déclinaison (`attributes.is_variant_axis`). */
+  isVariantAxis: boolean
+}
+
+/** Valeurs d'attribut à écrire sur une déclinaison (`ProductVariantService`). */
+export interface VariantAttributesSync {
+  /** Rang de la déclinaison dans la requête, pour nommer le champ en erreur. */
+  index: number
+  valueIds: number[]
+}
+
 /**
  * Variante saisie. `imageId` : image **déjà en galerie** du produit.
+ * `attributeValueIds` : valeurs des axes de déclinaison (couleur, nuance,
+ * taille) ; une valeur d'un attribut qui n'est pas un axe est ignorée.
  */
 export interface ProductVariantInput {
   sku: string

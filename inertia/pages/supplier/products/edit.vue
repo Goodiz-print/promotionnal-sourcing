@@ -17,7 +17,7 @@ const props = defineProps<{
   product: ProductEditType
   categories: CategoryType[]
   facets: CategoryAttributeType[]
-  attributes: AttributeWithValuesType[]
+  variantAxes: AttributeWithValuesType[]
   certifications: CertificationType[]
   markingTechniques: MarkingTechniqueType[]
 }>()
@@ -40,7 +40,7 @@ const { t, locale } = useI18n()
       :product="product"
       :categories="categories"
       :facets="facets"
-      :attributes="attributes"
+      :variant-axes="variantAxes"
       :certifications="certifications"
       :marking-techniques="markingTechniques"
     />

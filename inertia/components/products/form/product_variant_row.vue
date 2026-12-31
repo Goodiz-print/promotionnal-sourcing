@@ -7,11 +7,13 @@ import BaseCheckbox from '~/components/base/base_checkbox.vue'
 import BaseButton from '~/components/base/base_button.vue'
 import type { AttributeWithValuesType } from '#shared/types/attribute'
 import { PRODUCT_STOCK_STATUSES, type ProductImageType } from '#shared/types/product'
+import { selectedAxisValue, withAxisValue } from '#shared/helpers/product_variants'
 import { ProductFormKey } from './types'
 
 const props = defineProps<{
   index: number
-  attributes: AttributeWithValuesType[]
+  /** Axes de déclinaison applicables au produit (couleur, nuance, taille…). */
+  variantAxes: AttributeWithValuesType[]
   images: ProductImageType[]
 }>()
 
@@ -26,16 +28,9 @@ const variant = computed(() => form.variants[props.index])
 // Erreurs de validation imbriquées (`variants.0.sku`) : clés dynamiques.
 const errors = computed(() => form.errors as Record<string, string | undefined>)
 
-function selectedValue(attribute: AttributeWithValuesType): string {
-  const found = attribute.values.find((value) => variant.value.attributeValueIds.includes(value.id))
-  return found ? String(found.id) : ''
-}
-
-// Une seule valeur par attribut : remplace celle de l'attribut, garde les autres.
-function onAttribute(attribute: AttributeWithValuesType, raw: string | null) {
-  const own = new Set(attribute.values.map((value) => value.id))
-  const others = variant.value.attributeValueIds.filter((id) => !own.has(id))
-  variant.value.attributeValueIds = raw ? [...others, Number(raw)] : others
+// Une seule valeur par axe : remplace celle de l'axe, garde les autres.
+function onAxis(axis: AttributeWithValuesType, raw: string | null) {
+  variant.value.attributeValueIds = withAxisValue(variant.value.attributeValueIds, axis, raw)
 }
 
 function onImage(raw: string | null) {
@@ -97,18 +92,18 @@ const field = (name: string) => `variants.${props.index}.${name}`
       </BaseSelect>
     </div>
 
-    <div class="grid gap-3 sm:grid-cols-2">
+    <div v-if="variantAxes.length > 0" class="grid gap-3 sm:grid-cols-2" data-testid="variant-axes">
       <BaseSelect
-        v-for="attribute in attributes"
-        :id="`variant-${index}-attr-${attribute.id}`"
-        :key="attribute.id"
-        :model-value="selectedValue(attribute)"
-        :label="attribute.name ?? attribute.slug"
+        v-for="axis in variantAxes"
+        :id="`variant-${index}-attr-${axis.id}`"
+        :key="axis.id"
+        :model-value="selectedAxisValue(variant.attributeValueIds, axis)"
+        :label="axis.name ?? axis.slug"
         :error="errors[field('attributeValueIds')]"
-        @update:model-value="(raw) => onAttribute(attribute, raw)"
+        @update:model-value="(raw) => onAxis(axis, raw)"
       >
         <option value="">—</option>
-        <option v-for="value in attribute.values" :key="value.id" :value="String(value.id)">
+        <option v-for="value in axis.values" :key="value.id" :value="String(value.id)">
           {{ value.label ?? value.value }}
         </option>
       </BaseSelect>
