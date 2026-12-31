@@ -189,6 +189,14 @@ export default class SupplierCatalogueImporter {
 
     const supplier = await this.references.upsertSupplier(connector.identity, options.locale)
     await this.snapshots.record(supplier.id, snapshots)
+    // Repli de provenance (écart 9), lu une fois pour tout le flux. Si le
+    // fournisseur change sa réponse pendant l'import, les fiches écrites ensuite
+    // gardent l'ancienne zone jusqu'à leur prochaine indexation ou au prochain
+    // import (cas rare, accepté : une lecture par fiche coûterait une requête de plus).
+    const scopedRefs: SupplierReferences = {
+      ...refs,
+      defaultOriginScope: await this.origin.defaultScopeForSupplier(supplier.id),
+    }
     for (const [index, product] of products.entries()) {
       if (index > 0 && index % PROGRESS_EVERY === 0) {
         logger.info(
@@ -201,7 +209,7 @@ export default class SupplierCatalogueImporter {
           supplier,
           connector.identity.slug,
           product,
-          refs,
+          scopedRefs,
           options
         )
         if (created) summary.created++
@@ -494,7 +502,7 @@ export default class SupplierCatalogueImporter {
       hsCode: normalized.hsCode,
       originCountry,
       madeInEurope,
-      originZone: this.origin.deriveZone(originCountry, madeInEurope),
+      originZone: this.origin.deriveZone(originCountry, madeInEurope, refs.defaultOriginScope),
       lifecycleStatus: normalized.lifecycleStatus,
       releasedAt: this.releasedAt(normalized, existing),
       markingPriceValidUntil: this.markingPriceValidUntil(normalized),

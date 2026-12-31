@@ -36,6 +36,14 @@ export const ORIGIN_ZONES = ['france', 'europe', 'other'] as const
 
 export type OriginZone = (typeof ORIGIN_ZONES)[number]
 
+/** Origine d'une fiche telle que lue en base pour recalculer sa zone. */
+export interface ProductOriginRow {
+  id: number
+  originCountry: string | null
+  madeInEurope: boolean
+  originZone: OriginZone | null
+}
+
 /**
  * Statut de stock d'une **variante** (plan L98) : disponible, épuisé, sur
  * commande. `null` (hors de cet enum) = information de stock inconnue. Valeur

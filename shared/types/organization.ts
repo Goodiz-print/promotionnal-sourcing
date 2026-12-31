@@ -191,6 +191,15 @@ export interface UpdateSupplierProfileData {
 }
 
 /**
+ * Ce que change l'enregistrement d'un profil fournisseur et qui appelle une
+ * suite : confirmation de l'adresse de réception, réindexation du catalogue.
+ */
+export interface SupplierProfileChanges {
+  quoteEmailChanged: boolean
+  originScopeChanged: boolean
+}
+
+/**
  * Suivi commercial d'un fournisseur, saisi par l'équipe à la création du compte
  * depuis le fichier de prospection. Jamais exposé au fournisseur.
  */

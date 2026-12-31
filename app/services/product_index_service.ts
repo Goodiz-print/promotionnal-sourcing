@@ -13,6 +13,7 @@ import { resolveTranslation } from '#shared/helpers/translations'
 import { distinctValues, embeddingNames, localizedLists } from '#shared/helpers/search_document'
 import { MATERIAL_ATTRIBUTE_SLUG } from '#shared/types/certification'
 import type { ContentLocale } from '#shared/types/i18n'
+import type { DefaultOriginScope } from '#shared/types/organization'
 import {
   FLAG_FACET_VALUE,
   type ProductSearchDocument,
@@ -252,7 +253,12 @@ export default class ProductIndexService {
     // ainsi les fiches dont l'origine, les matières ou les labels ont changé sans
     // repasser par le formulaire. Idempotent : seules les lignes qui changent
     // sont réécrites.
-    await this.backfillDerivedColumns(products)
+    // La zone retombe sur la provenance par défaut du fournisseur (fiche sans
+    // origine propre) : sans elle, chaque passage effacerait ce repli.
+    const originScopes = await this.origin.defaultScopesForSuppliers(
+      products.map((product) => product.supplierId)
+    )
+    await this.backfillDerivedColumns(products, originScopes)
 
     return this.withImageVectors(products.map((product) => this.toDocument(product)))
   }
@@ -283,11 +289,19 @@ export default class ProductIndexService {
   /**
    * Recale les colonnes dérivées (`origin_zone`, écart 9 ; `is_eco`, écart 4 ;
    * `stock_status`, plan L98) sur leur dérivation courante. Idempotent : n'écrit
-   * que les lignes qui changent.
+   * que les lignes qui changent. Attend des produits **tout juste chargés** :
+   * `$isDirty` sauverait aussi toute autre modification en cours.
    */
-  private async backfillDerivedColumns(products: Product[]): Promise<void> {
+  private async backfillDerivedColumns(
+    products: Product[],
+    originScopes: Map<number, DefaultOriginScope>
+  ): Promise<void> {
     for (const product of products) {
-      const zone = this.origin.deriveZone(product.originCountry, product.madeInEurope)
+      const zone = this.origin.deriveZone(
+        product.originCountry,
+        product.madeInEurope,
+        originScopes.get(product.supplierId)
+      )
       const isEco = this.eco.deriveIsEco({
         recycledContentPercent: product.recycledContentPercent,
         // Seules les valeurs de l'attribut `material` comptent comme matière éco.
@@ -300,16 +314,9 @@ export default class ProductIndexService {
       })
       // Stock agrégé (plan L98) : priorité au disponible, variantes actives seules.
       const stockStatus = this.stock.deriveStatus(product.variants)
-      if (
-        zone !== product.originZone ||
-        isEco !== product.isEco ||
-        stockStatus !== product.stockStatus
-      ) {
-        product.originZone = zone
-        product.isEco = isEco
-        product.stockStatus = stockStatus
-        await product.save()
-      }
+      // N'écrit que si une colonne change (`$isDirty` compare à la base).
+      product.merge({ originZone: zone, isEco, stockStatus })
+      if (product.$isDirty) await product.save()
     }
   }
 

@@ -30,3 +30,20 @@ export interface StagingAccountContext {
   /** Auteur du rattachement des fiches importées : le premier admin seedé. */
   linkedByUserId: number
 }
+
+/** Valeur scalaire d'une fiche de démo : nombre (dans l'unité de l'attribut), oui / non, texte. */
+export type DemoScalarValue = number | boolean | string
+
+/** Caractéristiques d'une fiche de démo, par slug d'attribut. */
+export interface DemoProductAttributes {
+  /** Valeurs de liste : `{ slugAttribut: slugValeur }`. */
+  facets: Record<string, string>
+  /** Valeurs scalaires : `{ slugAttribut: valeur }`. */
+  scalars?: Record<string, DemoScalarValue>
+}
+
+/** Attributs et valeurs du référentiel, tels que lus par le seeder. */
+export interface DemoAttributeCatalog {
+  attributes: { id: number; slug: string }[]
+  values: { id: number; slug: string; attributeId: number }[]
+}

@@ -1,6 +1,7 @@
 import { BaseSeeder } from '@adonisjs/lucid/seeders'
 import { DateTime } from 'luxon'
 import app from '@adonisjs/core/services/app'
+import db from '@adonisjs/lucid/services/db'
 import Supplier from '#models/supplier'
 import Category from '#models/category'
 import Attribute from '#models/attribute'
@@ -16,6 +17,9 @@ import ProductMarkingPriceTier from '#models/product_marking_price_tier'
 import ProductPriceTier from '#models/product_price_tier'
 import ProductOriginService from '#services/product_origin_service'
 import ProductEcoService from '#services/product_eco_service'
+import ProductAttributeService from '#services/product_attribute_service'
+import { demoAttributesInput } from '#shared/helpers/seed'
+import type { DemoScalarValue } from '#shared/types/seed'
 import { MATERIAL_ATTRIBUTE_SLUG } from '#shared/types/certification'
 import type { ProductSeedLocale } from '#database/seed_locale'
 import { DEMO_PRODUCT_NAMES } from '#database/data/catalogue/demo_product_names'
@@ -44,6 +48,11 @@ type ProductSeed = {
   originCountry: string
   madeInEurope: boolean
   facets: Facets
+  /**
+   * Caractéristiques scalaires (nombre dans l'unité de l'attribut, oui / non),
+   * par slug d'attribut. Écrites seulement si la catégorie porte l'attribut.
+   */
+  scalars?: Record<string, DemoScalarValue>
   /** Une fiche monolingue ne porte que sa langue de rédaction (`sourceLocale`). */
   translations: Partial<Record<ProductSeedLocale, Text>>
   /** Langue de rédaction ; `fr` par défaut. */
@@ -328,6 +337,8 @@ const PRODUCTS: ProductSeed[] = [
       'cap-type': 'baseball',
       'cap-closure': 'metal-buckle',
     },
+    // Grammage du coton brossé (g/m²), attribut nombre de « Casquettes ».
+    scalars: { 'cap-weight': 280 },
     translations: {
       fr: {
         name: 'Casquette 6 panneaux marine',
@@ -371,7 +382,9 @@ const MONOLINGUAL_PRODUCTS: ProductSeed[] = [
     originCountry: 'DE',
     madeInEurope: true,
     sourceLocale: 'de',
-    facets: { color: 'grey', material: 'stainless-steel' },
+    facets: { 'color': 'grey', 'material': 'stainless-steel', 'bottle-cap': 'screw' },
+    // Gourdes : contenance (ml) et isotherme (oui / non).
+    scalars: { 'bottle-capacity': 500, 'insulated': true },
     translations: {
       de: {
         name: 'Isolierte Trinkflasche aus Edelstahl',
@@ -390,7 +403,8 @@ const MONOLINGUAL_PRODUCTS: ProductSeed[] = [
     originCountry: 'FR',
     madeInEurope: true,
     sourceLocale: 'fr',
-    facets: { color: 'transparent', material: 'tritan' },
+    facets: { 'color': 'transparent', 'material': 'tritan', 'bottle-cap': 'screw' },
+    scalars: { 'bottle-capacity': 750, 'insulated': false },
     translations: {
       fr: {
         name: 'Gourde de sport en tritan',
@@ -458,6 +472,7 @@ export default class ProductSeeder extends BaseSeeder {
   async run() {
     const origin = await app.container.make(ProductOriginService)
     const eco = await app.container.make(ProductEcoService)
+    const productAttributes = await app.container.make(ProductAttributeService)
     const suppliers = await Supplier.query().select('id', 'slug')
     const categories = await Category.query().select('id', 'slug')
     const attributes = await Attribute.query().select('id', 'slug')
@@ -467,14 +482,8 @@ export default class ProductSeeder extends BaseSeeder {
 
     const supplierBySlug = new Map(suppliers.map((s) => [s.slug, s.id]))
     const categoryBySlug = new Map(categories.map((c) => [c.slug, c.id]))
-    const attributeBySlug = new Map(attributes.map((a) => [a.slug, a.id]))
     const certificationBySlug = new Map(certifications.map((c) => [c.slug, c]))
     const markingTechniqueBySlug = new Map(markingTechniques.map((t) => [t.slug, t.id]))
-
-    const resolveValueId = (attributeSlug: string, valueSlug: string): number | undefined => {
-      const attributeId = attributeBySlug.get(attributeSlug)
-      return values.find((v) => v.attributeId === attributeId && v.slug === valueSlug)?.id
-    }
 
     for (const seed of [...PRODUCTS, ...MONOLINGUAL_PRODUCTS]) {
       const supplierId = supplierBySlug.get(seed.supplier)
@@ -506,8 +515,13 @@ export default class ProductSeeder extends BaseSeeder {
           rushService: seed.rushService ?? false,
           rushLeadTimeDays: seed.rushLeadTimeDays ?? null,
           videoUrl: seed.videoUrl ?? null,
-          // Provenance dérivée (écart 9), jamais saisie.
-          originZone: origin.deriveZone(seed.originCountry, seed.madeInEurope),
+          // Provenance dérivée (écart 9), jamais saisie ; repli sur la
+          // provenance par défaut du fournisseur.
+          originZone: origin.deriveZone(
+            seed.originCountry,
+            seed.madeInEurope,
+            await origin.defaultScopeForSupplier(supplierId)
+          ),
           // Conformité (écart 4) : saisies ; `isEco` dérivé plus bas.
           recycledContentPercent: seed.recycledContentPercent ?? null,
           cautionComment: seed.cautionComment ?? null,
@@ -531,15 +545,11 @@ export default class ProductSeeder extends BaseSeeder {
 
       await this.seedTranslatedNames(product.id, seed)
 
-      // Rattache les facettes via le pivot product_attributes (avec attribute_id).
-      const pivot: Record<number, { attribute_id: number }> = {}
-      for (const [attributeSlug, valueSlug] of Object.entries(seed.facets)) {
-        const attributeId = attributeBySlug.get(attributeSlug)
-        const valueId = resolveValueId(attributeSlug, valueSlug)
-        if (attributeId === undefined || valueId === undefined) continue
-        pivot[valueId] = { attribute_id: attributeId }
-      }
-      await product.related('attributeValues').sync(pivot)
+      // Caractéristiques typées (listes, nombres, oui / non) par le même service
+      // que le formulaire fournisseur : seuls les attributs de la catégorie
+      // (et les communs) sont écrits. Remplacement d'ensemble : idempotent.
+      const attributesInput = demoAttributesInput(seed, { attributes, values })
+      await db.transaction((trx) => productAttributes.replaceManual(trx, product, attributesInput))
 
       // Labels de conformité au niveau produit (écart 4).
       const seededCertifications = (seed.certifications ?? [])

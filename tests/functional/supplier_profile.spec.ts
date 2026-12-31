@@ -1,6 +1,7 @@
 import { test } from '@japa/runner'
 import { ModerationDecisionFactory } from '#database/factories/moderation_decision_factory'
 import Organization from '#models/organization'
+import Product from '#models/product'
 import SupplierProfile from '#models/supplier_profile'
 import SupplierProfileTransformer from '#transformers/supplier_profile_transformer'
 import { useDatabase } from '#tests/utils/setup'
@@ -78,6 +79,43 @@ test.group('Profil fournisseur — CRUD', (group) => {
     assert.equal(profile.deliveryScope, 'worldwide')
     assert.deepEqual(profile.certifications, ['ISO 14001'])
     assert.equal(profile.responseTimeDays, 1)
+  })
+
+  test('changer la provenance par défaut recale les produits sans origine', async ({
+    client,
+    assert,
+  }) => {
+    const user = await seededDevUser('eurogoods-org')
+    const product = await Product.findByOrFail('slug', 'crayon-hb-bleu')
+    await product.merge({ originCountry: null, madeInEurope: false, originZone: null }).save()
+
+    const response = await client
+      .patch('/fr/supplier/profile')
+      .withInertia()
+      .withCsrfToken()
+      .loginAs(user)
+      .json({ defaultOriginScope: 'europe' })
+
+    response.assertStatus(200)
+    await product.refresh()
+    assert.equal(product.originZone, 'europe')
+  })
+
+  test('une provenance par défaut inconnue est refusée', async ({ client, assert }) => {
+    const user = await seededDevUser('eurogoods-org')
+    const org = await Organization.findByOrFail('slug', 'eurogoods-org')
+
+    const response = await client
+      .patch('/fr/supplier/profile')
+      .redirects(0)
+      .withCsrfToken()
+      .loginAs(user)
+      .json({ defaultOriginScope: 'mars' })
+
+    response.assertStatus(302)
+    assert.property(response.flashMessages().inputErrorsBag, 'defaultOriginScope')
+    const profile = await SupplierProfile.findByOrFail('organizationId', org.id)
+    assert.isNull(profile.defaultOriginScope)
   })
 
   test('le transformer expose la forme SupplierProfileType', async ({ assert }) => {

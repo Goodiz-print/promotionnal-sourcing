@@ -1,6 +1,7 @@
 import type ReferenceMatcher from '#shared/helpers/reference_matcher'
 import type SizeMatcher from '#shared/helpers/size_matcher'
 import type { ProductDocumentType } from './document.js'
+import type { DefaultOriginScope } from './organization.js'
 
 /**
  * Connecteurs de flux fournisseurs (catalogues réels importés par API / flux).
@@ -669,6 +670,11 @@ export interface SupplierReferences {
   certifications: ReferenceMatcher
   fallbackCategoryId: number
   values: Map<number, { attributeId: number; parentValueId: number | null; slug: string }>
+  /**
+   * Provenance par défaut du fournisseur importé (repli de la zone d'une fiche
+   * sans origine). Posée par l'import une fois la fiche fournisseur connue.
+   */
+  defaultOriginScope?: DefaultOriginScope | null
 }
 
 /** Image retenue pour la galerie, éventuellement déjà copiée dans Cellar. */

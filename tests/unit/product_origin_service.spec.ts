@@ -40,3 +40,19 @@ test.group('ProductOriginService — dérivation de zone', () => {
     assert.isNull(service.deriveZone('ZZ', false))
   })
 })
+
+test.group('ProductOriginService — repli sur la provenance du fournisseur', () => {
+  const service = new ProductOriginService()
+
+  test('sans origine propre, la provenance par défaut donne la zone', ({ assert }) => {
+    assert.equal(service.deriveZone(null, false, 'france'), 'france')
+    assert.equal(service.deriveZone(null, false, 'europe'), 'europe')
+    assert.equal(service.deriveZone(null, false, 'outside_europe'), 'other')
+    assert.isNull(service.deriveZone(null, false, 'per_product'))
+  })
+
+  test('l’origine propre de la fiche garde la priorité', ({ assert }) => {
+    assert.equal(service.deriveZone('CN', false, 'france'), 'other')
+    assert.equal(service.deriveZone(null, true, 'outside_europe'), 'europe')
+  })
+})

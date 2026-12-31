@@ -3,6 +3,7 @@ import { inject } from '@adonisjs/core'
 import db from '@adonisjs/lucid/services/db'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import AdminAuditService from '#services/admin_audit_service'
+import ProductOriginService from '#services/product_origin_service'
 import SearchSyncService from '#services/search_sync_service'
 import TranslationQueueService from '#services/translation_queue_service'
 import Organization from '#models/organization'
@@ -38,13 +39,17 @@ import type {
  * de la fiche : ses produits sont réindexés par la queue, après le commit. Au
  * rattachement, ils sont aussi mis en traduction : une fiche non rattachée n'est
  * pas publiée, donc jamais traduite par le rattrapage (#240).
+ *
+ * La provenance par défaut des produits suit l'organisation (écart 9) : leur
+ * zone de repli est recalculée en base dans la même transaction.
  */
 @inject()
 export default class AdminSupplierLinkService {
   constructor(
     private audit: AdminAuditService,
     private search: SearchSyncService,
-    private translations: TranslationQueueService
+    private translations: TranslationQueueService,
+    private origin: ProductOriginService
   ) {}
 
   async list(options: SupplierLinkListOptions): Promise<Paginated<AdminSupplierLinkItem>> {
@@ -113,6 +118,7 @@ export default class AdminSupplierLinkService {
         linkedByUserId: context.actor?.id ?? null,
       })
       await locked.save()
+      await this.origin.refreshSupplier(locked.id, trx)
 
       await this.audit.record(
         {
@@ -140,6 +146,7 @@ export default class AdminSupplierLinkService {
       locked.useTransaction(trx)
       locked.merge({ organizationId: null, linkedAt: null, linkedByUserId: null })
       await locked.save()
+      await this.origin.refreshSupplier(locked.id, trx)
 
       await this.audit.record(
         {
