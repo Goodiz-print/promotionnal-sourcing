@@ -14,6 +14,7 @@
     "dev": "node ace serve --hmr",
     "dev:all": "bash scripts/dev.sh",
     "deploy:staging": "bash scripts/deploy/tag_staging.sh",
+    "release": "node scripts/release.mjs",
     "db:populate": "node ace supplier:import all --full",
     "test": "node ace test",
     "test:db": "docker compose --profile test up -d postgres_test",

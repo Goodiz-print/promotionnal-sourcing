@@ -60,9 +60,24 @@ La « construction » côté Clever se réduit à tirer l'image. Elle est réfé
 1. Merge sur `main`. La CI teste ; `docker.yml` construit `…:<sha>`. Rien n'est déployé.
 2. `pnpm deploy:staging` : pose et pousse le tag de pré-version suivant sur le dernier commit de `main` (voir ci-dessous). `staging.yml` pose ce tag sur l'image du commit, lance les migrations de staging, déploie web puis workers, vérifie que `GET /health` annonce ce commit, puis synchronise les réglages de l'index de recherche.
 3. Vérification sur staging. Pour corriger : merger le correctif, relancer `pnpm deploy:staging` (`-rc.2`, `-rc.3`…).
-4. Sur le commit validé en staging : `git tag vX.Y.Z <commit> && git push origin vX.Y.Z` (même numéro, sans `-rc`).
+4. `pnpm release <fix|feat|major|X.Y.Z>` : tague le dernier commit de `main` et crée la Release GitHub (voir ci-dessous). Pour publier exactement le commit validé en staging : `pnpm release X.Y.Z --commit vX.Y.Z-rc.N`.
 5. `release.yml` pose le tag `vX.Y.Z` sur l'image du commit, puis attend l'approbation du job `production`.
 6. Sur approbation : migrations, web, worker, vérification que `GET /health` annonce la version déployée, puis synchronisation des réglages de l'index de recherche (`search:sync-settings`).
+
+### Publier une version
+
+```bash
+pnpm release fix               # v1.4.0 → v1.4.1 (ou patch)
+pnpm release feat              # v1.4.0 → v1.5.0 (ou minor)
+pnpm release major             # v1.4.0 → v2.0.0
+pnpm release 1.6.0             # un numéro précis
+pnpm release fix --commit <sha>  # un autre commit de main que le dernier
+pnpm release fix --dry-run     # affiche la version et les notes, ne crée rien
+```
+
+`scripts/release.mjs` se lance depuis n'importe quelle branche, ne tague que des commits de `origin/main` et demande confirmation (`--yes` pour la sauter). La Release GitHub (`gh` connecté requis) porte des notes tirées des commits et des fiches `docs/changelog/`. Le passage par le staging est facultatif : le script ne l'exige pas, et les tags `-rc` ne comptent pas dans le calcul de la version.
+
+`release.mjs` et `release_notes.mjs` sont communs à plusieurs dépôts ; les réglages de celui-ci sont dans `scripts/release_config.mjs`.
 
 ### Déployer en staging
 
