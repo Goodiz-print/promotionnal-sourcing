@@ -24,7 +24,11 @@ export type AdminDashboardStats = {
   productsMissingImage: number | null
   /** Produits publiés sans nom ou description en fr et en (`null` : cf. ci-dessus). */
   productsMissingTranslation: number | null
-  /** Produits publiés ayant au moins l'un des deux manques, chacun compté une fois. */
+  /** Produits publiés sans une caractéristique obligatoire de leur catégorie (`null` : cf. ci-dessus). */
+  productsMissingRequiredAttribute: number | null
+  /** Produits publiés sans pays ni zone d'origine (`null` : cf. ci-dessus). */
+  productsMissingOrigin: number | null
+  /** Produits publiés ayant au moins un manque, chacun compté une fois. */
   productsWithQualityIssues: number | null
 }
 

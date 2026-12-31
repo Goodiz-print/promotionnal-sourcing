@@ -55,7 +55,9 @@
       "pendingAgencyReviews": "Byråer att granska",
       "pendingSupplierLinks": "Leverantörsposter att koppla",
       "productsMissingImage": "Produkter utan bild",
-      "productsMissingTranslation": "Produkter utan FR/EN-text"
+      "productsMissingTranslation": "Produkter utan FR/EN-text",
+      "productsMissingRequiredAttribute": "Produkter utan obligatorisk egenskap",
+      "productsMissingOrigin": "Produkter utan ursprung"
     },
     "archived": "{count, plural, =0 {Inga arkiverade} one {# arkiverad} other {# arkiverade}}",
     "kpi": {
@@ -976,7 +978,9 @@
       "no_translation": "Ofullständig översättning",
       "no_variant": "Ingen variant",
       "missing_image": "Bild saknas (galleri eller variant)",
-      "missing_translation": "FR/EN-namn eller -beskrivning saknas"
+      "missing_translation": "FR/EN-namn eller -beskrivning saknas",
+      "missing_required_attribute": "Obligatorisk egenskap saknas",
+      "missing_origin": "Ursprung inte angivet"
     },
     "columns": {
       "name": "Namn",

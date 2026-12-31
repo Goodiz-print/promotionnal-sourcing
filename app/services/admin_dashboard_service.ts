@@ -8,6 +8,7 @@ import AdminModerationService from '#services/admin_moderation_service'
 import AdminSupplierLinkService from '#services/admin_supplier_link_service'
 import ProductQualityService from '#services/product_quality_service'
 import type { AdminDashboardStats, AdminDashboardStatsOptions } from '#shared/types/admin'
+import { adminProductQualityStats } from '#shared/helpers/product_quality'
 
 /**
  * Compteurs du tableau de bord du back-office. Aucun filtre « organisation
@@ -46,9 +47,7 @@ export default class AdminDashboardService {
       pendingModeration: pending.organization + pending.product,
       pendingAgencyReviews: agencies,
       pendingSupplierLinks: links,
-      productsMissingImage: quality?.missingImage ?? null,
-      productsMissingTranslation: quality?.missingTranslation ?? null,
-      productsWithQualityIssues: quality?.total ?? null,
+      ...adminProductQualityStats(quality),
     }
   }
 }

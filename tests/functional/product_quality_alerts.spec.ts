@@ -3,6 +3,8 @@ import { DateTime } from 'luxon'
 import { NotificationFactory } from '#database/factories/notification_factory'
 import { OrganizationFactory } from '#database/factories/organization_factory'
 import { ProductFactory } from '#database/factories/product_factory'
+import { ProductImageFactory } from '#database/factories/product_image_factory'
+import { ProductTranslationFactory } from '#database/factories/product_translation_factory'
 import { SupplierFactory } from '#database/factories/supplier_factory'
 import { UserFactory } from '#database/factories/user_factory'
 import NotifyProductQualityJob from '#jobs/notify_product_quality_job'
@@ -161,6 +163,28 @@ test.group('ProductQualityAlertService — notifyAll', (group) => {
     const service = await app.container.make(ProductQualityAlertService)
 
     assert.deepEqual(await service.notifyAll(), { organizations: 0, members: 0, admins: 0 })
+  })
+
+  test('origine ou caractéristique manquante seule : aucune notification', async ({ assert }) => {
+    const organization = await OrganizationFactory.apply('supplier').create()
+    await createMember(organization, 'owner')
+    await UserFactory.apply('platformAdmin').create()
+    const supplier = await SupplierFactory.merge({ organizationId: organization.id }).create()
+    // Image et texte fr/en présents, mais ni pays ni zone d'origine.
+    const product = await ProductFactory.merge({ supplierId: supplier.id, originCountry: null })
+      .with('category')
+      .create()
+    await ProductImageFactory.merge({ productId: product.id }).create()
+    await ProductTranslationFactory.merge([
+      { productId: product.id, locale: 'fr', description: 'Description' },
+      { productId: product.id, locale: 'en', description: 'Description' },
+    ]).createMany(2)
+
+    const service = await app.container.make(ProductQualityAlertService)
+
+    assert.deepEqual(await service.notifyAll(), { organizations: 0, members: 0, admins: 0 })
+    const notifications = await Notification.query().count('* as total').firstOrFail()
+    assert.equal(Number(notifications.$extras.total), 0)
   })
 
   test('le job lance la passe d’alertes', async ({ assert }) => {

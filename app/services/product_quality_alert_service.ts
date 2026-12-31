@@ -6,6 +6,7 @@ import User from '#models/user'
 import NotificationService from '#services/notification_service'
 import ProductQualityService from '#services/product_quality_service'
 import {
+  PRODUCT_QUALITY_ALERT_FILTERS,
   PRODUCT_QUALITY_ALERT_ROLES,
   type AlertableOrganization,
   type ProductQualityAlertResult,
@@ -21,6 +22,8 @@ const SUPPLIER_ORGANIZATION_TYPES = ['supplier', 'both'] as const
  * Alerte périodique (cf. `NotifyProductQualityJob`) : prévient les owners et
  * admins de chaque organisation fournisseur ayant des produits publiés sans
  * image ou sans texte fr/en, et les administrateurs plateforme des totaux.
+ * Les autres familles (caractéristiques obligatoires, origine) ne déclenchent
+ * pas de notification : `total` ne compte que `PRODUCT_QUALITY_ALERT_FILTERS`.
  * Un destinataire qui n'a pas encore lu l'alerte précédente n'en reçoit pas de
  * nouvelle : la cloche ne s'empile pas d'une semaine sur l'autre.
  */
@@ -45,7 +48,9 @@ export default class ProductQualityAlertService {
       },
       Promise.resolve([])
     )
-    const admins = await this.notifyPlatformAdmins(await this.quality.countsForPlatform())
+    const admins = await this.notifyPlatformAdmins(
+      await this.quality.countsForPlatform(PRODUCT_QUALITY_ALERT_FILTERS)
+    )
 
     return {
       organizations: members.filter((count) => count > 0).length,
@@ -56,7 +61,7 @@ export default class ProductQualityAlertService {
 
   /** Compteurs et nom des organisations fournisseurs vivantes (non archivées). */
   private async alertableOrganizations(): Promise<AlertableOrganization[]> {
-    const counts = await this.quality.countsByOrganization()
+    const counts = await this.quality.countsByOrganization(PRODUCT_QUALITY_ALERT_FILTERS)
     if (counts.length === 0) return []
 
     const alive = await Organization.query()

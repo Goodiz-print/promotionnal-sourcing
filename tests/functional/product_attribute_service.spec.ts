@@ -6,6 +6,8 @@ import { AttributeValueFactory } from '#database/factories/attribute_value_facto
 import { CategoryAttributeFactory } from '#database/factories/category_attribute_factory'
 import { CategoryFactory } from '#database/factories/category_factory'
 import { ProductFactory } from '#database/factories/product_factory'
+import AttributeTranslation from '#models/attribute_translation'
+import CategoryAttribute from '#models/category_attribute'
 import ProductAttribute from '#models/product_attribute'
 import type Attribute from '#models/attribute'
 import type AttributeValue from '#models/attribute_value'
@@ -279,5 +281,67 @@ test.group('ProductAttributeService — facettes de catégorie', (group) => {
     const ids = facets.map((facet) => facet.attributeId)
     assert.includeMembers(ids, [data.list.id, data.weight.id, data.flag.id, data.text.id])
     assert.lengthOf(facets.find((facet) => facet.attributeId === data.list.id)?.values ?? [], 2)
+  })
+})
+
+test.group('ProductAttributeService — caractéristiques obligatoires manquantes', (group) => {
+  useDatabase(group)
+
+  test('missingRequiredLabels : nom traduit (slug à défaut), saisies et héritage compris', async ({
+    assert,
+  }) => {
+    const data = await fixture()
+    await CategoryAttribute.query()
+      .where('categoryId', data.category.id)
+      .update({ isRequiredForPublication: false })
+    await CategoryAttribute.query()
+      .where('categoryId', data.category.id)
+      .whereIn('attributeId', [data.list.id, data.weight.id, data.text.id])
+      .update({ isRequiredForPublication: true })
+    await AttributeTranslation.create({
+      attributeId: data.weight.id,
+      locale: 'fr',
+      name: 'Grammage',
+    })
+    const service = await app.container.make(ProductAttributeService)
+
+    assert.sameMembers(await service.missingRequiredLabels(data.product, 'fr'), [
+      data.list.slug,
+      'Grammage',
+      data.text.slug,
+    ])
+
+    await write(data.product, {
+      valueIds: [data.values[0].id],
+      scalars: [
+        { attributeId: data.weight.id, valueNumber: 180, valueBoolean: null, valueString: null },
+      ],
+    })
+    assert.deepEqual(await service.missingRequiredLabels(data.product, 'fr'), [data.text.slug])
+  })
+
+  test('missingRequiredLabels : relations préchargées et facettes fournies donnent le même résultat', async ({
+    assert,
+  }) => {
+    const data = await fixture()
+    await CategoryAttribute.query()
+      .where('categoryId', data.category.id)
+      .update({ isRequiredForPublication: true })
+    await write(data.product, {
+      valueIds: [data.values[0].id],
+      scalars: [{ attributeId: data.flag.id, valueBoolean: true }],
+    })
+    const service = await app.container.make(ProductAttributeService)
+    const expected = await service.missingRequiredLabels(data.product, 'fr')
+
+    await data.product.load((loader) =>
+      loader
+        .load('attributeValues')
+        .load('productAttributes', (rows) => rows.whereNull('attributeValueId'))
+    )
+    const facets = await service.categoryFacets(data.child.id, 'fr')
+
+    assert.sameMembers(expected, [data.weight.slug, data.text.slug])
+    assert.sameMembers(await service.missingRequiredLabels(data.product, 'fr', facets), expected)
   })
 })

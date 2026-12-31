@@ -295,25 +295,33 @@
       "platform": "Alguns produtos publicados na plataforma estão incompletos",
       "missingImage": "{count, plural, one {# produto publicado sem imagem} other {# produtos publicados sem imagem}}",
       "missingTranslation": "{count, plural, one {# produto publicado sem nome ou descrição em francês e inglês} other {# produtos publicados sem nome ou descrição em francês e inglês}}",
-      "view": "Ver"
+      "view": "Ver",
+      "missingRequiredAttribute": "{count, plural, one {# produto publicado sem uma característica obrigatória} other {# produtos publicados sem uma característica obrigatória}}",
+      "missingOrigin": "{count, plural, one {# produto publicado sem origem} other {# produtos publicados sem origem}}"
     },
     "issues": {
       "missing_image": "Imagem em falta",
       "missing_variant_image": "Variante sem imagem",
-      "missing_translation": "Tradução FR/EN em falta"
+      "missing_translation": "Tradução FR/EN em falta",
+      "missing_required_attribute": "Característica obrigatória em falta",
+      "missing_origin": "Origem não indicada"
     },
     "filter": "Mostrar",
     "filters": {
       "all": "Todos os produtos",
       "missing_image": "Produtos publicados sem imagem",
       "missing_translation": "Produtos publicados sem texto FR/EN",
-      "empty": "Nenhum produto publicado é afetado."
+      "empty": "Nenhum produto publicado é afetado.",
+      "missing_required_attribute": "Produtos publicados sem uma característica obrigatória",
+      "missing_origin": "Produtos publicados sem origem"
     },
     "edit": {
       "title": "Esta ficha está incompleta",
       "missing_image": "Adicione pelo menos uma imagem à galeria.",
       "missing_variant_image": "Associe uma imagem a cada variante ativa.",
-      "missing_translation": "Preencha o nome e a descrição em {locales}."
+      "missing_translation": "Preencha o nome e a descrição em {locales}.",
+      "missing_required_attribute": "Preencha as características obrigatórias da categoria: {attributes}.",
+      "missing_origin": "Indique o país de origem do produto."
     }
   },
   "priceValidity": {

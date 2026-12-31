@@ -55,7 +55,9 @@
       "pendingAgencyReviews": "Te beoordelen bureaus",
       "pendingSupplierLinks": "Te koppelen leveranciersfiches",
       "productsMissingImage": "Producten zonder afbeelding",
-      "productsMissingTranslation": "Producten zonder FR/EN-tekst"
+      "productsMissingTranslation": "Producten zonder FR/EN-tekst",
+      "productsMissingRequiredAttribute": "Producten zonder verplicht kenmerk",
+      "productsMissingOrigin": "Producten zonder herkomst"
     },
     "archived": "{count, plural, =0 {Geen gearchiveerd} one {# gearchiveerd} other {# gearchiveerd}}",
     "kpi": {
@@ -976,7 +978,9 @@
       "no_translation": "Onvolledige vertaling",
       "no_variant": "Geen variant",
       "missing_image": "Afbeelding ontbreekt (galerij of variant)",
-      "missing_translation": "FR/EN-naam of -beschrijving ontbreekt"
+      "missing_translation": "FR/EN-naam of -beschrijving ontbreekt",
+      "missing_required_attribute": "Verplicht kenmerk ontbreekt",
+      "missing_origin": "Herkomst niet ingevuld"
     },
     "columns": {
       "name": "Naam",

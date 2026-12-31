@@ -3,9 +3,11 @@ import { computed, type Component } from 'vue'
 import {
   Building2,
   FileText,
+  ClipboardList,
   ImageOff,
   Languages,
   Link2,
+  MapPinOff,
   Package,
   ShieldCheck,
   UserCheck,
@@ -34,6 +36,8 @@ type Counter =
   | 'pendingSupplierLinks'
   | 'productsMissingImage'
   | 'productsMissingTranslation'
+  | 'productsMissingRequiredAttribute'
+  | 'productsMissingOrigin'
 
 /**
  * Compteurs du back-office : icône, et liste cible quand une page admin existe
@@ -98,6 +102,22 @@ const COUNTERS: {
     icon: Languages,
     route: 'admin.products.index',
     query: 'visibility=published&quality=missing_translation',
+    permission: 'products.view',
+    gated: true,
+  },
+  {
+    key: 'productsMissingRequiredAttribute',
+    icon: ClipboardList,
+    route: 'admin.products.index',
+    query: 'visibility=published&quality=missing_required_attribute',
+    permission: 'products.view',
+    gated: true,
+  },
+  {
+    key: 'productsMissingOrigin',
+    icon: MapPinOff,
+    route: 'admin.products.index',
+    query: 'visibility=published&quality=missing_origin',
     permission: 'products.view',
     gated: true,
   },

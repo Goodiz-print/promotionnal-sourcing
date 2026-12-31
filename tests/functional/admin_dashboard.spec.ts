@@ -67,6 +67,8 @@ test.group('Back-office — tableau de bord', (group) => {
     const quality = await qualityService.countsForPlatform()
     assert.equal(stats.productsMissingImage, quality.missingImage)
     assert.equal(stats.productsMissingTranslation, quality.missingTranslation)
+    assert.equal(stats.productsMissingRequiredAttribute, quality.missingRequiredAttribute)
+    assert.equal(stats.productsMissingOrigin, quality.missingOrigin)
     assert.equal(stats.productsWithQualityIssues, quality.total)
   })
 
@@ -88,8 +90,11 @@ test.group('Back-office — tableau de bord', (group) => {
 
     assert.isNumber(forSupport.inertiaProps.stats.productsMissingImage)
     assert.isNumber(forSupport.inertiaProps.stats.productsWithQualityIssues)
+    assert.isNumber(forSupport.inertiaProps.stats.productsMissingOrigin)
     assert.isNull(forAnalyst.inertiaProps.stats.productsMissingImage)
     assert.isNull(forAnalyst.inertiaProps.stats.productsMissingTranslation)
+    assert.isNull(forAnalyst.inertiaProps.stats.productsMissingRequiredAttribute)
+    assert.isNull(forAnalyst.inertiaProps.stats.productsMissingOrigin)
     assert.isNull(forAnalyst.inertiaProps.stats.productsWithQualityIssues)
   })
 

@@ -19,6 +19,7 @@ import type { AdminKpiFilters, AdminKpiReport } from '#shared/types/admin_kpi'
 import type { PlatformHealthSummary } from '#shared/types/admin_health'
 import type { DashboardWidgetState } from '#shared/types/dashboard'
 import type { QueueHealthReport } from '#shared/types/health'
+import type { ProductQualityFilter } from '#shared/types/product_quality'
 
 const props = defineProps<{
   /** Disposition des widgets de l'utilisateur (ordre et visibilité). */
@@ -40,7 +41,7 @@ const props = defineProps<{
 const { t, locale } = useI18n()
 
 /** Liste admin des produits publiés filtrée sur un manque (alertes qualité). */
-function productsHref(quality: 'missing_image' | 'missing_translation'): string {
+function productsHref(quality: ProductQualityFilter): string {
   const url = urlFor('admin.products.index', { locale: locale.value })
   return `${url}?visibility=published&quality=${quality}`
 }
@@ -79,11 +80,12 @@ function visit(filters: AdminKpiFilters) {
       :counts="{
         missingImage: stats.productsMissingImage ?? 0,
         missingTranslation: stats.productsMissingTranslation ?? 0,
+        missingRequiredAttribute: stats.productsMissingRequiredAttribute ?? 0,
+        missingOrigin: stats.productsMissingOrigin ?? 0,
         total: stats.productsWithQualityIssues,
       }"
       scope="platform"
-      :image-href="productsHref('missing_image')"
-      :translation-href="productsHref('missing_translation')"
+      :href-for="productsHref"
     />
 
     <template v-for="key in visible" :key="key">

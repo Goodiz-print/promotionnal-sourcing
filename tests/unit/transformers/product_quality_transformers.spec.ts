@@ -37,10 +37,14 @@ async function frenchOnly(row: Product) {
 }
 
 test.group('SupplierProductListTransformer — manques', () => {
-  test('produit sans image ni traduction : deux manques', async ({ assert }) => {
+  test('produit sans image, traduction ni origine : trois manques', async ({ assert }) => {
     const output = new SupplierProductListTransformer(await product(), 'fr').toObject()
 
-    assert.deepEqual(output.qualityIssues, ['missing_image', 'missing_translation'])
+    assert.deepEqual(output.qualityIssues, [
+      'missing_image',
+      'missing_translation',
+      'missing_origin',
+    ])
     assert.equal(output.slug, 'mug-bleu')
     assert.notInclude(JSON.stringify(output), 'FEED-SECRET-ID')
   })
@@ -53,36 +57,76 @@ test.group('SupplierProductListTransformer — manques', () => {
     ])
     await frenchOnly(row)
 
+    row.originCountry = 'FR'
+
     const output = new SupplierProductListTransformer(row, 'fr').toObject()
 
     assert.deepEqual(output.qualityIssues, ['missing_variant_image', 'missing_translation'])
     assert.equal(output.name, 'Mug')
   })
+
+  test('caractéristiques obligatoires lues de la colonne calculée, sans fuite', async ({
+    assert,
+  }) => {
+    const row = await product()
+    row.originZone = 'europe'
+    row.$extras.missing_attribute_slugs = ['cap-type']
+
+    const output = new SupplierProductListTransformer(row, 'fr').toObject()
+
+    assert.deepEqual(output.qualityIssues, [
+      'missing_image',
+      'missing_translation',
+      'missing_required_attribute',
+    ])
+    assert.notProperty(output, 'missingAttributes')
+    assert.notInclude(JSON.stringify(output), 'cap-type')
+  })
 })
+
+/** Produit prêt pour le formulaire d'édition : relations vides, texte en français seul. */
+async function editable(): Promise<Product> {
+  const row = await product()
+  ;(
+    [
+      'certifications',
+      'attributeValues',
+      'productAttributes',
+      'priceTiers',
+      'documents',
+      'markingPositions',
+      'markingPriceTiers',
+    ] as const
+  ).forEach((relation) => row.$setRelated(relation, []))
+  row.$setRelated('packaging', null)
+  row.$setRelated('supplier', await SupplierFactory.merge({ id: 3 }).make())
+  await frenchOnly(row)
+  return row
+}
 
 test.group('ProductEditTransformer — manques', () => {
   test('expose les manques et les langues requises absentes', async ({ assert }) => {
-    const row = await product()
-    ;(
-      [
-        'certifications',
-        'attributeValues',
-        'productAttributes',
-        'priceTiers',
-        'documents',
-        'markingPositions',
-        'markingPriceTiers',
-      ] as const
-    ).forEach((relation) => row.$setRelated(relation, []))
-    row.$setRelated('packaging', null)
-    row.$setRelated('supplier', await SupplierFactory.merge({ id: 3 }).make())
-    await frenchOnly(row)
+    const row = await editable()
 
     const output = new ProductEditTransformer(row, () => '', 'fr').toObject()
 
     assert.deepEqual(output.quality, {
-      issues: ['missing_image', 'missing_translation'],
+      issues: ['missing_image', 'missing_translation', 'missing_origin'],
       missingLocales: ['en'],
+      missingAttributes: [],
+    })
+  })
+
+  test('expose les caractéristiques obligatoires manquantes reçues', async ({ assert }) => {
+    const row = await editable()
+    row.originCountry = 'IT'
+
+    const output = new ProductEditTransformer(row, () => '', 'fr', ['Contenance']).toObject()
+
+    assert.deepEqual(output.quality, {
+      issues: ['missing_image', 'missing_translation', 'missing_required_attribute'],
+      missingLocales: ['en'],
+      missingAttributes: ['Contenance'],
     })
   })
 })

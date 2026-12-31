@@ -6,7 +6,8 @@ import { resolveTranslation } from '#shared/helpers/translations'
 import { DEFAULT_LOCALE, type Locale } from '#shared/types/i18n'
 import type { AttributeDataType } from '#shared/types/attribute'
 import type { CategoryAttributeType } from '#shared/types/category'
-import { ProductPublicationBlockedException } from '#exceptions/catalogue_errors'
+import { missingRequiredFromFacets } from '#shared/helpers/product_quality'
+import type { MissingRequiredAttribute } from '#shared/types/product_quality'
 
 /**
  * Résolution des facettes d'une catégorie (écarts 1 et 6 du plan d'extension).
@@ -70,32 +71,20 @@ export default class CatalogueFacetsService {
   }
 
   /**
-   * Attributs manquants (slugs) pour publier une fiche de cette catégorie :
-   * ceux marqués `is_required_for_publication` (catégorie + ancêtres) dont
-   * aucun `attribute_id` n'est présent dans `presentAttributeIds` (les attributs
-   * réellement renseignés sur le produit).
+   * Caractéristiques obligatoires non renseignées d'une fiche de cette
+   * catégorie : celles marquées `is_required_for_publication` (catégorie +
+   * ancêtres, le lien le plus proche l'emporte) dont aucun `attribute_id`
+   * n'est dans `presentAttributeIds` (les attributs renseignés sur le produit).
+   * Sert l'alerte « caractéristique obligatoire manquante » : rien ne bloque la
+   * publication (même règle en SQL : `missingRequiredAttributeSql`).
    */
   async missingRequiredAttributes(
     categoryId: number,
-    presentAttributeIds: Iterable<number>
-  ): Promise<string[]> {
-    const present = new Set(presentAttributeIds)
-    const facets = await this.resolveForCategory(categoryId)
-    return facets
-      .filter((facet) => facet.isRequiredForPublication && !present.has(facet.attributeId))
-      .map((facet) => facet.slug)
-  }
-
-  /**
-   * Garde de publication : lève `ProductPublicationBlockedException` si un
-   * attribut obligatoire de la catégorie (ou d'un ancêtre) n'est pas renseigné.
-   */
-  async assertPublishable(
-    categoryId: number,
-    presentAttributeIds: Iterable<number>
-  ): Promise<void> {
-    const missing = await this.missingRequiredAttributes(categoryId, presentAttributeIds)
-    if (missing.length > 0) throw new ProductPublicationBlockedException(missing)
+    presentAttributeIds: Iterable<number>,
+    locale: Locale = DEFAULT_LOCALE
+  ): Promise<MissingRequiredAttribute[]> {
+    const facets = await this.resolveForCategory(categoryId, locale)
+    return missingRequiredFromFacets(facets, presentAttributeIds)
   }
 
   /**

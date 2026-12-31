@@ -5,7 +5,6 @@ import Attribute from '#models/attribute'
 import AttributeValue from '#models/attribute_value'
 import Product from '#models/product'
 import CatalogueFacetsService from '#services/catalogue_facets_service'
-import { ProductPublicationBlockedException } from '#exceptions/catalogue_errors'
 import { useDatabase } from '#tests/utils/setup'
 import { AttributeFactory } from '#database/factories/attribute_factory'
 import { AttributeValueFactory } from '#database/factories/attribute_value_factory'
@@ -111,32 +110,30 @@ test.group('Catalogue — couleur à 2 niveaux (famille → nuances)', (group) =
   })
 })
 
-test.group('Catalogue — garde de publication (attributs obligatoires)', (group) => {
+test.group('Catalogue — caractéristiques obligatoires manquantes', (group) => {
   useDatabase(group, { seed: 'full', perTest: false })
 
-  test('un attribut obligatoire non renseigné bloque la publication', async ({ assert }) => {
+  test('un attribut obligatoire non renseigné est signalé, avec son nom', async ({ assert }) => {
     const casquettes = await Category.findByOrFail('slug', CAP_CATEGORY)
     const service = await facets()
     // Seul cap-panels est renseigné : cap-type (obligatoire) manque.
     const present = [await attributeId('cap-panels')]
 
-    const missing = await service.missingRequiredAttributes(casquettes.id, present)
-    assert.deepEqual(missing, ['cap-type'])
-
-    await assert.rejects(
-      () => service.assertPublishable(casquettes.id, present),
-      ProductPublicationBlockedException.message
+    const missing = await service.missingRequiredAttributes(casquettes.id, present, 'fr')
+    assert.deepEqual(
+      missing.map((attribute) => attribute.slug),
+      ['cap-type']
     )
+    assert.equal(missing[0].attributeId, await attributeId('cap-type'))
+    assert.isString(missing[0].name)
   })
 
-  test('tous les attributs obligatoires renseignés : publication autorisée', async ({ assert }) => {
+  test('tous les attributs obligatoires renseignés : rien ne manque', async ({ assert }) => {
     const casquettes = await Category.findByOrFail('slug', CAP_CATEGORY)
     const service = await facets()
     const present = [await attributeId('cap-panels'), await attributeId('cap-type')]
 
-    const missing = await service.missingRequiredAttributes(casquettes.id, present)
-    assert.isEmpty(missing)
-    await service.assertPublishable(casquettes.id, present) // ne lève pas
+    assert.isEmpty(await service.missingRequiredAttributes(casquettes.id, present))
   })
 })
 

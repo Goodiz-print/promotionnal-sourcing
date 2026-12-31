@@ -41,7 +41,13 @@ import {
   type Locale,
 } from '#shared/types/i18n'
 import { MATERIAL_ATTRIBUTE_SLUG } from '#shared/types/certification'
-import { productQualityFilterSql, publishedProductSql } from '#shared/helpers/product_quality'
+import {
+  REQUIRED_CATEGORY_ATTRIBUTES_CTE,
+  missingRequiredAttributeSlugsSql,
+  productQualityFilterSql,
+  publishedProductSql,
+  requiredCategoryAttributesSql,
+} from '#shared/helpers/product_quality'
 import { findVariantUrl } from '#shared/helpers/image_variant'
 import { attributesInputOf, hasAttributesInput } from '#shared/helpers/product_attributes'
 import ProductAttributeService from '#services/product_attribute_service'
@@ -125,21 +131,35 @@ export default class SupplierProductService {
 
   /**
    * Produits gérés par l'org (via ses fournisseurs), avec traductions, galerie
-   * et variantes (alertes qualité). `quality` ne garde que les produits publiés
-   * qui ont ce manque (mêmes produits que les compteurs du tableau de bord).
+   * et variantes (alertes qualité), et dans `$extras.missing_attribute_slugs`
+   * les caractéristiques obligatoires non renseignées. `quality` ne garde que
+   * les produits publiés qui ont ce manque (mêmes produits que les compteurs
+   * du tableau de bord).
    */
   listForOrg(org: Organization, quality?: ProductQualityFilter): Promise<Product[]> {
-    return Product.query()
-      .whereHas('supplier', (supplier) => supplier.where('organizationId', org.id))
-      .if(quality, (query) =>
-        query
-          .whereRaw(publishedProductSql('products'))
-          .whereRaw(productQualityFilterSql(quality!, 'products.id'))
-      )
-      .preload('translations')
-      .preload('images', (images) => images.orderBy('position').preload('variants'))
-      .preload('variants', (variants) => variants.select('id', 'productId', 'imageId', 'isActive'))
-      .orderBy('slug')
+    return (
+      Product.query()
+        // CTE non corrélé : les caractéristiques obligatoires de chaque catégorie
+        // sont calculées une seule fois pour toute la liste, pas par produit.
+        .withMaterialized(REQUIRED_CATEGORY_ATTRIBUTES_CTE, db.raw(requiredCategoryAttributesSql()))
+        // Colonnes du modèle (sélection par défaut de Lucid) + la colonne calculée.
+        .select('products.*')
+        .select(
+          db.raw(`${missingRequiredAttributeSlugsSql('products.id')} AS missing_attribute_slugs`)
+        )
+        .whereHas('supplier', (supplier) => supplier.where('organizationId', org.id))
+        .if(quality, (query) =>
+          query
+            .whereRaw(publishedProductSql('products'))
+            .whereRaw(productQualityFilterSql(quality!, 'products.id'))
+        )
+        .preload('translations')
+        .preload('images', (images) => images.orderBy('position').preload('variants'))
+        .preload('variants', (variants) =>
+          variants.select('id', 'productId', 'imageId', 'isActive')
+        )
+        .orderBy('slug')
+    )
   }
 
   /**
