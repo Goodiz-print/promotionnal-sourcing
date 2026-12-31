@@ -61,6 +61,9 @@ jobs:
       # moment de déployer, autant attraper leurs erreurs sur la PR.
       - name: shellcheck (scripts)
         run: shellcheck scripts/deploy/*.sh scripts/ci/*.sh scripts/dev.sh
+      # Quel tag vise quel environnement : un tag de staging ne doit jamais partir en production.
+      - name: Tests des tags de version
+        run: bash scripts/ci/test_release_tags.sh
       # L'image embarque shellcheck : les blocs `run:` sont vérifiés aussi.
       - name: actionlint (workflows)
         run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.7@sha256:887a259a5a534f3c4f36cb02dca341673c6089431057242cdc931e9f133147e9 -color
