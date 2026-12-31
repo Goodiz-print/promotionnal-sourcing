@@ -9,6 +9,8 @@
 
 L'ADR 0003 retient Clever Cloud et `docs/deploiement.md` fixe les règles : staging sur push `main`, production sur tag `vX.Y.Z` après approbation, une image par commit réutilisée sans reconstruction. Rien n'était implémenté.
 
+> **Mise à jour 2026-12-18** : le staging n'est plus déployé à chaque push sur `main`, mais sur un tag de pré-version `vX.Y.Z-rc.N` (`staging.yml`, `pnpm deploy:staging`). Le reste de cette décision est inchangé. Voir `docs/deploiement.md` § Règles et `docs/changelog/2026-12-18-staging-deploye-par-tag.md`.
+
 La documentation Docker de Clever Cloud impose trois contraintes que ces règles ignoraient :
 
 1. **Pas de déploiement d'image.** Une application Docker reconstruit le `Dockerfile` qu'on lui pousse par git. `clever deploy --tag vX.Y.Z` pousserait le dépôt et reconstruirait tout : la production ne tournerait pas sur l'image testée. La voie documentée pour une image pré-construite est un `Dockerfile` dont le `FROM` désigne l'image du registre, avec `CC_DOCKER_LOGIN_*` pour un registre privé.

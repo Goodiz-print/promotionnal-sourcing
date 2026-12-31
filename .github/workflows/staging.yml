@@ -1,0 +1,72 @@
+name: Staging
+
+# Déploiement du staging : promeut l'image déjà construite par docker.yml pour le
+# commit tagué, sans reconstruction. Pas d'approbation.
+#
+# - Tag `vX.Y.Z-rc.N` poussé (scripts/deploy/tag_staging.sh) : déploie ce commit.
+# - Lancement manuel avec un tag `-rc` existant : redéploie cette pré-version.
+#
+# Seuls les tags de pré-version arrivent ici, et l'environnement `staging` est
+# codé en dur : ce workflow ne peut pas viser la production. Un tag `vX.Y.Z` est
+# refusé (release_tag.sh) : il part en production par release.yml.
+#
+# Désactivé tant que la variable de dépôt DEPLOY_STAGING ne vaut pas `true`
+# (infrastructure Clever Cloud à créer d'abord : docs/deploiement-clever-setup.md).
+
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+-rc.[0-9]+']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Pré-version à (re)déployer en staging (ex. v1.4.0-rc.2)
+        required: true
+        type: string
+
+jobs:
+  resolve:
+    name: Image de la pré-version
+    if: ${{ vars.DEPLOY_STAGING == 'true' }}
+    runs-on: ubuntu-latest
+    # Jusqu'à 50 min d'attente du build Docker (WAIT_MINUTES de resolve_release_image.sh).
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+      # Attendre le build Docker du commit s'il tourne encore.
+      actions: read
+    outputs:
+      image: ${{ steps.image.outputs.image }}
+      version: ${{ steps.image.outputs.version }}
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: docker/setup-buildx-action@v4
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Résoudre l'image
+        id: image
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/deploy/resolve_release_image.sh "$TAG" staging
+
+  deploy-staging:
+    needs: resolve
+    permissions:
+      contents: read
+      packages: read
+    uses: ./.github/workflows/deploy.yml
+    with:
+      environment: staging
+      image: ${{ needs.resolve.outputs.image }}
+      version: ${{ needs.resolve.outputs.version }}
+    secrets: inherit

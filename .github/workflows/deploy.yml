@@ -3,7 +3,7 @@ name: Deploy
 # Déploie une image déjà construite sur un environnement Clever Cloud :
 # migrations, puis web, puis workers, puis réglages de l'index de recherche
 # (ADR 0005, docs/deploiement.md).
-# Appelé par docker.yml (staging) et release.yml (production).
+# Appelé par staging.yml (tag vX.Y.Z-rc.N) et release.yml (tag vX.Y.Z).
 
 on:
   workflow_call:

@@ -756,8 +756,8 @@ export interface UpdateProductData extends Partial<CreateProductData> {}
 /**
  * Valeur scalaire d'un attribut saisie sur un produit (ADR 0009) : un nombre,
  * un oui / non ou un texte, selon le type de l'attribut. Une seule des trois
- * valeurs est lue ; `null` = non renseignée. Déclaré en `type` : il fait partie
- * des props Inertia (`ProductEditType.attributeScalars`).
+ * valeurs est lue ; `null` = non renseignée. Déclaré en `type` : il voyage
+ * dans les props Inertia de l'édition (`ProductEditType.attributeScalars`).
  */
 export type ProductScalarAttributeInput = {
   attributeId: number
