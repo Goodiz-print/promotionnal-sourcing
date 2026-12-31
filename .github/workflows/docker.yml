@@ -1,8 +1,9 @@
 name: Docker
 
-# À chaque push sur main : construit l'image du commit, la pousse sur GHCR (une
-# image par commit, taguée au SHA), puis la déploie en staging. La production
-# réutilise cette image, sans reconstruction (release.yml).
+# À chaque push sur main : construit l'image du commit et la pousse sur GHCR (une
+# image par commit, taguée au SHA). Rien n'est déployé ici : un tag `vX.Y.Z-rc.N`
+# déploie cette image en staging (staging.yml), un tag `vX.Y.Z` en production
+# (release.yml), toujours sans reconstruction.
 #
 # La CI ne tourne plus sur main (quota de minutes) : si le commit est identique à
 # la tête déjà testée de sa PR, l'image est construite directement ; sinon (PR pas
@@ -13,7 +14,7 @@ on:
     branches: [main]
 
 # Un run à la fois, dans l'ordre des merges : sans cela, le build d'un commit
-# plus ancien peut finir après celui d'un plus récent et se déployer en dernier.
+# plus ancien peut finir après celui d'un plus récent et reprendre `:latest`.
 # Si trois merges s'enchaînent, le run en attente du milieu est annulé : son
 # image n'existe pas (relancer ce run avant de taguer ce commit précis).
 concurrency:
@@ -62,8 +63,6 @@ jobs:
       contents: read
       packages: write
 
-    outputs:
-      image: ${{ steps.name.outputs.repository }}@${{ steps.build.outputs.digest }}
 
     steps:
       - uses: actions/checkout@v7
@@ -100,7 +99,6 @@ jobs:
         run: scripts/ci/check_image.sh app:ci
 
       - uses: docker/build-push-action@v7
-        id: build
         with:
           context: .
           push: true
@@ -112,19 +110,3 @@ jobs:
             APP_VERSION=${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
-
-  # Désactivé tant que la variable de dépôt DEPLOY_STAGING ne vaut pas `true`
-  # (infrastructure Clever Cloud à créer d'abord : docs/deploiement-clever-setup.md).
-  deploy-staging:
-    needs: build-push
-    # Condition explicite : sans elle, le saut de `ci` (ancêtre) sauterait ce job.
-    if: ${{ !cancelled() && needs.build-push.result == 'success' && vars.DEPLOY_STAGING == 'true' }}
-    permissions:
-      contents: read
-      packages: read
-    uses: ./.github/workflows/deploy.yml
-    with:
-      environment: staging
-      image: ${{ needs.build-push.outputs.image }}
-      version: ${{ github.sha }}
-    secrets: inherit
